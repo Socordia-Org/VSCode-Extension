@@ -2,17 +2,19 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <RootNamespace>Socordia.LSP</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <LangVersion>preview</LangVersion>
         <EnablePreviewFeatures>True</EnablePreviewFeatures>
+        <!-- The Backlang APIs are preview APIs by design, so the preview-feature rule is not an error here. -->
+        <NoWarn>$(NoWarn);CA2252</NoWarn>
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
         <Title>Socordia LSP Server</Title>
         <Authors>furesoft</Authors>
         <Description>The LSP Server To Build Tools To Develop For Socordia</Description>
-        <PackageProjectUrl>https://www.backlang.org/</PackageProjectUrl>
+        <PackageProjectUrl>https://github.com/furesoft/compiler-test</PackageProjectUrl>
         <PackageIcon>logo.png</PackageIcon>
         <RepositoryUrl>https://github.com/Socordia-Org/VSCode-Extension</RepositoryUrl>
         <PackageTags>socordia</PackageTags>
@@ -20,11 +22,14 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Backlang.Codeanalysis" Version="1.0.84"/>
-        <PackageReference Include="Backlang.Contracts" Version="1.0.84"/>
-        <PackageReference Include="Backlang.Driver" Version="1.0.84"/>
-        <PackageReference Include="Microsoft.Build" Version="17.12.6" />
-        <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />
+        <PackageReference Include="Microsoft.Build" Version="18.13.1" />
+        <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
+    </ItemGroup>
+
+    <!-- The language server uses the Socordia AST, parser and macro expander from the compiler's code analysis project. -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\Socordia\src\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj" />
+        <ProjectReference Include="..\..\Socordia\src\Socordia.Runtime\Socordia.Runtime.csproj" />
     </ItemGroup>
 
     <ItemGroup>

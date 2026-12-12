@@ -12,23 +12,22 @@ public class RenameHandler(Workspace workspace, BufferManager bufferManager) : R
     {
         var identifier = workspace.GetIdentifierAt(request.TextDocument.Uri, request.Position);
 
-        if (identifier == null)
+        if (identifier is null)
             return Task.FromResult(null as WorkspaceEdit);
 
         var newText = request.NewName;
         var workspaceEdits = new Dictionary<DocumentUri, IEnumerable<TextEdit>>();
 
-        foreach (var buffer in bufferManager.GetBuffers())
+        // Each match is a span in one document. The offsets are converted to line and character positions.
+        foreach (var (document, span) in workspace.FindReferencesTo(identifier))
         {
-            var refs = workspace.FindReferencesTo(request.TextDocument.Uri, identifier);
+            var uri = DocumentUri.FromFileSystemPath(document);
+            var range = workspace.RangeOf(document, span);
 
-            var edits = refs.Select(o => new TextEdit
-            {
-                NewText = newText,
-                Range = o.ToRange()
-            }).ToArray();
+            if (!workspaceEdits.ContainsKey(uri))
+                workspaceEdits[uri] = new List<TextEdit>();
 
-            workspaceEdits.Add(buffer.Range.Source.FileName, edits);
+            ((List<TextEdit>)workspaceEdits[uri]).Add(new TextEdit { NewText = newText, Range = range });
         }
 
         return Task.FromResult<WorkspaceEdit?>(new WorkspaceEdit

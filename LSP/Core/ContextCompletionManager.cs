@@ -1,36 +1,25 @@
-﻿using System.Collections;
-using Loyc;
-using Loyc.Syntax;
-using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.CompletionScopes;
 
 namespace Socordia.LSP.Core;
 
-public class ContextCompletionManager : IEnumerable<ContextCompletionHandler>
+public class ContextCompletionManager
 {
     private readonly List<ContextCompletionHandler> _handlers = [];
 
     public RootCompletionScope RootScope { get; set; }
-
-    public IEnumerator<ContextCompletionHandler> GetEnumerator()
-    {
-        return _handlers.GetEnumerator();
-    }
-
-    IEnumerator IEnumerable.GetEnumerator()
-    {
-        return _handlers.GetEnumerator();
-    }
 
     public void Add(ContextCompletionHandler handler)
     {
         _handlers.Add(handler);
     }
 
-    public IEnumerable<CompletionItem> GetItems(LNodeList matchings)
+    // With no node under the cursor the root scope applies. Otherwise the innermost matching scope wins.
+    public IEnumerable<CompletionItem> GetItems(IReadOnlyList<AstNode> matchings)
     {
-        if (matchings.IsEmpty) // root scope
-            return RootScope.GetItems(LNode.Missing);
+        if (matchings.Count == 0)
+            return RootScope.GetItems(null!);
 
         var items = new List<CompletionItem>();
 
@@ -38,7 +27,7 @@ public class ContextCompletionManager : IEnumerable<ContextCompletionHandler>
         {
             var scope = GetMatchingScope(matchingNode);
 
-            if (scope == null) continue;
+            if (scope is null) continue;
 
             items = [..scope.GetItems(matchingNode)];
         }
@@ -46,21 +35,8 @@ public class ContextCompletionManager : IEnumerable<ContextCompletionHandler>
         return items;
     }
 
-    private static bool MatchCall(Symbol[] matchingSymbols, LNode matchingNode)
+    private ContextCompletionHandler? GetMatchingScope(AstNode matchingNode)
     {
-        var matched = false;
-
-        foreach (var symbol in matchingSymbols) matched |= matchingNode.Calls(symbol);
-
-        return matched;
-    }
-
-    private ContextCompletionHandler GetMatchingScope(LNode matchingNode)
-    {
-        foreach (var handler in _handlers)
-            if (MatchCall(handler.MatchingSymbols, matchingNode))
-                return handler;
-
-        return null;
+        return _handlers.FirstOrDefault(handler => handler.MatchingNodeType.IsInstanceOfType(matchingNode));
     }
 }

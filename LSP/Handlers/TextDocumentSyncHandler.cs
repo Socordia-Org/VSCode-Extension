@@ -1,13 +1,13 @@
-﻿using Backlang.Codeanalysis.Parsing;
-using Backlang.Codeanalysis.Parsing.AST;
-using Backlang.Contracts;
-using MediatR;
+﻿using MediatR;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Macros;
+using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -22,7 +22,7 @@ internal class TextDocumentSyncHandler(
     public static readonly TextDocumentSelector DocumentSelector = new(
         new TextDocumentFilter
         {
-            Pattern = "**/*.back"
+            Pattern = "**/*.scs"
         }
     );
 
@@ -36,27 +36,19 @@ internal class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
     {
-        var documentPath = request.TextDocument.Uri.GetFileSystemPath();
-        var text = request.ContentChanges.FirstOrDefault()?.Text;
-        var cu = ParseDocument(documentPath, text);
+        var text = request.ContentChanges.FirstOrDefault()?.Text ?? string.Empty;
+        var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(), text);
 
-        var context = new CompilerContext();
-        SemanticChecker.Do(cu, context);
-
-        context.Messages.AddRange(cu.Messages);
-
-        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, SyntaxTree.Factory.AltList(cu.Body));
+        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
 
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var msg in context.Messages)
+        foreach (var msg in cu.Messages)
             diagnostics.Add(new Diagnostic
             {
                 Message = msg.Text,
-                CodeDescription = new CodeDescription { Href = request.TextDocument.Uri.ToUri() },
                 Source = request.TextDocument.Uri.Path,
-                Range = new Range(msg.Range.Start.Line - 1, msg.Range.Start.Column - 1,
-                    msg.Range.End.Line - 1, msg.Range.End.Column - 1),
+                Range = ToRange(msg),
                 Severity = msg.Severity == MessageSeverity.Warning
                     ? DiagnosticSeverity.Warning
                     : DiagnosticSeverity.Error
@@ -75,10 +67,9 @@ internal class TextDocumentSyncHandler(
     {
         var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(),
             File.ReadAllText(request.TextDocument.Uri.GetFileSystemPath()));
-        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, SyntaxTree.Factory.AltList(cu.Body));
+        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
 
         workspace.OpenFolder();
-        var proj = workspace.GetProjectFile();
 
         return Unit.Task;
     }
@@ -95,9 +86,30 @@ internal class TextDocumentSyncHandler(
         return Unit.Task;
     }
 
-    private static CompilationUnit ParseDocument(string documentPath, string? text)
+    // Parses the text and expands macros, so the buffer holds the same tree the compiler works on.
+    private static CompilationUnit ParseDocument(string documentPath, string text)
     {
-        return Parser.Parse(new SourceDocument(documentPath, text));
+        var cu = CompilationUnit.FromText(text);
+        var expander = new MacroExpander(cu.Messages, isDebug: true);
+        expander.Collect(cu.Declarations);
+        expander.Expand(cu.Declarations);
+
+        return cu;
+    }
+
+    // Maps a message's position to an LSP range. Messages without a position point at the start of the document.
+    private static Range ToRange(Message msg)
+    {
+        if (msg.Range is null)
+        {
+            return new Range(0, 0, 0, 0);
+        }
+
+        // The position only has a start, so the range covers the start of the text. The end is not known.
+        var start = msg.Range.StartLineNumber - 1;
+        var startColumn = msg.Range.StartColumnNumber - 1;
+
+        return new Range(start, startColumn, start, startColumn + 1);
     }
 
     TextDocumentChangeRegistrationOptions IRegistration<TextDocumentChangeRegistrationOptions, TextSynchronizationCapability>.GetRegistrationOptions(TextSynchronizationCapability capability,

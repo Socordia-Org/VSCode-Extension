@@ -1,8 +1,7 @@
-﻿using Backlang.Contracts;
-using Loyc.Syntax;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.CompletionScopes;
 using Socordia.LSP.Core;
 
@@ -14,21 +13,21 @@ public class CompletionHandler : ICompletionHandler
 
     private readonly ContextCompletionManager _completionManager;
 
-    public CompletionHandler(BufferManager bufferManager, PluginContainer plugins)
+    private readonly Workspace _workspace;
+
+    public CompletionHandler(BufferManager bufferManager, Workspace workspace)
     {
         _bufferManager = bufferManager;
+        _workspace = workspace;
 
-        _completionManager =
-        [
-            new ImplementCompletionScope(),
-            new ImportCompletionScope(),
-            new FuncCompletionScope(),
-            new LetCompletionScope(),
-            new UsingCompletionScope(),
-            new TypeCompletionScope(),
-            new UnionCompletionScope(),
-            new InlineCompletionScope(plugins)
-        ];
+        _completionManager = new ContextCompletionManager();
+        _completionManager.Add(new ImplementCompletionScope());
+        _completionManager.Add(new ImportCompletionScope());
+        _completionManager.Add(new FuncCompletionScope());
+        _completionManager.Add(new LetCompletionScope());
+        _completionManager.Add(new UsingCompletionScope());
+        _completionManager.Add(new TypeCompletionScope());
+        _completionManager.Add(new UnionCompletionScope());
 
         _completionManager.RootScope = new RootCompletionScope();
     }
@@ -46,32 +45,30 @@ public class CompletionHandler : ICompletionHandler
 
     public Task<CompletionList> Handle(CompletionParams request, CancellationToken cancellationToken)
     {
-        var documentPath = request.TextDocument.Uri.ToString();
-        var buffer = _bufferManager.GetBuffer(documentPath);
+        var uri = request.TextDocument.Uri;
+        var buffer = _bufferManager.GetBuffer(uri);
 
-        var matchings = GetMatchingNodesInRange(request, buffer);
+        var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, _workspace.OffsetAt(uri, request.Position));
 
         var completions = new CompletionList(_completionManager.GetItems(matchings));
 
         return Task.FromResult(completions);
     }
 
-    private static LNodeList GetMatchingNodesInRange(CompletionParams request, LNode buffer)
+    // Collects every node whose span contains the cursor offset, outermost first.
+    private static List<AstNode> GetMatchingNodesAt(AstNode root, int offset)
     {
-        var matchings = new LNodeList();
-
-        if (buffer == null) return matchings;
-
-        foreach (var node in buffer.Descendants())
-        {
-            if (node == null || node.Range.Length == 0) continue;
-
-            if (node != null &&
-                node.Range.Contains(request.Position.Line + 1,
-                    request.Position.Character + 1)) // + 1, because zero based index in lsp host
-                matchings.Add(node);
-        }
-
+        var matchings = new List<AstNode>();
+        Collect(root, offset, matchings);
         return matchings;
+    }
+
+    private static void Collect(AstNode node, int offset, List<AstNode> matchings)
+    {
+        if (node.Span is { } span && offset >= span.Start && offset <= span.End)
+            matchings.Add(node);
+
+        foreach (var child in node.Children)
+            Collect(child, offset, matchings);
     }
 }

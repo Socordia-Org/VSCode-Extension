@@ -1,109 +1,57 @@
-﻿using System.Collections;
 using System.Reflection;
-using Backlang.Codeanalysis.Parsing.AST;
-using Backlang.Driver;
-using Furesoft.Core.CodeDom.Compiler.Core.Names;
 
 namespace Socordia.LSP.Core;
 
-internal class NamespaceMap : IEnumerable<UnqualifiedName>
+// A trie of dot-separated namespace segments, used to suggest the next segment of an import path.
+public class NamespaceMap
 {
-    private readonly Dictionary<UnqualifiedName, NamespaceMap> namespaces = new();
-
-    public IEnumerator<UnqualifiedName> GetEnumerator()
-    {
-        return namespaces.Keys.GetEnumerator();
-    }
-
-    IEnumerator IEnumerable.GetEnumerator()
-    {
-        return namespaces.Keys.GetEnumerator();
-    }
-
-    public static NamespaceMap From(IEnumerable<string> namespaceNames)
-    {
-        var map = new NamespaceMap();
-
-        foreach (var ns in namespaceNames) map.Add(Utils.QualifyNamespace(ns));
-
-        return map;
-    }
-
-    //ToDo: Implement full namespacemap concat
-    public static NamespaceMap Concat(params NamespaceMap[] maps)
-    {
-        var map = new NamespaceMap();
-
-        foreach (var m in maps)
-        foreach (var ns in m.namespaces)
-            map.namespaces.Add(ns.Key, ns.Value);
-
-        return map;
-    }
+    private readonly Dictionary<string, NamespaceMap> _children = new();
 
     public static NamespaceMap From(params Assembly[] assemblies)
     {
-        var namespaces = assemblies.SelectMany(_ => _.GetTypes())
-            .Where(_ => _.IsPublic && !string.IsNullOrEmpty(_.Namespace))
-            .Select(_ => _.Namespace);
+        var map = new NamespaceMap();
 
-        return From(namespaces);
-    }
-
-    public static NamespaceMap From(params CompilationUnit[] trees)
-    {
-        var moduleNames = trees
-            .Select(_ =>
-                ConversionUtils.GetModuleName(_).ToString()
-            ).Where(_ => !string.IsNullOrEmpty(_));
-
-        return From(moduleNames);
-    }
-
-    public void Add(QualifiedName name)
-    {
-        if (!name.IsEmpty && namespaces.ContainsKey(name.Qualifier))
+        foreach (var ns in assemblies
+                     .SelectMany(a => a.GetTypes())
+                     .Where(t => t.IsPublic && !string.IsNullOrEmpty(t.Namespace))
+                     .Select(t => t.Namespace!)
+                     .Distinct())
         {
-            var innerName = name.Slice(1);
-
-            if (!innerName.IsEmpty) namespaces[name.Qualifier].Add(innerName);
+            map.Add(ns.Split('.'));
         }
-        else
+
+        return map;
+    }
+
+    // Returns the names of the segments that follow the given prefix, such as "System" for "System.Coll" prefixes.
+    public IEnumerable<string> Resolve(string prefix)
+    {
+        var node = this;
+
+        foreach (var segment in prefix.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!name.IsEmpty) namespaces.Add(name.Qualifier, new NamespaceMap());
-
-            var map = namespaces;
-            var innerName = name.Name;
-            foreach (var ns in name.Path.Skip(1))
+            if (!node._children.TryGetValue(segment, out node!))
             {
-                map[name.Qualifier].namespaces.Add(innerName.Qualifier, new NamespaceMap());
-
-                map = map[name.Qualifier].namespaces;
-                name = name.Name;
-                innerName = name.Name;
+                return [];
             }
         }
+
+        return node._children.Keys;
     }
 
-    public IEnumerable<string> Resolve(QualifiedName requestedName)
+    private void Add(IEnumerable<string> segments)
     {
-        var tmp = requestedName;
-        var ns = namespaces;
+        var node = this;
 
-        // little hack to make the logic works
-        tmp = tmp.Qualify(tmp.Path[0]);
-
-        while (true)
+        foreach (var segment in segments)
         {
-            if (tmp.Name.ToString() == "#error") return ns.Select(_ => _.Key.ToString());
-            if (tmp.IsEmpty) break;
+            if (!node._children.TryGetValue(segment, out var child))
+            {
+                child = new NamespaceMap();
+                node._children[segment] = child;
+            }
 
-            tmp = tmp.Name;
-
-            if (tmp.IsEmpty) break;
-            ns = ns[tmp.Qualifier].namespaces;
+            node = child;
         }
-
-        return ns.Select(_ => _.Key.ToString());
     }
 }
