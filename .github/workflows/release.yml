@@ -52,6 +52,10 @@ jobs:
           npm version patch --no-git-tag-version
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
+      - name: Build the extension client
+        working-directory: Source
+        run: npm run vscode:prepublish
+
       - name: Package the extension with vsce
         working-directory: Source
         run: npx --yes @vscode/vsce package --no-dependencies -o "socordia-${{ steps.version.outputs.version }}.vsix"
