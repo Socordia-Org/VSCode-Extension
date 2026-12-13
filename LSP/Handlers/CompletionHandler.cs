@@ -77,6 +77,13 @@ public class CompletionHandler : ICompletionHandler
                 _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
         }
 
+        // After `unit` in a type position only unit types and unit groups fit.
+        if (UnitCompletion.IsUnitTypePosition(text, offset))
+        {
+            return Task.FromResult(new CompletionList(UnitCompletion.GetItems(buffer,
+                _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
+        }
+
         // `receiver.` offers the members of the receiver's type.
         if (MemberCompletion.TryGetReceiver(text, offset, out var receiver))
         {
