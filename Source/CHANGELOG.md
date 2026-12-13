@@ -1,10 +1,141 @@
 # Change Log
 
-## v0.0.59
+Notable changes to the Socordia extension. Every release ships the language
+server that was current when it was packaged, so the entries also say what that
+build understands in the editor.
+
+## 1.0.86 – 2026-12-13
+
+Language server rebuilt from the compiler at `327796e1`.
+
+### Added
+- Numbers widen implicitly: `let x: i64 = 3;` and passing an `i32` where an `i64` is expected are understood.
+- Values box into `obj`, and `as` unpacks an object or assigns it to an interface.
+- `$`-placeholders are accepted in name and type positions, and a field declared in `implement SELF` belongs to the target type.
+- The standard mixins `Serialize`, `Deserialize` and `DebugPrint`.
+
+### Fixed
+- Struct fields and properties can be assigned (`point.X = 5;`).
+- A duplicate local declaration, a field whose type is declared later in the file, and a qualified `implement Shop.Point` target are reported or resolved instead of silently misbehaving.
+
+### Build
+- The version calculation failed silently on `feature/*` branches because `GitVersion.yml` overrode the branch defaults only partially. The server was stamped `1.0.0`; it is versioned again.
+
+## 1.0.85 – 2026-12-13
+
+### Fixed
+- `u64` is highlighted. The grammar listed `u8`, `u16` and `u32` but not `u64`, and `i32` appeared twice.
+
+The language server stayed at the 1.0.84 build in this release.
+
+## 1.0.84 – 2026-12-13
+
+Language server rebuilt from the compiler at `6e282311`.
+
+### Added
+- `for` over a range, ascending and descending. A descending range counts backwards.
+
+## 1.0.83 – 2026-12-13
+
+Language server rebuilt from the compiler at `0bbb0711`.
+
+### Added
+- The field code of a mixin is moved into the mixin itself, so `implement SELF` keeps its fields.
+- Arrays are packed, and an array can be created from a runtime length.
+
+## 1.0.82 – 2026-12-13
+
+Language server rebuilt from the compiler at `bf690bca`.
+
+### Added
+- A field of a packable type packs itself with its own `Pack` and `Unpack`, so packing nests.
+
+## 1.0.81 – 2026-12-13
+
+Language server rebuilt from the compiler at `8c4ff7a9`.
+
+### Added
+- The `Packable` mixin and what it needs from the compiler.
+- A struct is a real value type, and calls are attached where they are used.
+- The `Disposable` mixin, a parameterless struct constructor, and `default` taking the type of the place it is stored in.
+- Members of BCL types resolve, and text concatenates with `+`.
+- `Socordia.Base.Mixins` is imported by default.
+
+### Fixed
+- Each branch of an `if` gets its own block.
+- The members of an interface are emitted and mapped to the class.
+
+## 1.0.80 – 2026-12-13
+
+Language server rebuilt from the compiler at `42e0c605`.
+
+### Added
+- Operators are ordered by precedence, and conditions combine with `&&` and `||`.
+- Properties, auto properties and expression bodies.
+- Standard mixins: `Equality`, `Hashing`, `Comparable`, `Copy` and the whole-number mixins.
+- A library carries its own mixins, and a macro defaults its arguments.
+- Mixins are shown in the editor, and a mixed-in member jumps to the mixin that declared it.
+- An import path completes one segment at a time; `unit` offers only unit types and unit groups; `@` offers attribute types and imports `System` implicitly; imported free functions are suggested together with their overloads.
+- A doc comment documents the parameters and the result.
+
+## 1.0.79 – 2026-12-13
+
+### Fixed
+- Go to definition and hover resolve again, macro diagnostics are reported, and static members are offered after `::`.
+
+## 1.0.78 – 2026-12-13
+
+### Added
+- The `finalizer` is highlighted and offered in member completion.
+
+## 1.0.77 – 2026-12-13
+
+### Added
+- Completion is aware of the position, and `unit` keywords are painted by the semantic tokens.
+
+### Changed
+- SOC007 is a warning, and `main` is exempt from the doc-comment requirement.
+
+### Fixed
+- Grammar corrections. (1.0.76 was never published; the version moved from 1.0.75 to 1.0.77 in one commit.)
+
+## 1.0.75 – 2026-12-13
+
+The first release with a GitVersion-derived version number and with the rebuilt language server.
+
+### Fixed
+- SOC007 and SOC008 report the correct range.
+
+## 0.1.1 – 2026-12-13
+
+### Added
+- Every compiler keyword is highlighted by the grammar, not only a subset.
+
+### Fixed
+- The project scan no longer follows links into `node_modules`.
+- The debug configuration uses `net11.0`.
+
+## 0.1.0 – 2026-12-13
+
+### Added
+- The language server was ported to the Socordia AST and grew navigation, diagnostics, scope-aware completion, quick fixes, refactorings and user-extensible analyzers.
+- A debug adapter for `scs` files, with a launch configuration for the current file.
+- Rule settings for the analyzers, a status bar entry, and the commands `Socordia: Restart Language Server` and `Socordia: Sort Imports` (`Ctrl+Alt+I`).
+- A Socordia icon replaces the old Backlang one.
+
+### Changed
+- The package is published as `socordia` instead of `sc`.
+
+## Earlier history
+
+Recorded before this changelog was maintained; the wording is unchanged, only
+the headings moved one level down.
+
+### v0.0.59
 - Basic Context Based Autocompletion
 
-## Basic Autocompletion Added
+### Basic Autocompletion Added
 
-## [First Release]
+### [First Release]
 
 - Syntax Highlighting
