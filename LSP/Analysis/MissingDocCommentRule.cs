@@ -6,7 +6,7 @@ namespace Socordia.LSP.Analysis;
 // SOC007: a function has no documentation comment.
 public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 {
-    public static readonly DiagnosticDescriptor Descriptor = new("SOC007", "Missing doc comment", MessageSeverity.Info);
+    public static readonly DiagnosticDescriptor Descriptor = new("SOC007", "Missing doc comment", MessageSeverity.Warning);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 
@@ -15,6 +15,10 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
         foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
             if (function.Span is not { } span || function.DocComment is not null)
+                continue;
+
+            // The entry point is exempt: a main function does not need a doc comment.
+            if (string.Equals(function.Signature.Name.Name, "main", StringComparison.Ordinal))
                 continue;
 
             context.Report(Descriptor,
