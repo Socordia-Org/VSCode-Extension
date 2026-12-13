@@ -143,58 +143,9 @@ internal class TextDocumentSyncHandler(
         return Unit.Task;
     }
 
-    // Parses the text and expands macros, so the buffer holds the same tree the compiler works on.
-    private CompilationUnit ParseDocument(string documentPath, string text)
-    {
-        var cu = CompilationUnit.FromText(documentPath, text);
-        var expander = new MacroExpander(cu.Messages, isDebug: true);
-
-        // Macros are collected from every document of the project first, so a call can use a macro declared in
-        // another file. The document being parsed is skipped, because its buffer may still hold the previous text.
-        foreach (var unit in bufferManager.GetBuffers())
-        {
-            if (string.Equals(unit.Document.Name, documentPath, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            expander.Collect(unit.Declarations);
-        }
-
-        expander.Collect(cu.Declarations);
-
-        // Mixins are read from every document first, then applied to this one, so a type can include a mixin of
-        // another file. The declarations stay in the tree, so the editor can show where a member came from.
-        var mixins = new MixinExpander(cu.Messages);
-        foreach (var unit in bufferManager.GetBuffers())
-        {
-            mixins.Collect(unit);
-        }
-
-        mixins.Collect(cu);
-
-        // Referenced libraries carry the source of their macros and mixins in an assembly attribute, the same way the
-        // compiler reads them. Without this a mixin of a library is unknown here while the compiler applies it.
-        var libraries = workspace.MacroSourcesFor(documentPath)
-            .Select(CompilationUnit.FromText)
-            .ToList();
-
-        foreach (var library in libraries)
-        {
-            cu.Messages.AddRange(library.Messages);
-            mixins.Collect(library);
-        }
-
-        mixins.Expand(cu, keepDeclarations: true);
-
-        foreach (var library in libraries)
-        {
-            expander.Collect(library.Declarations, fromReference: true);
-        }
-
-        // Passing the document gives every message a position, so the editor shows it where the problem is.
-        expander.Expand(cu.Declarations, cu.Document);
-
-        return cu;
-    }
+    // Parses the text and expands macros and mixins, so the buffer holds the same tree the compiler works on.
+    private CompilationUnit ParseDocument(string documentPath, string text) =>
+        new DocumentParser(bufferManager, workspace.MacroSourcesFor).Parse(documentPath, text);
 
     // Maps a message's position to an LSP range. Messages without a position point at the start of the document.
     private static Range ToRange(Message msg)
