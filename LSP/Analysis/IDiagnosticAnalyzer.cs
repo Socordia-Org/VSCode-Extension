@@ -30,11 +30,14 @@ public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerab
 
     public List<Finding> Findings { get; } = [];
 
-    public void Report(DiagnosticDescriptor descriptor, string message, (int Start, int End) span, string? data = null)
+    public void Report(DiagnosticDescriptor descriptor, string message, (int Start, int End) span, string? data = null,
+        AstNode? node = null)
     {
-        Findings.Add(new Finding(descriptor, message, span, data));
+        Findings.Add(new Finding(descriptor, message, span, data, node));
     }
 }
 
 // A diagnostic at a span. Data carries analyzer-specific information a fix needs, such as the namespace to import.
-public sealed record Finding(DiagnosticDescriptor Descriptor, string Message, (int Start, int End) Span, string? Data);
+// Node is the declaration the finding is about, so a fix can read its signature without searching the tree again.
+public sealed record Finding(DiagnosticDescriptor Descriptor, string Message, (int Start, int End) Span, string? Data,
+    AstNode? Node = null);
