@@ -9,3 +9,5 @@ server/src/**
 tsconfig.json
 webpack.config.js
 .gitignore
+bin.bak/**
+*.vsix

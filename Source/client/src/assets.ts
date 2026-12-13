@@ -126,15 +126,7 @@ export class AssetGenerator {
  * @returns The matching file paths.
  */
 async function globAsync(pattern: string): Promise<string[]> {
-    return new Promise<string[]>((resolve, reject) => {
-        glob(pattern, (err, files) => {
-            if (err) {
-                reject(err);
-            } else {
-                resolve(files);
-            }
-        });
-    });
+    return glob(pattern);
 }
 
 /**
