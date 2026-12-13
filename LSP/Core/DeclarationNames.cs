@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.LSP.Core;
 
@@ -12,6 +13,7 @@ public static class DeclarationNames
         FunctionDefinition function => function.Signature.Name.Name,
         MacroDeclaration macro => macro.Signature.Name.Name,
         TypeAliasDeclaration alias => alias.Name.Name,
+        VariableStatement variable => variable.Name,
         ClassDeclaration type => type.Name,
         EnumDeclaration @enum => @enum.Name,
         UnionDeclaration union => union.Name,

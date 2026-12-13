@@ -43,8 +43,8 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            // `#` starts a macro call, so the editor asks for macros as soon as it is typed.
-            TriggerCharacters = new[] { " ", ".", "(", "#" }
+            // `#` starts a macro call and `::` selects a static member, so the editor asks as soon as they are typed.
+            TriggerCharacters = new[] { " ", ".", "(", "#", ":" }
         };
     }
 
@@ -66,6 +66,11 @@ public class CompletionHandler : ICompletionHandler
         // After `#` only macro names fit, so nothing else is offered there.
         if (MacroCompletion.IsMacroCall(text, offset))
             return Task.FromResult(new CompletionList(MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros)));
+
+        // After `Type::` only the static members of that type fit.
+        if (StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
+            return Task.FromResult(new CompletionList(
+                StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)));
 
         var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
 

@@ -1,0 +1,95 @@
+using System.Text.RegularExpressions;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+
+namespace Socordia.LSP.Core;
+
+// After `Type::` only the static members of that type fit, so the type name decides what is offered.
+public static partial class StaticMemberCompletion
+{
+    // A dotted type name followed by `::` and the partial member name that completion replaces.
+    [GeneratedRegex(@"([A-Za-z_][A-Za-z0-9_.]*)::[A-Za-z0-9_]*$")]
+    private static partial Regex StaticAccess();
+
+    public static bool TryGetTypeName(string text, int offset, out string typeName)
+    {
+        typeName = string.Empty;
+
+        var before = text[..Math.Clamp(offset, 0, text.Length)];
+        var match = StaticAccess().Match(before);
+
+        if (!match.Success)
+            return false;
+
+        typeName = match.Groups[1].Value;
+        return true;
+    }
+
+    public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
+        string typeName)
+    {
+        var type = FindType(units, current, typeName);
+
+        if (type is null)
+            return [];
+
+        var members = type.Children
+            .OfType<Declaration>()
+            .Where(member => member.HasModifier(Modifier.Static))
+            .Select(member => (Name: DeclarationNames.Of(member), Member: member))
+            .Where(entry => entry.Name is not null)
+            .Select(entry => new CompletionItem
+            {
+                Label = entry.Name!,
+                Kind = entry.Member is FunctionDefinition ? CompletionItemKind.Method : CompletionItemKind.Field,
+                Detail = "static"
+            })
+            .ToList();
+
+        // `Type::new(...)` is how the samples construct an instance, and every type has a constructor.
+        members.Add(new CompletionItem
+        {
+            Label = "new",
+            Kind = CompletionItemKind.Constructor,
+            Detail = "constructor"
+        });
+
+        return members
+            .DistinctBy(item => item.Label)
+            .OrderBy(item => item.Label, StringComparer.Ordinal);
+    }
+
+    // A dotted name first matches a type in the same document, then one in the named module, then any type.
+    private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, CompilationUnit current,
+        string typeName)
+    {
+        var name = typeName[(typeName.LastIndexOf('.') + 1)..];
+        var qualifier = typeName.Contains('.') ? typeName[..typeName.LastIndexOf('.')] : null;
+
+        var candidates = units
+            .SelectMany(unit => unit.Declarations.Children
+                .OfType<ClassDeclaration>()
+                .Where(type => type.Name == name)
+                .Select(type => (Unit: unit, Type: type)))
+            .ToList();
+
+        if (candidates.Count == 0)
+            return null;
+
+        var local = candidates.FirstOrDefault(candidate => ReferenceEquals(candidate.Unit, current));
+        if (local.Type is not null)
+            return local.Type;
+
+        if (qualifier is not null)
+        {
+            var qualified = candidates.FirstOrDefault(candidate =>
+                ModuleNames.Of(candidate.Unit) is { } module && module == qualifier);
+
+            if (qualified.Type is not null)
+                return qualified.Type;
+        }
+
+        return candidates[0].Type;
+    }
+}

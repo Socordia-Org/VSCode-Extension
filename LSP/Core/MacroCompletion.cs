@@ -51,8 +51,7 @@ public static class MacroCompletion
     private static IEnumerable<MacroDeclaration> MacrosOf(CompilationUnit unit) =>
         unit.Declarations.Children.OfType<MacroDeclaration>();
 
-    private static string? ModuleOf(CompilationUnit unit) =>
-        unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
+    private static string? ModuleOf(CompilationUnit unit) => ModuleNames.Of(unit);
 
     private static List<string> ImportedNamespaces(CompilationUnit unit) =>
         unit.Declarations.Children
