@@ -5,7 +5,7 @@ using Socordia.CodeAnalysis.Parsing;
 namespace Socordia.LSP.Analysis;
 
 // SOC008: an additive operator is combined with a multiplicative one without parentheses, which reads ambiguously.
-// Reported only. The nested operands carry no span, so the text to wrap in parentheses cannot be located reliably.
+// Reported only. Binary operands carry expression spans, so the finding is reported on the combined expression.
 public sealed class MixedOperatorsAnalyzer : IDiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor Descriptor = new("SOC008", "Mixed operators", MessageSeverity.Info);
@@ -24,8 +24,9 @@ public sealed class MixedOperatorsAnalyzer : IDiagnosticAnalyzer
                 if (!Additive.Contains(binary.Operator) || !Multiplicative.Contains(operand.Operator))
                     continue;
 
-                // Operator nodes carry no span, so the finding uses the nearest ancestor that has one.
-                if (SpanOf(binary) is not { } span)
+                // The binary node itself now carries the span of the whole expression, so it is used directly.
+                // Walking to an ancestor would report the finding on the enclosing function or statement instead.
+                if (binary.Span is not { } span)
                     continue;
 
                 context.Report(Descriptor,
@@ -33,16 +34,5 @@ public sealed class MixedOperatorsAnalyzer : IDiagnosticAnalyzer
                     span);
             }
         }
-    }
-
-    private static (int Start, int End)? SpanOf(AstNode node)
-    {
-        for (var current = node; current is not null; current = current.Parent)
-        {
-            if (current.Span is { } span)
-                return span;
-        }
-
-        return null;
     }
 }

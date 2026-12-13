@@ -1,8 +1,8 @@
 name: Release
 
-# Runs when a change is merged into the release branch. It builds the language server, bumps the extension version,
-# packages the extension with vsce and uploads the .vsix. Publishing to the Marketplace is switched on with the
-# and publishes the extension to the Marketplace with Trusted Publishing, so no PAT is needed.
+# Runs when a change is merged into the release branch. It computes the version with GitVersion,
+# builds the language server, injects the version into package.json, packages the extension with vsce
+# and uploads the .vsix. Publishing to the Marketplace uses Trusted Publishing, so no PAT is needed.
 
 on:
   push:
@@ -38,6 +38,17 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v3
+        with:
+          versionSpec: '6.x'
+
+      - name: Determine version with GitVersion
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v3
+        with:
+          useConfig: GitVersion.yml
+
       - name: Build the language server into the extension
         run: dotnet publish LSP/LSP-Server.csproj -c Release -o Source/bin
 
@@ -45,11 +56,11 @@ jobs:
         working-directory: Source
         run: npm install
 
-      - name: Bump the patch version
+      - name: Sync the extension version with GitVersion
         id: version
         working-directory: Source
         run: |
-          npm version patch --no-git-tag-version
+          npm version "${{ steps.gitversion.outputs.semVer }}" --no-git-tag-version
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Build the extension client
@@ -59,14 +70,6 @@ jobs:
       - name: Package the extension with vsce
         working-directory: Source
         run: npx --yes @vscode/vsce package --no-dependencies -o "socordia-${{ steps.version.outputs.version }}.vsix"
-
-      - name: Commit the new version
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Source/package.json
-          git commit -m "Release ${{ steps.version.outputs.version }}" || echo "Nothing to commit"
-          git push origin HEAD:release
 
       - name: Upload the .vsix
         uses: actions/upload-artifact@v4

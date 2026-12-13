@@ -18,7 +18,6 @@
         <PackageIcon>logo.png</PackageIcon>
         <RepositoryUrl>https://github.com/Socordia-Org/VSCode-Extension</RepositoryUrl>
         <PackageTags>socordia</PackageTags>
-        <Version>1.0.4</Version>
     </PropertyGroup>
 
     <ItemGroup>

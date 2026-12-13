@@ -34,7 +34,11 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
         var start = RuleSupport.LineStart(documentText, finding.Span.Start);
         var indent = new string(documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t').ToArray());
         var nl = Environment.NewLine;
-        var comment = $"{indent}/// <summary>{nl}{indent}/// TODO: describe {finding.Data}.{nl}{indent}/// </summary>{nl}";
+
+        // Escape the name so the inserted text stays valid XML for the DocComment parser. Note that the parser
+        // consumes one leading space per line, so a space is kept in front of the text after "TODO:".
+        var name = finding.Data?.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") ?? "this function";
+        var comment = $"{indent}/// <summary>{nl}{indent}/// TODO: describe {name}.{nl}{indent}/// </summary>{nl}";
 
         yield return new CodeFix("Add documentation comment", [new TextChange(start, start, comment)]);
     }
