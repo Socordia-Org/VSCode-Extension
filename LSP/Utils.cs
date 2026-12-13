@@ -34,23 +34,65 @@ public static class Utils
         typeof(MacroLibAttribute).Assembly,
         typeof(List<>).Assembly));
 
-    // The namespaces of the libraries the server knows about that declare a public type with this simple name.
-    public static IEnumerable<string> NamespacesDeclaring(string typeName)
+    // Maps a simple type name to the namespaces that declare it. Built once per assembly set, then reused.
+    private static readonly Dictionary<string, HashSet<string>> TypeNamespaces = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> IndexedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object IndexLock = new();
+
+    // The namespaces that declare a public type with this simple name, in the core libraries and in the
+    // libraries the document's project reaches. Only assemblies not yet indexed are read.
+    public static IEnumerable<string> NamespacesDeclaring(string typeName, IEnumerable<string> projectAssemblies)
     {
-        return KnownAssemblies
-            .SelectMany(a => a.GetExportedTypes())
-            .Where(t => t.Name == typeName || t.Name.StartsWith(typeName + "`", StringComparison.Ordinal))
-            .Select(t => t.Namespace)
-            .OfType<string>()
-            .Distinct();
+        lock (IndexLock)
+        {
+            if (IndexedAssemblies.Count == 0)
+                IndexCoreAssemblies();
+
+            foreach (var path in projectAssemblies)
+                IndexAssembly(path);
+
+            return TypeNamespaces.TryGetValue(typeName, out var found) ? found.ToList() : [];
+        }
     }
 
-    private static readonly System.Reflection.Assembly[] KnownAssemblies =
-    [
-        typeof(int).Assembly,
-        typeof(MacroLibAttribute).Assembly,
-        typeof(List<>).Assembly
-    ];
+    private static void IndexCoreAssemblies()
+    {
+        foreach (var assembly in new[] { typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly })
+        {
+            IndexedAssemblies.Add(assembly.FullName ?? assembly.GetName().Name!);
+            IndexLoaded(assembly);
+        }
+    }
+
+    private static void IndexAssembly(string path)
+    {
+        if (!IndexedAssemblies.Add(path))
+            return;
+
+        try
+        {
+            IndexLoaded(System.Reflection.Assembly.LoadFrom(path));
+        }
+        catch (Exception)
+        {
+            // A library that does not load contributes no names, but must not stop the lookup.
+        }
+    }
+
+    private static void IndexLoaded(System.Reflection.Assembly assembly)
+    {
+        foreach (var type in assembly.GetExportedTypes())
+        {
+            if (type.Namespace is null)
+                continue;
+
+            // Generic types carry an arity suffix, such as List`1. The lookup uses the name without it.
+            var name = type.Name.Split('`')[0];
+            if (!TypeNamespaces.TryGetValue(name, out var namespaces))
+                TypeNamespaces[name] = namespaces = new HashSet<string>(StringComparer.Ordinal);
+            namespaces.Add(type.Namespace);
+        }
+    }
 
     public static IEnumerable<CompletionItem> SuggestNamespace(string requestedName)
     {

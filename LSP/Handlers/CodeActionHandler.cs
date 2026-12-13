@@ -87,13 +87,9 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     // Findings are computed on demand, so a fix always matches the document the editor shows.
     private IEnumerable<Finding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Range requested)
     {
-        return runner.Run(buffer, NamespacesOf, workspace.AssembliesFor(buffer.Document.Name))
+        var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
+        return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies)
             .Where(finding => Overlaps(workspace.RangeOf(buffer.Document.Name, finding.Span), requested));
-    }
-
-    private IEnumerable<string> NamespacesOf(string typeName)
-    {
-        return Utils.NamespacesDeclaring(typeName);
     }
 
     private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Finding finding)

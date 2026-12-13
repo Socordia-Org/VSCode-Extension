@@ -26,13 +26,13 @@ export function activate(context: ExtensionContext) {
     let clientOptions: LanguageClientOptions = {
       documentSelector: [
         {
-          pattern: "**/*.sc",
+          pattern: "**/*.scs",
         },
       ],
 
       synchronize: {
         configurationSection: "SocordiaLanguageServer",
-        fileEvents: workspace.createFileSystemWatcher("**/*.sc"),
+        fileEvents: workspace.createFileSystemWatcher("**/*.scs"),
       },
     };
 
