@@ -8,6 +8,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Analysis;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -16,7 +17,8 @@ namespace Socordia.LSP.Handlers;
 internal class TextDocumentSyncHandler(
     BufferManager bufferManager,
     ILanguageServerFacade protocolProxy,
-    Workspace workspace)
+    Workspace workspace,
+    AnalysisRunner analysis)
     : ITextDocumentSyncHandler
 {
     public static readonly TextDocumentSelector DocumentSelector = new(
@@ -69,6 +71,18 @@ internal class TextDocumentSyncHandler(
                 ? DiagnosticSeverity.Warning
                 : DiagnosticSeverity.Error
         }).ToList();
+
+        // Analyzer findings carry their rule id in Code, which is how the editor links them to their quick fixes.
+        diagnostics.AddRange(analysis.Run(cu, Utils.NamespacesDeclaring, workspace.AssembliesFor(cu.Document.Name)).Select(finding => new Diagnostic
+        {
+            Code = finding.Descriptor.Id,
+            Message = finding.Message,
+            Source = "Socordia",
+            Range = workspace.RangeOf(cu.Document.Name, finding.Span),
+            Severity = finding.Descriptor.Severity == MessageSeverity.Warning
+                ? DiagnosticSeverity.Warning
+                : DiagnosticSeverity.Error
+        }));
 
         protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {

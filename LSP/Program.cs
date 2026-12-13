@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Server;
+using Socordia.LSP.Analysis;
 using Socordia.LSP.Core;
 using Socordia.LSP.Handlers;
 
@@ -31,6 +32,7 @@ public static class Program
                 .WithHandler<DocumentFormattingHandler>()
                 .WithHandler<SemanticTokensHandler>()
                 .WithHandler<SignatureHelpHandler>()
+                .WithHandler<CodeActionHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" })
         );
 
@@ -42,5 +44,7 @@ public static class Program
         services.AddSingleton<BufferManager>();
         services.AddSingleton<TextDocumentSyncHandler>();
         services.AddSingleton<Workspace>();
+        services.AddSingleton<AnalyzerRegistry>();
+        services.AddSingleton<AnalysisRunner>();
     }
 }

@@ -34,6 +34,24 @@ public static class Utils
         typeof(MacroLibAttribute).Assembly,
         typeof(List<>).Assembly));
 
+    // The namespaces of the libraries the server knows about that declare a public type with this simple name.
+    public static IEnumerable<string> NamespacesDeclaring(string typeName)
+    {
+        return KnownAssemblies
+            .SelectMany(a => a.GetExportedTypes())
+            .Where(t => t.Name == typeName || t.Name.StartsWith(typeName + "`", StringComparison.Ordinal))
+            .Select(t => t.Namespace)
+            .OfType<string>()
+            .Distinct();
+    }
+
+    private static readonly System.Reflection.Assembly[] KnownAssemblies =
+    [
+        typeof(int).Assembly,
+        typeof(MacroLibAttribute).Assembly,
+        typeof(List<>).Assembly
+    ];
+
     public static IEnumerable<CompletionItem> SuggestNamespace(string requestedName)
     {
         var completions = NamespaceIndex.Value.Resolve(requestedName);
