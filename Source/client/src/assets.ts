@@ -112,7 +112,7 @@ export class AssetGenerator {
             "${workspaceFolder}",
             "bin",
             "Debug",
-            "net7.0",
+            "net11.0",
             dllName
           ),
           stopAtEntry: false,
