@@ -20,10 +20,20 @@ public sealed class ProjectModel
         if (!Directory.Exists(folder))
             return model;
 
-        foreach (var file in Directory.EnumerateFiles(folder, "*.*proj", SearchOption.AllDirectories))
+        // Junctions and symlinks are not followed, and node_modules is skipped. A link back into the folder would
+        // otherwise make the walk recurse until the path becomes too long.
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true,
+        };
+
+        foreach (var file in Directory.EnumerateFiles(folder, "*.*proj", options))
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
-                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") ||
+                file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"))
                 continue;
 
             if (!file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) &&
