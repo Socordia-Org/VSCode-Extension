@@ -107,7 +107,7 @@ internal class TextDocumentSyncHandler(
     // Parses the text and expands macros, so the buffer holds the same tree the compiler works on.
     private static CompilationUnit ParseDocument(string documentPath, string text)
     {
-        var cu = CompilationUnit.FromText(text);
+        var cu = CompilationUnit.FromText(documentPath, text);
         var expander = new MacroExpander(cu.Messages, isDebug: true);
         expander.Collect(cu.Declarations);
         expander.Expand(cu.Declarations);

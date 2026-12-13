@@ -1,42 +1,23 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.LSP.CompletionScopes;
 
 namespace Socordia.LSP.Core;
 
+// Decides what fits at the caret: namespaces inside an import, otherwise the keywords of the enclosing container.
+// Names are added by the caller, because they are not bound to one position.
 public class ContextCompletionManager
 {
-    private readonly List<ContextCompletionHandler> _handlers = [];
+    private readonly ImportCompletionScope _imports = new();
 
-    public RootCompletionScope RootScope { get; set; }
-
-    public void Add(ContextCompletionHandler handler)
+    public IEnumerable<CompletionItem> GetItems(IReadOnlyList<AstNode> matchings, string text, int offset)
     {
-        _handlers.Add(handler);
-    }
+        var import = matchings.LastOrDefault(node => node is ImportStatement);
 
-    // With no node under the cursor the root scope applies. Otherwise the innermost matching scope wins.
-    public IEnumerable<CompletionItem> GetItems(IReadOnlyList<AstNode> matchings)
-    {
-        if (matchings.Count == 0)
-            return RootScope.GetItems(null!);
+        if (import is not null)
+            return _imports.GetItems(import);
 
-        var items = new List<CompletionItem>();
-
-        foreach (var matchingNode in matchings)
-        {
-            var scope = GetMatchingScope(matchingNode);
-
-            if (scope is null) continue;
-
-            items = [..scope.GetItems(matchingNode)];
-        }
-
-        return items;
-    }
-
-    private ContextCompletionHandler? GetMatchingScope(AstNode matchingNode)
-    {
-        return _handlers.FirstOrDefault(handler => handler.MatchingNodeType.IsInstanceOfType(matchingNode));
+        return KeywordCompletion.ItemsFor(matchings, text, offset);
     }
 }

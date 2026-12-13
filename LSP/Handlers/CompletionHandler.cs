@@ -18,22 +18,22 @@ public class CompletionHandler : ICompletionHandler
 
     private readonly DeclaredNamesScope _declaredNames;
 
+    private readonly IEnumerable<MacroDeclaration> _libraryMacros;
+
     public CompletionHandler(BufferManager bufferManager, Workspace workspace)
     {
         _bufferManager = bufferManager;
         _workspace = workspace;
-        _declaredNames = new DeclaredNamesScope(bufferManager.GetBuffers, LazyLibraryMacros(workspace));
+
+        var libraryMacros = new Lazy<List<MacroDeclaration>>(() =>
+            MacroLibrary.LoadFrom(workspace.PrimaryDocument is { } document
+                ? workspace.AssembliesFor(document)
+                : []).ToList());
+
+        _libraryMacros = Deferred(libraryMacros);
+        _declaredNames = new DeclaredNamesScope(bufferManager.GetBuffers);
 
         _completionManager = new ContextCompletionManager();
-        _completionManager.Add(new ImplementCompletionScope());
-        _completionManager.Add(new ImportCompletionScope());
-        _completionManager.Add(new FuncCompletionScope());
-        _completionManager.Add(new LetCompletionScope());
-        _completionManager.Add(new UsingCompletionScope());
-        _completionManager.Add(new TypeCompletionScope());
-        _completionManager.Add(new UnionCompletionScope());
-
-        _completionManager.RootScope = new RootCompletionScope();
     }
 
     public CompletionRegistrationOptions GetRegistrationOptions(CompletionCapability capability,
@@ -43,7 +43,8 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            TriggerCharacters = new[] { " ", ".", "(" }
+            // `#` starts a macro call, so the editor asks for macros as soon as it is typed.
+            TriggerCharacters = new[] { " ", ".", "(", "#" }
         };
     }
 
@@ -52,27 +53,30 @@ public class CompletionHandler : ICompletionHandler
         var uri = request.TextDocument.Uri;
         var buffer = _bufferManager.GetBuffer(uri);
 
+        if (buffer is null)
+            return Task.FromResult(new CompletionList());
+
+        var text = buffer.Document.Text;
         var offset = _workspace.OffsetAt(uri, request.Position);
-        var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
 
-        var items = _completionManager.GetItems(matchings)
-            .Concat(_declaredNames.GetItems(buffer, offset));
+        // Inside a string or a comment nothing is being declared or named, so nothing is offered.
+        if (KeywordCompletion.IsInsideString(text, offset) || KeywordCompletion.IsInsideComment(text, offset))
+            return Task.FromResult(new CompletionList());
 
-        var completions = new CompletionList(items);
+        // After `#` only macro names fit, so nothing else is offered there.
+        if (MacroCompletion.IsMacroCall(text, offset))
+            return Task.FromResult(new CompletionList(MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros)));
 
-        return Task.FromResult(completions);
+        var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
+
+        var items = _completionManager.GetItems(matchings, text, offset)
+            .Concat(_declaredNames.GetItems(buffer, offset))
+            .DistinctBy(item => item.Label);
+
+        return Task.FromResult(new CompletionList(items));
     }
 
     // Library macros are read once, on first completion, because the referenced DLLs do not change while the server runs.
-    private static IEnumerable<MacroDeclaration> LazyLibraryMacros(Workspace workspace)
-    {
-        var macros = new Lazy<List<MacroDeclaration>>(() =>
-            MacroLibrary.LoadFrom(workspace.PrimaryDocument is { } document
-                ? workspace.AssembliesFor(document)
-                : []).ToList());
-        return Deferred(macros);
-    }
-
     private static IEnumerable<MacroDeclaration> Deferred(Lazy<List<MacroDeclaration>> macros)
     {
         foreach (var macro in macros.Value)

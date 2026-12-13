@@ -41,7 +41,7 @@ jobs:
       - name: Install GitVersion
         uses: gittools/actions/gitversion/setup@v3
         with:
-          versionSpec: '6.x'
+          versionSpec: '7.x'
 
       - name: Determine version with GitVersion
         id: gitversion

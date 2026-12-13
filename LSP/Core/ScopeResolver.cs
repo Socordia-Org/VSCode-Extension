@@ -10,7 +10,8 @@ public static class ScopeResolver
     // so a parameter or let binding shadows a top-level declaration with the same name.
     public static AstNode? Resolve(RootBlock root, AstNode? cursorNode, string name)
     {
-        for (var node = cursorNode; node is not null; node = node.Parent)
+        // The root block has no parent, and asking for it throws, so the walk stops at the last node with one.
+        for (var node = cursorNode; node is not null; node = node.HasParent ? node.Parent : null)
         {
             var found = node switch
             {

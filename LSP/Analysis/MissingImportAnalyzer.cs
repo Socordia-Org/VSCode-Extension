@@ -44,7 +44,9 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
     // The span of the nearest ancestor that has one, narrowed to the occurrence of the name inside that text.
     private static (int Start, int End)? SpanOf(AnalysisContext context, AstNode node)
     {
-        for (var current = node.Parent; current is not null; current = current.Parent)
+        // The root block has no parent, and asking for it throws, so the walk stops at the last node with one.
+        for (var current = node.HasParent ? node.Parent : null; current is not null;
+             current = current.HasParent ? current.Parent : null)
         {
             if (current.Span is not { } outer)
                 continue;

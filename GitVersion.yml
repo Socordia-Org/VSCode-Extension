@@ -1,13 +1,18 @@
-mode: ContinuousDeployment
-next-version: v1.0.75
-tag-prefix: v
-branches:
-  main:
-    mode: ContinuousDeployment
-  release:
-    mode: ContinuousDeployment
-  develop:
-    mode: ContinuousDeployment
-  feature:
-    mode: ContinuousDeployment
-    regex: ^features?[/-]
+calculation:
+  branches:
+    main:
+      mode: ContinuousDeployment
+    release:
+      mode: ContinuousDeployment
+    develop:
+      mode: ContinuousDeployment
+    feature:
+      mode: ContinuousDeployment
+      regex: "^features?[/-]"
+  mode: ContinuousDeployment
+  next-version: 1.0.77
+  tag-prefix: v
+output: {}
+
+
+
