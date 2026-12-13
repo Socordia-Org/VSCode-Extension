@@ -61,6 +61,35 @@
         "title": "Socordia: Sort Imports"
       }
     ],
+    "debuggers": [
+      {
+        "type": "socordia",
+        "label": "Socordia Debug",
+        "program": "./debugAdapter/DebugAdapter.dll",
+        "runtime": "dotnet",
+        "languages": ["scs"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The Socordia source file to debug.",
+                "default": "${file}"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "socordia",
+            "request": "launch",
+            "name": "Debug the current Socordia file",
+            "program": "${file}"
+          }
+        ]
+      }
+    ],
     "keybindings": [
       {
         "command": "socordia.sortImports",
