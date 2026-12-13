@@ -23,6 +23,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check out the compiler (Socordia) next to the extension
+        uses: actions/checkout@v4
+        with:
+          repository: Socordia-Org/Socordia
+          path: Socordia
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
