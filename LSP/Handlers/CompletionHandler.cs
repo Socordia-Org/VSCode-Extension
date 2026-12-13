@@ -66,12 +66,12 @@ public class CompletionHandler : ICompletionHandler
         if (KeywordCompletion.IsInsideString(text, offset) || KeywordCompletion.IsInsideComment(text, offset))
             return Task.FromResult(new CompletionList());
 
-        // Inside an import declaration the path is completed one segment at a time. The label never contains a
-        // dot: after `import My.` the next level is offered. The text alone is enough, so this also works while the
-        // document still fails to parse.
-        if (ModuleCompletion.TryGetPrefix(text, offset, out var importPrefix))
+        // Inside an import declaration only module segments are offered, one level at a time: after `import My.` the
+        // next level follows, and a label never contains a dot. The text alone is enough, so this also works while
+        // the document still fails to parse.
+        if (ModuleCompletion.IsImportLine(text, request.Position))
         {
-            return Task.FromResult(new CompletionList(ModuleCompletion.GetItems(importPrefix, text,
+            return Task.FromResult(new CompletionList(ModuleCompletion.GetItems(text, request.Position,
                 _bufferManager.GetBuffers(), _workspace.AssembliesFor(uri.GetFileSystemPath()))));
         }
 

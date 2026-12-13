@@ -302,7 +302,8 @@ public class Workspace(BufferManager bufferManager)
         return unit is null ? 0 : OffsetAt(unit.Document.Text, position);
     }
 
-    // The same conversion for a document whose text is known without a parsed tree.
+    // The same conversion for a document whose text is known without a parsed tree. A request can arrive before the
+    // change notification for the text it describes, so the result always stays inside the text.
     public static int OffsetAt(string text, Position position)
     {
         var lines = text.Split('\n');
@@ -313,6 +314,6 @@ public class Workspace(BufferManager bufferManager)
             offset += lines[line].Length + 1;
         }
 
-        return offset + position.Character;
+        return Math.Clamp(offset + position.Character, 0, text.Length);
     }
 }

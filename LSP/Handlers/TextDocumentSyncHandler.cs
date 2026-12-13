@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
@@ -50,7 +50,10 @@ internal class TextDocumentSyncHandler(
     public Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
         var path = request.TextDocument.Uri.GetFileSystemPath();
-        var text = File.ReadAllText(path);
+
+        // The editor's text wins over the file: an opened document can hold unsaved changes, for example after a
+        // restart or when another tool changed the file in the meantime.
+        var text = request.TextDocument.Text;
 
         bufferManager.SetText(request.TextDocument.Uri, text);
 
