@@ -12,3 +12,5 @@ LSP/bin/*
 LSP/.idea/.idea.LSP-Server/.idea/
 
 bin/
+
+Source/dist/
