@@ -32,7 +32,7 @@ public static partial class KeywordCompletion
 
     private static readonly string[] MemberKeywords =
     [
-        "func", "let", "prop", "constructor", "operator", "get", "set", "init",
+        "func", "let", "prop", "constructor", "destructor", "finalizer", "operator", "get", "set", "init",
         "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "const"
     ];
 
