@@ -101,7 +101,7 @@ public class Workspace(BufferManager bufferManager)
         if (buffer is null) return null;
 
         var text = buffer.Document.Text;
-        var offset = OffsetOf(buffer, position);
+        var offset = OffsetAt(text, position);
 
         if (TextSearch.IsInTriviaOrLiteral(text, offset))
             return null;
@@ -299,12 +299,13 @@ public class Workspace(BufferManager bufferManager)
     public int OffsetAt(DocumentUri uri, Position position)
     {
         var unit = bufferManager.GetBuffer(uri);
-        return unit is null ? 0 : OffsetOf(unit, position);
+        return unit is null ? 0 : OffsetAt(unit.Document.Text, position);
     }
 
-    private static int OffsetOf(CompilationUnit unit, Position position)
+    // The same conversion for a document whose text is known without a parsed tree.
+    public static int OffsetAt(string text, Position position)
     {
-        var lines = unit.Document.Text.Split('\n');
+        var lines = text.Split('\n');
         var offset = 0;
 
         for (var line = 0; line < position.Line && line < lines.Length; line++)

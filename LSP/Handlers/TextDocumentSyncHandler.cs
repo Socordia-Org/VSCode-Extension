@@ -40,10 +40,9 @@ internal class TextDocumentSyncHandler(
     {
         var path = request.TextDocument.Uri.GetFileSystemPath();
         var text = request.ContentChanges.FirstOrDefault()?.Text ?? string.Empty;
-        var cu = ParseDocument(path, text);
 
-        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
-        PublishDiagnostics(request.TextDocument.Uri, cu);
+        bufferManager.SetText(request.TextDocument.Uri, text);
+        ParseAndPublish(request.TextDocument.Uri, path, text);
 
         return Unit.Task;
     }
@@ -51,15 +50,45 @@ internal class TextDocumentSyncHandler(
     public Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
         var path = request.TextDocument.Uri.GetFileSystemPath();
+        var text = File.ReadAllText(path);
+
+        bufferManager.SetText(request.TextDocument.Uri, text);
 
         // The project's other documents are read first, so a macro declared in one of them resolves here too.
         workspace.OpenFolder(path);
 
-        var cu = ParseDocument(path, File.ReadAllText(path));
-        bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
-        PublishDiagnostics(request.TextDocument.Uri, cu);
+        ParseAndPublish(request.TextDocument.Uri, path, text);
 
         return Unit.Task;
+    }
+
+    // Parses the editor's text and publishes its diagnostics. Input the parser cannot handle yet keeps its text for
+    // completion, so typing an incomplete line such as `import ` does not make the document disappear.
+    private void ParseAndPublish(DocumentUri uri, string path, string text)
+    {
+        CompilationUnit cu;
+
+        try
+        {
+            cu = ParseDocument(path, text);
+        }
+        catch (Exception)
+        {
+            // Keep the text for completion, but drop a stale tree that no longer matches it.
+            bufferManager.RemoveBuffer(uri);
+            return;
+        }
+
+        bufferManager.AddOrUpdateBuffer(uri, cu);
+
+        try
+        {
+            PublishDiagnostics(uri, cu);
+        }
+        catch (Exception)
+        {
+            // A failing analyzer must not make the parsed document disappear.
+        }
     }
 
     // Sends the parser and macro messages of a document to the editor as diagnostics.

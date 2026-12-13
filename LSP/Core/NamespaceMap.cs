@@ -7,21 +7,25 @@ public class NamespaceMap
 {
     private readonly Dictionary<string, NamespaceMap> _children = new();
 
-    public static NamespaceMap From(params Assembly[] assemblies)
+    public static NamespaceMap From(IEnumerable<string> namespaces)
     {
         var map = new NamespaceMap();
 
-        foreach (var ns in assemblies
-                     .SelectMany(a => a.GetTypes())
-                     .Where(t => t.IsPublic && !string.IsNullOrEmpty(t.Namespace))
-                     .Select(t => t.Namespace!)
-                     .Distinct())
+        foreach (var ns in namespaces
+                     .Where(ns => !string.IsNullOrWhiteSpace(ns))
+                     .Select(ns => ns.Trim())
+                     .Distinct(StringComparer.Ordinal))
         {
-            map.Add(ns.Split('.'));
+            map.Add(ns.Split('.', StringSplitOptions.RemoveEmptyEntries));
         }
 
         return map;
     }
+
+    public static NamespaceMap From(params Assembly[] assemblies) => From(assemblies
+        .SelectMany(assembly => assembly.GetTypes())
+        .Where(type => type.IsPublic && !string.IsNullOrEmpty(type.Namespace))
+        .Select(type => type.Namespace!));
 
     // Returns the names of the segments that follow the given prefix, such as "System" for "System.Coll" prefixes.
     public IEnumerable<string> Resolve(string prefix)

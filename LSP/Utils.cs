@@ -59,6 +59,22 @@ public static class Utils
         }
     }
 
+    // The namespaces the core libraries and the project's libraries declare, for import completion. The index is
+    // shared with the type-name lookup, so each assembly is read only once.
+    public static IEnumerable<string> KnownNamespaces(IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            if (IndexedAssemblies.Count == 0)
+                IndexCoreAssemblies();
+
+            foreach (var path in projectAssemblies)
+                IndexAssembly(path);
+
+            return NamespaceTypeNames.Keys.ToList();
+        }
+    }
+
     private static void IndexCoreAssemblies()
     {
         foreach (var assembly in new[] { typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly })

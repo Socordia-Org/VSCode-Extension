@@ -53,15 +53,29 @@ public class CompletionHandler : ICompletionHandler
     {
         var uri = request.TextDocument.Uri;
         var buffer = _bufferManager.GetBuffer(uri);
+        var text = buffer?.Document.Text ?? _bufferManager.GetText(uri);
 
-        if (buffer is null)
+        if (text is null)
             return Task.FromResult(new CompletionList());
 
-        var text = buffer.Document.Text;
-        var offset = _workspace.OffsetAt(uri, request.Position);
+        var offset = buffer is null
+            ? Workspace.OffsetAt(text, request.Position)
+            : _workspace.OffsetAt(uri, request.Position);
 
         // Inside a string or a comment nothing is being declared or named, so nothing is offered.
         if (KeywordCompletion.IsInsideString(text, offset) || KeywordCompletion.IsInsideComment(text, offset))
+            return Task.FromResult(new CompletionList());
+
+        // Inside an import declaration the path is completed one segment at a time. The label never contains a
+        // dot: after `import My.` the next level is offered. The text alone is enough, so this also works while the
+        // document still fails to parse.
+        if (ModuleCompletion.TryGetPrefix(text, offset, out var importPrefix))
+        {
+            return Task.FromResult(new CompletionList(ModuleCompletion.GetItems(importPrefix, text,
+                _bufferManager.GetBuffers(), _workspace.AssembliesFor(uri.GetFileSystemPath()))));
+        }
+
+        if (buffer is null)
             return Task.FromResult(new CompletionList());
 
         // After `#` only macro names fit, so nothing else is offered there.
