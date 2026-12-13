@@ -18,7 +18,7 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
     public void Analyze(AnalysisContext context)
     {
         var declared = DeclaredNames(context.Unit.Declarations);
-        var imported = ImportedNamespaces(context.Unit.Declarations);
+        var imported = ModuleNames.ImportsOf(context.Unit).ToHashSet(StringComparer.Ordinal);
 
         foreach (var typeName in UsedSimpleTypeNames(context.Unit.Declarations))
         {
@@ -65,15 +65,6 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
         return root.Children.OfType<Declaration>()
             .Select(Workspace.NameOf)
             .OfType<string>()
-            .ToHashSet();
-    }
-
-    // The namespaces brought in by import statements, taken from the import path text.
-    private static HashSet<string> ImportedNamespaces(RootBlock root)
-    {
-        return root.Children.OfType<ImportStatement>()
-            .Select(import => import.Expression.ToString() ?? string.Empty)
-            .Where(path => path.Length > 0)
             .ToHashSet();
     }
 

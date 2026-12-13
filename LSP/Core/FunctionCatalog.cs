@@ -111,13 +111,22 @@ public static class FunctionCatalog
                 if (declaration is ModuleDeclaration or ImportStatement)
                     continue;
 
-                if (DeclarationNames.Of(declaration) is { Length: > 0 } name)
-                    yield return name;
+                if (DeclarationNames.Of(declaration) is { Length: > 0 } declarationName)
+                {
+                    yield return declarationName;
+
+                    if (declarationName.EndsWith("Attribute", StringComparison.Ordinal)
+                        && declarationName.Length > "Attribute".Length)
+                        yield return declarationName[..^"Attribute".Length];
+                }
             }
         }
 
         foreach (var signature in FromAssemblies(assemblies, [module]))
             yield return signature.Name;
+
+        foreach (var typeName in Utils.TypeNamesInNamespace(module, assemblies))
+            yield return typeName;
     }
 
     public static FunctionSignature FromDeclaration(FunctionDefinition function, string? module) =>

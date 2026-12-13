@@ -36,6 +36,10 @@ public static class Utils
 
     // Maps a simple type name to the namespaces that declare it. Built once per assembly set, then reused.
     private static readonly Dictionary<string, HashSet<string>> TypeNamespaces = new(StringComparer.Ordinal);
+
+    // The type names each namespace declares, with the `Attribute` suffix also indexed without it, so `@Obsolete`
+    // counts as a use of the namespace that declares `ObsoleteAttribute`.
+    private static readonly Dictionary<string, HashSet<string>> NamespaceTypeNames = new(StringComparer.Ordinal);
     private static readonly HashSet<string> IndexedAssemblies = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object IndexLock = new();
 
@@ -91,6 +95,29 @@ public static class Utils
             if (!TypeNamespaces.TryGetValue(name, out var namespaces))
                 TypeNamespaces[name] = namespaces = new HashSet<string>(StringComparer.Ordinal);
             namespaces.Add(type.Namespace);
+
+            if (!NamespaceTypeNames.TryGetValue(type.Namespace, out var typeNames))
+                NamespaceTypeNames[type.Namespace] = typeNames = new HashSet<string>(StringComparer.Ordinal);
+
+            typeNames.Add(name);
+            if (name.EndsWith("Attribute", StringComparison.Ordinal) && name.Length > "Attribute".Length)
+                typeNames.Add(name[..^"Attribute".Length]);
+        }
+    }
+
+    // The type names a namespace declares, from the core libraries and the libraries the project reaches. Used to
+    // tell whether an import is used through a type or attribute name rather than a free function.
+    public static IEnumerable<string> TypeNamesInNamespace(string @namespace, IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            if (IndexedAssemblies.Count == 0)
+                IndexCoreAssemblies();
+
+            foreach (var path in projectAssemblies)
+                IndexAssembly(path);
+
+            return NamespaceTypeNames.TryGetValue(@namespace, out var names) ? names.ToList() : [];
         }
     }
 

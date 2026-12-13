@@ -11,12 +11,16 @@ public static class ModuleNames
     public static string? Of(CompilationUnit unit) =>
         unit.Declarations.Children.OfType<ModuleDeclaration>().FirstOrDefault()?.Canonicalize();
 
-    // The modules the document imports, in the order they are written and without duplicates.
+    // The modules the document imports, in the order they are written and without duplicates. `System` is imported
+    // implicitly, so its types are available without an import statement.
     public static IEnumerable<string> ImportsOf(CompilationUnit unit) =>
         unit.Declarations.Children.OfType<ImportStatement>()
             .Select(statement => PathOf(statement.Expression))
             .Where(path => path.Length > 0)
+            .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
+
+    public const string ImplicitSystem = "System";
 
     // Flattens the chain of identifiers the parser builds for a dotted name such as `Socordia.Base.Units`.
     public static string PathOf(AstNode node) => node switch

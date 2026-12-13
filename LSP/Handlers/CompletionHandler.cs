@@ -43,8 +43,9 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            // `#` starts a macro call and `::` selects a static member, so the editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", "#", ":" }
+            // `#` starts a macro call, `@` starts an annotation, and `::` selects a static member, so the editor
+            // asks as soon as they are typed.
+            TriggerCharacters = new[] { " ", ".", "(", "#", ":", "@" }
         };
     }
 
@@ -68,6 +69,13 @@ public class CompletionHandler : ICompletionHandler
             return Task.FromResult(new CompletionList(MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros)));
 
         var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
+
+        // After `@` only attribute types fit, narrowed by the target of the declaration the annotation belongs to.
+        if (AttributeCompletion.IsAttributeName(text, offset))
+        {
+            return Task.FromResult(new CompletionList(AttributeCompletion.GetItems(text, offset, matchings, buffer,
+                _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
+        }
 
         // `receiver.` offers the members of the receiver's type.
         if (MemberCompletion.TryGetReceiver(text, offset, out var receiver))

@@ -26,6 +26,10 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             if (path.Length == 0)
                 continue;
 
+            // `System` is imported implicitly, so an explicit import of it is not reported as unused.
+            if (path == ModuleNames.ImplicitSystem)
+                continue;
+
             // The import names a module: it is used when a name from that module appears in the document, not only
             // when the last path segment itself is spelled out.
             var lastSegment = path[(path.LastIndexOf('.') + 1)..];
@@ -40,7 +44,8 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
     }
 
     // Names used outside import statements. The whole import expression is skipped, so a path segment is not
-    // mistaken for a use of the module.
+    // mistaken for a use of the module. Annotations are not children of their declaration, so their names are
+    // collected explicitly.
     private static HashSet<string> UsedNames(AstNode root)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -52,6 +57,17 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             if (node is ImportStatement)
                 return;
 
+            if (node is Declaration declaration)
+            {
+                foreach (var annotation in declaration.Annotations)
+                {
+                    AddName(annotation.Name);
+
+                    foreach (var child in annotation.Children)
+                        Collect(child);
+                }
+            }
+
             if (node is SimpleTypeName simple)
                 names.Add(simple.Name);
             else if (node is Identifier identifier)
@@ -59,6 +75,17 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
 
             foreach (var child in node.Children)
                 Collect(child);
+        }
+
+        void AddName(TypeName name)
+        {
+            var text = name.ToString();
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            var lastSegment = text[(text.LastIndexOf('.') + 1)..];
+            if (lastSegment.Length > 0)
+                names.Add(lastSegment);
         }
     }
 }
