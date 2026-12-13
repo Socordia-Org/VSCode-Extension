@@ -1,0 +1,471 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Declarations.DU;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
+using Socordia.CodeAnalysis.AST.TypeNames;
+
+namespace Socordia.LSP.Core;
+
+// The declaration an identifier refers to, together with the document it lives in.
+public sealed record ResolvedSymbol(CompilationUnit Unit, AstNode Node, string Name);
+
+// Resolves the identifier under the cursor. Local bindings and top-level declarations win, and member access on a
+// receiver (`a.b`) or a type (`Type::b`) is resolved through the type of the receiver.
+public sealed class SymbolResolver(BufferManager bufferManager, Workspace workspace)
+{
+    private readonly BufferManager _bufferManager = bufferManager;
+    private readonly Workspace _workspace = workspace;
+
+    public ResolvedSymbol? Resolve(CompilationUnit unit, AstNode? cursorNode, string name)
+    {
+        if (TryResolveMember(unit, cursorNode, name) is { } member)
+            return member;
+
+        var node = ScopeResolver.Resolve(unit.Declarations, cursorNode, name);
+        if (node is not null)
+            return new ResolvedSymbol(unit, node, name);
+
+        foreach (var candidate in _workspace.DeclarationsNamed(name))
+            return new ResolvedSymbol(candidate.Unit, candidate.Declaration, name);
+
+        return null;
+    }
+
+    // The type an expression evaluates to, as it is written in the source. Used for hover and for finding the
+    // members of a receiver.
+    public string? TypeOf(AstNode node, CompilationUnit unit) =>
+        TypeOf(node, unit, new HashSet<AstNode>(ReferenceEqualityComparer.Instance));
+
+    // The type a resolved declaration introduces: its declared type, or the type its initializer produces.
+    public string? DeclaredTypeOf(ResolvedSymbol symbol) =>
+        DeclaredTypeOf(symbol, symbol.Unit, new HashSet<AstNode>(ReferenceEqualityComparer.Instance));
+
+    // The code-block header shown on hover, followed by the declaration's doc comment when it has one.
+    public string Describe(ResolvedSymbol symbol)
+    {
+        var header = HeaderOf(symbol);
+        var docText = DocTextOf(symbol.Node);
+
+        var value = $"```scs\n{header}\n```";
+        return string.IsNullOrEmpty(docText) ? value : $"{value}\n\n{docText}";
+    }
+
+    // A declaration that the parser read outside a declaration position, such as a local, never has the property
+    // set, so reading it through the DocComment property would throw.
+    private static string? DocTextOf(AstNode node)
+    {
+        if (node is not Declaration declaration)
+            return null;
+
+        return declaration.DocCommentOrDefault
+            ?.Document.DocumentElement?.InnerText.Trim();
+    }
+
+    private ResolvedSymbol? TryResolveMember(CompilationUnit unit, AstNode? cursorNode, string name)
+    {
+        // The innermost node on a member call such as `receiver.Method()` is the call itself, so the access that
+        // gives the receiver is its parent. Arguments are left to ordinary scope resolution.
+        if (cursorNode is CallExpression call
+            && call.Callee.Name == name
+            && call.Parent is BinaryOperatorExpression access
+            && access.Operator is "." or "::"
+            && ReferenceEquals(access.Right, call))
+        {
+            cursorNode = access;
+        }
+
+        if (cursorNode is not BinaryOperatorExpression binary)
+            return null;
+
+        if (binary.Operator is not ("." or "::"))
+            return null;
+
+        if (MemberNameOf(binary.Right) != name)
+            return null;
+
+        var typeName = binary.Operator == "::"
+            ? TypeNameText(binary.Left)
+            : TypeOf(binary.Left, unit);
+
+        if (typeName is null)
+            return null;
+
+        var type = FindType(unit, typeName);
+        if (type is null)
+            return null;
+
+        // `Type::new(...)` creates an instance, and the constructor is generated rather than written in source.
+        if (name == "new")
+            return new ResolvedSymbol(type.Unit, type.Node, name);
+
+        return FindMember(type, name);
+    }
+
+    private ResolvedSymbol? ResolveIdentifier(Identifier identifier, CompilationUnit unit)
+    {
+        if (TryResolveMember(unit, CursorOf(identifier), identifier.Name) is { } member)
+            return member;
+
+        var node = ScopeResolver.Resolve(unit.Declarations, CursorOf(identifier), identifier.Name);
+        if (node is not null)
+            return new ResolvedSymbol(unit, node, identifier.Name);
+
+        foreach (var candidate in _workspace.DeclarationsNamed(identifier.Name))
+            return new ResolvedSymbol(candidate.Unit, candidate.Declaration, identifier.Name);
+
+        return null;
+    }
+
+    private string? TypeOf(AstNode node, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        if (!visiting.Add(node))
+            return null;
+
+        try
+        {
+            switch (node)
+            {
+                case LiteralNode literal:
+                    return PrimitiveTypeOf(literal.Value);
+                case NoneLiteral:
+                    return "none";
+                case DefaultLiteral { Type: { } defaultType }:
+                    return TypeDisplay(defaultType);
+                case UnitLiteral unitLiteral:
+                    return "unit " + unitLiteral.Unit;
+                case CastExpression cast:
+                    return TypeDisplay(cast.Type);
+                case Identifier identifier:
+                    return ResolveIdentifier(identifier, unit) is { } symbol
+                        ? DeclaredTypeOf(symbol, symbol.Unit, visiting)
+                        : null;
+                case CallExpression call:
+                    return ResolveIdentifier(call.Callee, unit) is { } function
+                        ? DeclaredTypeOf(function, function.Unit, visiting)
+                        : null;
+                case UnaryOperatorExpression unary:
+                    return TypeOf(unary.Operand, unit, visiting);
+                case BinaryOperatorExpression binary:
+                    return TypeOfBinary(binary, unit, visiting);
+                default:
+                    return null;
+            }
+        }
+        finally
+        {
+            visiting.Remove(node);
+        }
+    }
+
+    private string? TypeOfBinary(BinaryOperatorExpression binary, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        switch (binary.Operator)
+        {
+            // `Type::new(...)` and static member access.
+            case "::":
+                var typeName = TypeNameText(binary.Left);
+                if (typeName is null)
+                    return null;
+
+                var memberName = MemberNameOf(binary.Right);
+                if (memberName is null or "new")
+                    return typeName;
+
+                var type = FindType(unit, typeName);
+                var member = type is null ? null : FindMember(type, memberName);
+                return member is null ? typeName : DeclaredTypeOf(member, member.Unit, visiting);
+
+            // `receiver.member`: the type of the member on the receiver's type.
+            case ".":
+                var receiverType = TypeOf(binary.Left, unit, visiting);
+                var memberOf = receiverType is null ? null : FindType(unit, receiverType);
+                var rightName = MemberNameOf(binary.Right);
+                if (memberOf is null || rightName is null)
+                    return null;
+
+                var right = FindMember(memberOf, rightName);
+                return right is null ? null : DeclaredTypeOf(right, right.Unit, visiting);
+
+            default:
+                return TypeOf(binary.Left, unit, visiting) ?? TypeOf(binary.Right, unit, visiting);
+        }
+    }
+
+    private string? DeclaredTypeOf(ResolvedSymbol symbol, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        switch (symbol.Node)
+        {
+            case VariableStatement variable:
+                return TypeDisplay(variable.Type) ?? TypeOf(variable.Initializer, unit, visiting);
+            case ParameterDeclaration parameter:
+                return TypeDisplay(parameter.Type);
+            case FunctionDefinition function:
+                return TypeDisplay(function.Signature.ReturnType);
+            case EnumMemberDeclaration member:
+                return member.Parent is EnumDeclaration ownerEnum ? ownerEnum.Name : null;
+            case Identifier identifier:
+                return DeclaredTypeOfIdentifier(identifier, unit, visiting);
+            case TypeAliasDeclaration alias:
+                return alias.Type is TypeName aliasType ? TypeDisplay(aliasType) : alias.Type.ToString();
+            case ClassDeclaration type:
+                return type.Name;
+            case EnumDeclaration enumDeclaration:
+                return enumDeclaration.Name;
+            case UnionDeclaration unionDeclaration:
+                return unionDeclaration.Name;
+            case DiscriminatedUnionDeclaration discriminatedUnion:
+                return discriminatedUnion.Name;
+            case BitFieldDeclaration bitField:
+                return bitField.Name;
+            case UnitDeclaration unitDeclaration:
+                return unitDeclaration.Name;
+            case UnitGroupDeclaration group:
+                return group.Name;
+            default:
+                return null;
+        }
+    }
+
+    private string? DeclaredTypeOfIdentifier(Identifier identifier, CompilationUnit unit, HashSet<AstNode> visiting)
+    {
+        switch (identifier.Parent)
+        {
+            case ForStatement loop when ReferenceEquals(loop.VarExpr, identifier):
+                return TypeDisplay(loop.Type as TypeName) ?? ElementType(TypeOf(loop.Arr, unit, visiting));
+            case CatchStatement catchStatement when ReferenceEquals(catchStatement.ExceptionValueName, identifier):
+                return catchStatement.ExceptionType.Name;
+            default:
+                return null;
+        }
+    }
+
+    // The declaration of a type by its name. A qualified name is matched by its last segment.
+    private ResolvedSymbol? FindType(CompilationUnit current, string typeName)
+    {
+        var name = LastSegment(typeName);
+        if (name.Length == 0)
+            return null;
+
+        var candidates = new List<ResolvedSymbol>();
+
+        foreach (var unit in _bufferManager.GetBuffers())
+        {
+            foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
+            {
+                if (IsTypeDeclaration(declaration) && Workspace.NameOf(declaration) == name)
+                    candidates.Add(new ResolvedSymbol(unit, declaration, name));
+            }
+        }
+
+        return candidates.FirstOrDefault(candidate => ReferenceEquals(candidate.Unit, current))
+               ?? candidates.FirstOrDefault();
+    }
+
+    private ResolvedSymbol? FindMember(ResolvedSymbol type, string name)
+    {
+        return FindMemberIn(type, name, new HashSet<AstNode>(ReferenceEqualityComparer.Instance))
+               ?? FindImplementedMember(type, name);
+    }
+
+    private ResolvedSymbol? FindMemberIn(ResolvedSymbol type, string name, HashSet<AstNode> visited)
+    {
+        if (!visited.Add(type.Node))
+            return null;
+
+        // Only the members declared directly on the type count; a parameter of one of its methods must not shadow a
+        // field with the same name. A bitfield keeps its members in a block, so those are read from the declaration.
+        IEnumerable<AstNode> members = type.Node is BitFieldDeclaration bitField ? bitField.Members : type.Node.Children;
+
+        foreach (var declaration in members.OfType<Declaration>())
+        {
+            if (Workspace.NameOf(declaration) == name)
+                return new ResolvedSymbol(type.Unit, declaration, name);
+        }
+
+        if (type.Node is ClassDeclaration { BaseType: { } baseType } && FindType(type.Unit, baseType.ToString()) is { } baseTypeSymbol)
+            return FindMemberIn(baseTypeSymbol, name, visited);
+
+        return null;
+    }
+
+    private ResolvedSymbol? FindImplementedMember(ResolvedSymbol type, string name)
+    {
+        var typeName = Workspace.NameOf((Declaration)type.Node);
+        if (typeName is null)
+            return null;
+
+        foreach (var unit in _bufferManager.GetBuffers())
+        {
+            foreach (var implementation in unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            {
+                if (LastSegment(implementation.Target.ToString()) != typeName)
+                    continue;
+
+                foreach (var member in implementation.Members.OfType<Declaration>())
+                {
+                    if (Workspace.NameOf(member) == name)
+                        return new ResolvedSymbol(unit, member, name);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private string HeaderOf(ResolvedSymbol symbol)
+    {
+        switch (symbol.Node)
+        {
+            case VariableStatement variable:
+                var variableType = DeclaredTypeOf(symbol) ?? "?";
+                return $"let {(variable.IsMutable ? "mut " : string.Empty)}{variable.Name}: {variableType}";
+
+            case ParameterDeclaration parameter:
+                return $"{(parameter.IsOut ? "out " : string.Empty)}{parameter.Name}: {TypeDisplay(parameter.Type) ?? "?"}";
+
+            case FunctionDefinition function:
+                return SignatureText("func", function.Signature);
+
+            case MacroDeclaration macro:
+                return MacroSignatureText(macro.Signature);
+
+            case DelegateDeclaration @delegate when @delegate.Children.FirstOrDefault() is Signature signature:
+                return SignatureText("delegate", signature);
+
+            case ClassDeclaration type:
+                return $"{KindOf(type)} {type.Name}";
+
+            case EnumDeclaration @enum:
+                return $"enum {@enum.Name}";
+
+            case EnumMemberDeclaration member:
+                return member.Parent is EnumDeclaration owner ? $"{owner.Name}.{member.Name.Name}" : member.Name.Name;
+
+            case UnionDeclaration union:
+                return $"union {union.Name}";
+
+            case DiscriminatedUnionDeclaration discriminatedUnion:
+                return $"type {discriminatedUnion.Name}";
+
+            case BitFieldDeclaration bitField:
+                return $"bitfield {bitField.Name}";
+
+            case UnitDeclaration unit:
+                return $"unit {unit.Name} of {unit.Type}";
+
+            case UnitGroupDeclaration group:
+                return $"unit_group {group.Name} of {group.UnderlyingType}";
+
+            case TypeAliasDeclaration alias:
+                return $"using {alias.Name.Name} = {alias.Type}";
+
+            case Identifier identifier:
+                return IdentifierHeader(identifier, symbol);
+
+            default:
+                return symbol.Node is Declaration declaration
+                    ? $"{declaration.GetType().Name} {symbol.Name}"
+                    : symbol.Name;
+        }
+    }
+
+    private string IdentifierHeader(Identifier identifier, ResolvedSymbol symbol)
+    {
+        var type = DeclaredTypeOf(symbol) ?? "?";
+
+        return identifier.Parent switch
+        {
+            ForStatement => $"(loop variable) {identifier.Name}: {type}",
+            CatchStatement => $"(catch variable) {identifier.Name}: {type}",
+            _ => $"{identifier.Name}: {type}"
+        };
+    }
+
+    private static string SignatureText(string keyword, Signature signature)
+    {
+        return $"{keyword} {signature.Name.Name}({ParameterText(signature)})"
+               + (TypeDisplay(signature.ReturnType) is { } returnType ? $": {returnType}" : string.Empty);
+    }
+
+    // A macro body produces statements, so its signature has no return type to show.
+    private static string MacroSignatureText(Signature signature) =>
+        $"macro {signature.Name.Name}({ParameterText(signature)})";
+
+    private static string ParameterText(Signature signature) =>
+        string.Join(", ", signature.Parameters.Select(parameter => $"{parameter.Name}: {TypeDisplay(parameter.Type) ?? "?"}"));
+
+    private static string KindOf(ClassDeclaration type) =>
+        type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
+
+    // A no-type name stands for a binding without an explicit type, so it is shown as unknown rather than by its
+    // internal class name. Unit types are spelled as they are written, `unit A`.
+    private static string? TypeDisplay(TypeName? type) => type switch
+    {
+        null => null,
+        NoTypeName => null,
+        UnitTypeName unit => "unit " + unit.Unit.Name,
+        _ => type.ToString()
+    };
+
+    private static string? PrimitiveTypeOf(object? value) => value switch
+    {
+        true or false => "bool",
+        byte => "u8",
+        sbyte => "i8",
+        short => "i16",
+        ushort => "u16",
+        int => "i32",
+        uint => "u32",
+        long => "i64",
+        ulong => "u64",
+        float => "f32",
+        double => "f64",
+        string => "string",
+        char => "char",
+        _ => null
+    };
+
+    // The type of a for-loop variable over an array is the element type, not the array type.
+    private static string? ElementType(string? type) =>
+        type is not null && type.EndsWith("[]", StringComparison.Ordinal) ? type[..^2] : type;
+
+    private static string? MemberNameOf(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        CallExpression call => call.Callee.Name,
+        _ => null
+    };
+
+    private static string? TypeNameText(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        BinaryOperatorExpression { Operator: "." or "::" } binary =>
+            Join(TypeNameText(binary.Left), TypeNameText(binary.Right)),
+        _ => null
+    };
+
+    private static string? Join(string? left, string? right) =>
+        left is null || right is null ? null : $"{left}.{right}";
+
+    private static string LastSegment(string name) =>
+        name[(name.LastIndexOf('.') + 1)..];
+
+    private static bool IsTypeDeclaration(Declaration declaration) => declaration
+        is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+        or BitFieldDeclaration or UnitDeclaration or UnitGroupDeclaration or DelegateDeclaration or TypeAliasDeclaration;
+
+    // The nearest node that carries a span, which is where resolution starts for a node without one.
+    private static AstNode? CursorOf(AstNode node)
+    {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current.Span is not null)
+                return current;
+        }
+
+        return null;
+    }
+}

@@ -17,16 +17,13 @@ public class PrepareRenameHandler(BufferManager bufferManager, Workspace workspa
             return Task.FromResult<RangeOrPlaceholderRange?>(null);
 
         // Only a name that actually exists can be renamed, so the editor shows the right range and placeholder.
-        var offset = workspace.OffsetAt(uri, request.Position);
-        var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-
-        if (cursorNode?.Span is not { } span)
+        if (workspace.GetIdentifierSpanAt(uri, request.Position) is not { } span)
             return Task.FromResult<RangeOrPlaceholderRange?>(null);
 
         return Task.FromResult<RangeOrPlaceholderRange?>(new RangeOrPlaceholderRange(new PlaceholderRange
         {
             Placeholder = identifier,
-            Range = workspace.RangeOf(buffer.Document.Name, span)
+            Range = workspace.RangeOf(buffer, span)
         }));
     }
 

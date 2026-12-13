@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.LSP.Core;
@@ -12,14 +13,18 @@ public static class DeclarationNames
     {
         FunctionDefinition function => function.Signature.Name.Name,
         MacroDeclaration macro => macro.Signature.Name.Name,
+        DelegateDeclaration @delegate => (@delegate.Children.FirstOrDefault() as Signature)?.Name.Name,
         TypeAliasDeclaration alias => alias.Name.Name,
         VariableStatement variable => variable.Name,
         ClassDeclaration type => type.Name,
         EnumDeclaration @enum => @enum.Name,
+        EnumMemberDeclaration member => member.Name.Name,
         UnionDeclaration union => union.Name,
+        DiscriminatedUnionDeclaration discriminated => discriminated.Name,
         BitFieldDeclaration bitField => bitField.Name,
         UnitDeclaration unit => unit.Name,
         UnitGroupDeclaration group => group.Name,
+        ModuleDeclaration module => module.Canonicalize(),
         _ => declaration.Children.OfType<Identifier>().FirstOrDefault()?.Name
     };
 }

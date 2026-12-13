@@ -42,7 +42,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
                                 [uri] = fix.Changes.Select(change => new TextEdit
                                 {
                                     NewText = change.NewText,
-                                    Range = workspace.RangeOf(buffer.Document.Name, (change.Start, change.End))
+                                    Range = workspace.RangeOf(buffer, (change.Start, change.End))
                                 })
                             }
                         }
@@ -68,7 +68,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
                         [uri] = change.Changes.Select(c => new TextEdit
                         {
                             NewText = c.NewText,
-                            Range = workspace.RangeOf(buffer.Document.Name, (c.Start, c.End))
+                            Range = workspace.RangeOf(buffer, (c.Start, c.End))
                         })
                     }
                 }
@@ -89,7 +89,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     {
         var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
         return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies)
-            .Where(finding => Overlaps(workspace.RangeOf(buffer.Document.Name, finding.Span), requested));
+            .Where(finding => Overlaps(workspace.RangeOf(buffer, finding.Span), requested));
     }
 
     private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Finding finding)
@@ -99,7 +99,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             Code = finding.Descriptor.Id,
             Message = finding.Message,
             Source = "Socordia",
-            Range = workspace.RangeOf(buffer.Document.Name, finding.Span),
+            Range = workspace.RangeOf(buffer, finding.Span),
             Severity = finding.Descriptor.Severity == MessageSeverity.Warning
                 ? DiagnosticSeverity.Warning
                 : DiagnosticSeverity.Error

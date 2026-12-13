@@ -6,7 +6,8 @@ using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
 
-public class DefinitionHandler(BufferManager bufferManager, Workspace workspace) : DefinitionHandlerBase
+public class DefinitionHandler(BufferManager bufferManager, Workspace workspace, SymbolResolver resolver)
+    : DefinitionHandlerBase
 {
     public override Task<LocationOrLocationLinks?> Handle(DefinitionParams request, CancellationToken cancellationToken)
     {
@@ -20,20 +21,19 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace)
         // Resolve through the scope chain first, so a local binding wins over a same-named declaration elsewhere.
         var offset = workspace.OffsetAt(uri, request.Position);
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-        var local = ScopeResolver.Resolve(buffer.Declarations, cursorNode, identifier);
+        var symbol = resolver.Resolve(buffer, cursorNode, identifier);
 
-        var locations = local is { Span: { } span }
-            ? [new Location { Uri = uri, Range = workspace.RangeOf(buffer.Document.Name, span) }]
-            : workspace.FindReferencesTo(identifier)
-                .Select(match => new Location
-                {
-                    Uri = DocumentUri.FromFileSystemPath(match.Document),
-                    Range = workspace.RangeOf(match.Document, match.Span)
-                })
-                .ToArray();
+        if (symbol is null || workspace.SpanOfName(symbol.Unit, symbol.Node, symbol.Name) is not { } span)
+            return Task.FromResult<LocationOrLocationLinks?>(null);
+
+        var location = new Location
+        {
+            Uri = DocumentUri.FromFileSystemPath(symbol.Unit.Document.Name),
+            Range = workspace.RangeOf(symbol.Unit, span)
+        };
 
         return Task.FromResult<LocationOrLocationLinks?>(
-            new LocationOrLocationLinks(locations.Select(location => new LocationOrLocationLink(location))));
+            new LocationOrLocationLinks(new LocationOrLocationLink(location)));
     }
 
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(DefinitionCapability capability,

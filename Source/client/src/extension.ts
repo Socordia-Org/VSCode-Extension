@@ -55,7 +55,7 @@ function createClient(): LanguageClient {
     // Options to control the language client
     let clientOptions: LanguageClientOptions = {
       initializationOptions: {
-        disabledRules: workspace.getConfiguration("socordia").get<string[]>("analysis.disabledRules", [])
+        disabledRules: workspace.getConfiguration("socordia").get<string[]>("analysis.disabledRules", ["SOC007"])
       },
       documentSelector: [
         {

@@ -27,8 +27,8 @@ public class DocumentSymbolHandler(BufferManager bufferManager, Workspace worksp
             {
                 Name = entry.Name!,
                 Kind = KindOf(entry.Declaration),
-                Range = workspace.RangeOf(buffer.Document.Name, entry.Declaration.Span!.Value),
-                SelectionRange = workspace.RangeOf(buffer.Document.Name, entry.Declaration.Span!.Value)
+                Range = workspace.RangeOf(buffer, entry.Declaration.Span!.Value),
+                SelectionRange = workspace.RangeOf(buffer, entry.Declaration.Span!.Value)
             }))
             .ToArray();
 

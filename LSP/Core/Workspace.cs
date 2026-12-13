@@ -2,15 +2,29 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.LSP.Core;
 
 public class Workspace(BufferManager bufferManager)
 {
-    // The folder of the first open document. Its project files define the references used for macros.
-    public string ProjectDirectory => new FileInfo(bufferManager.GetBuffers().FirstOrDefault()?.Document.Name ?? string.Empty)
-        .Directory?.FullName ?? string.Empty;
+    // The project folder of the first open document, or its own folder when it belongs to no project. The project
+    // directory holds the documents of the project, which is what macros and cross-file references are read from.
+    public string ProjectDirectory
+    {
+        get
+        {
+            var document = bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
+            if (document is null)
+                return string.Empty;
+
+            return ProjectModel.FindProjectDirectory(document)
+                   ?? new FileInfo(document).Directory?.FullName
+                   ?? string.Empty;
+        }
+    }
 
     // The path of the first open document, used to find the project that completion belongs to.
     public string? PrimaryDocument => bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
@@ -27,82 +41,243 @@ public class Workspace(BufferManager bufferManager)
         return project is null ? [] : Projects.ReachableAssemblies(project);
     }
 
-    // Loads every .scs file in the folder of the open document, so references across files can be found.
-    public void OpenFolder()
-    {
-        var openDocument = bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
-        if (openDocument is null) return;
+    // Loads every .scs file of the project that holds the open document, so references and macros across files can
+    // be found. A document outside a project falls back to its own folder.
+    public void OpenFolder() => OpenFolder(bufferManager.GetBuffers().FirstOrDefault()?.Document.Name);
 
-        var dir = new FileInfo(openDocument).Directory;
-        if (dir is null) return;
+    public void OpenFolder(string? documentPath)
+    {
+        if (documentPath is null) return;
+
+        var dir = ProjectModel.FindProjectDirectory(documentPath) is { } projectDirectory
+            ? new DirectoryInfo(projectDirectory)
+            : new FileInfo(documentPath).Directory;
+
+        if (dir is null || !dir.Exists) return;
+
+        // A document the editor already holds keeps its parsed buffer: reading it again from disk would add a
+        // second buffer with the same name but the older text, and spans would then be mapped against that text.
+        var known = bufferManager.GetBuffers().Select(unit => unit.Document.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in dir.GetFiles("*.scs", SearchOption.AllDirectories))
         {
-            var documentPath = DocumentUri.FromFileSystemPath(file.FullName);
-            bufferManager.AddOrUpdateBuffer(documentPath, CompilationUnit.FromFile(file.FullName));
+            if (!known.Add(file.FullName))
+                continue;
+
+            try
+            {
+                bufferManager.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(file.FullName), CompilationUnit.FromFile(file.FullName));
+            }
+            catch (Exception)
+            {
+                // A file the parser cannot handle yet must not stop the folder from opening.
+                known.Remove(file.FullName);
+            }
         }
     }
 
-    // Returns the name of the identifier under the cursor, or null when the cursor is not on a declaration.
+    // Returns the identifier under the cursor: the word the cursor is on or directly after. Null when the cursor is
+    // on punctuation, whitespace, a comment or a literal.
     public string? GetIdentifierAt(DocumentUri uri, Position position)
     {
         var buffer = bufferManager.GetBuffer(uri);
         if (buffer is null) return null;
 
+        return GetIdentifierSpanAt(uri, position) is { } span
+            ? buffer.Document.Text[span.Start..span.End]
+            : null;
+    }
+
+    // The span of the identifier under the cursor, which is the range the editor highlights and renames.
+    public (int Start, int End)? GetIdentifierSpanAt(DocumentUri uri, Position position)
+    {
+        var buffer = bufferManager.GetBuffer(uri);
+        if (buffer is null) return null;
+
+        var text = buffer.Document.Text;
         var offset = OffsetOf(buffer, position);
 
-        return buffer.Declarations.Children.OfType<Declaration>()
-            .Where(d => d.Span is { } span && offset >= span.Start && offset <= span.End)
-            .Select(NameOf)
-            .FirstOrDefault(name => name is not null);
+        if (TextSearch.IsInTriviaOrLiteral(text, offset))
+            return null;
+
+        return TextSearch.WordAt(text, offset);
     }
 
-    // The name a declaration introduces. Functions keep their name on the signature.
-    public static string? NameOf(Declaration declaration)
-    {
-        return declaration switch
-        {
-            FunctionDefinition function => function.Signature.Name.Name,
-            MacroDeclaration macro => macro.Signature.Name.Name,
-            _ => declaration.Children.OfType<Identifier>().FirstOrDefault()?.Name
-        };
-    }
+    // The name a declaration introduces, including the declarations that keep their name in a property.
+    public static string? NameOf(Declaration declaration) => DeclarationNames.Of(declaration);
 
-    // Returns the spans of every declaration with the given name, across all open files.
-    public IEnumerable<(string Document, (int Start, int End) Span)> FindReferencesTo(string name)
+    // Every top-level declaration with the given name, across all open files.
+    public IEnumerable<(CompilationUnit Unit, Declaration Declaration)> DeclarationsNamed(string name)
     {
         foreach (var unit in bufferManager.GetBuffers())
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {
-                if (declaration.Span is { } span && NameOf(declaration) == name)
-                {
-                    yield return (unit.Document.Name, span);
-                }
+                if (NameOf(declaration) == name)
+                    yield return (unit, declaration);
             }
         }
     }
 
+    // Returns the spans of the names of every top-level declaration with the given name, across all open files.
+    public IEnumerable<(string Document, (int Start, int End) Span)> FindReferencesTo(string name)
+    {
+        foreach (var (unit, declaration) in DeclarationsNamed(name))
+        {
+            if (SpanOfName(unit, declaration, name) is { } span)
+                yield return (unit.Document.Name, span);
+        }
+    }
+
+    // The span that spells the name of a resolved node. Declarations that keep their name in a property have no
+    // identifier node of their own, so the name is looked up inside the declaration's span.
+    public (int Start, int End)? SpanOfName(CompilationUnit unit, AstNode node, string name)
+    {
+        var text = unit.Document.Text;
+
+        if (node is Identifier identifier)
+        {
+            if (identifier.Span is { } identifierSpan)
+                return identifierSpan;
+
+            return identifier.Parent switch
+            {
+                ForStatement loop when ReferenceEquals(loop.VarExpr, identifier) => FindSpan(text, loop, name),
+                CatchStatement catchStatement when ReferenceEquals(catchStatement.ExceptionValueName, identifier) =>
+                    FindSpan(text, catchStatement, name, catchStatement.ExceptionType.Span?.End),
+                _ => null
+            };
+        }
+
+        switch (node)
+        {
+            case FunctionDefinition function:
+                return function.Signature.Name.Span ?? FindSpan(text, function, name);
+            case MacroDeclaration macro:
+                return macro.Signature.Name.Span ?? FindSpan(text, macro, name);
+            case DelegateDeclaration @delegate when @delegate.Children.FirstOrDefault() is Signature signature:
+                return signature.Name.Span ?? FindSpan(text, @delegate, name);
+            case ParameterDeclaration parameter:
+                return SpanOfParameter(unit, parameter);
+        }
+
+        if (FindSpan(text, node, name) is { } found)
+            return found;
+
+        // A member parsed inside a type body can have no span of its own, so the name is looked up in the span of
+        // the nearest enclosing declaration. The declaration comes before any use, so its name is found first.
+        for (var ancestor = node.Parent; ancestor is not null; ancestor = ancestor.HasParent ? ancestor.Parent : null)
+        {
+            if (FindSpan(text, ancestor, name) is { } enclosing)
+                return enclosing;
+        }
+
+        return node.Span;
+    }
+
+    private static (int Start, int End)? FindSpan(string text, AstNode node, string name, int? from = null)
+    {
+        if (node.Span is not { } span)
+            return null;
+
+        return TextSearch.FindWord(text, name, from ?? span.Start, span.End);
+    }
+
+    // Parameters carry no span of their own, so they are matched in order inside the function's parameter list.
+    private static (int Start, int End)? SpanOfParameter(CompilationUnit unit, ParameterDeclaration parameter)
+    {
+        if (parameter.Parent is not Signature signature)
+            return FindSpan(unit.Document.Text, parameter, parameter.Name);
+
+        var text = unit.Document.Text;
+        var limit = signature.Parent is FunctionDefinition { Span: { } body } ? body.End : text.Length;
+        var position = signature.Name.Span?.End ?? 0;
+
+        foreach (var current in signature.Parameters)
+        {
+            var found = TextSearch.FindWord(text, current.Name, position, limit);
+            if (found is null)
+                continue;
+
+            if (ReferenceEquals(current, parameter))
+                return found;
+
+            position = found.Value.End;
+        }
+
+        return FindSpan(text, parameter, parameter.Name);
+    }
+
+    // Macro source carried by referenced libraries, so macros declared in a library resolve in this document too.
+    public IEnumerable<string> MacroSourcesFor(string documentPath)
+    {
+        foreach (var assembly in AssembliesFor(documentPath))
+        {
+            if (MacroSourceOf(assembly) is { Length: > 0 } source)
+                yield return source;
+        }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, string? Source)> _macroSources =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private string? MacroSourceOf(string assembly)
+    {
+        DateTime stamp;
+        try
+        {
+            stamp = File.GetLastWriteTimeUtc(assembly);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        if (_macroSources.TryGetValue(assembly, out var cached) && cached.Stamp == stamp)
+            return cached.Source;
+
+        string? source = null;
+        try
+        {
+            source = MacroLibraryReader.Read(assembly);
+        }
+        catch (Exception)
+        {
+            // A library that is not a .NET assembly, or that cannot be read, simply carries no macros.
+        }
+
+        _macroSources[assembly] = (stamp, source);
+        return source;
+    }
+
     // Converts a span of character offsets in a document to an LSP range of line and character positions.
+    public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(CompilationUnit unit, (int Start, int End) span)
+    {
+        var start = PositionOf(unit.Document.Text, span.Start);
+        var end = PositionOf(unit.Document.Text, span.End);
+
+        return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start.Line, start.Character, end.Line, end.Character);
+    }
+
+    // Converts a span of a document that is only known by name. Prefer the overload taking the unit, because more
+    // than one buffer can carry the same name and the span then belongs to the text of only one of them.
     public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(string document, (int Start, int End) span)
     {
         var unit = bufferManager.GetBuffers().FirstOrDefault(u => u.Document.Name == document);
         if (unit is null)
             return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 0, 0);
 
-        var start = PositionOf(unit, span.Start);
-        var end = PositionOf(unit, span.End);
-
-        return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start.Line, start.Character, end.Line, end.Character);
+        return RangeOf(unit, span);
     }
 
-    private static Position PositionOf(CompilationUnit unit, int offset)
+    // A span may end past the text of an out-of-date buffer, so the offset is clamped into it.
+    private static Position PositionOf(string text, int offset)
     {
-        var text = unit.Document.Text;
+        var limit = Math.Clamp(offset, 0, text.Length);
         var line = 0;
         var lineStart = 0;
 
-        for (var i = 0; i < offset && i < text.Length; i++)
+        for (var i = 0; i < limit; i++)
         {
             if (text[i] == '\n')
             {
@@ -111,7 +286,7 @@ public class Workspace(BufferManager bufferManager)
             }
         }
 
-        return new Position(line, offset - lineStart);
+        return new Position(line, limit - lineStart);
     }
 
     // Converts an LSP line and character position to a character offset in the document.

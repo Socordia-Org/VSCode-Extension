@@ -32,7 +32,7 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
                 .Select(node => new TextEdit
                 {
                     NewText = newText,
-                    Range = workspace.RangeOf(buffer.Document.Name, node.Span!.Value)
+                    Range = workspace.RangeOf(buffer, node.Span!.Value)
                 })
                 .ToList();
 

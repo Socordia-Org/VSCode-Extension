@@ -45,6 +45,7 @@ public static class Program
         services.AddSingleton<BufferManager>();
         services.AddSingleton<TextDocumentSyncHandler>();
         services.AddSingleton<Workspace>();
+        services.AddSingleton<SymbolResolver>();
         services.AddSingleton<AnalyzerRegistry>();
         services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisRunner>();

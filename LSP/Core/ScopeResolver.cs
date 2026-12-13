@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Statements.Loops;
 
 namespace Socordia.LSP.Core;
 
@@ -16,6 +17,10 @@ public static class ScopeResolver
             var found = node switch
             {
                 FunctionDefinition function => FromSignature(function.Signature, name),
+                ClassDeclaration type => FromType(type, name),
+                ForStatement loop => loop.VarExpr is Identifier variable && variable.Name == name ? variable : null,
+                CatchStatement catchStatement =>
+                    catchStatement.ExceptionValueName.Name == name ? catchStatement.ExceptionValueName : null,
                 Block block => FromBlock(block, cursorNode, name),
                 _ => null
             };
@@ -42,6 +47,12 @@ public static class ScopeResolver
     private static AstNode? FromSignature(Signature signature, string name)
     {
         return signature.Parameters.FirstOrDefault(parameter => parameter.Name == name);
+    }
+
+    // Fields and methods of the type that contains the cursor are visible by their bare name inside its members.
+    private static AstNode? FromType(ClassDeclaration type, string name)
+    {
+        return type.Children.OfType<Declaration>().FirstOrDefault(declaration => Workspace.NameOf(declaration) == name);
     }
 
     // Only bindings declared before the cursor are visible, which matches how the language reads top to bottom.

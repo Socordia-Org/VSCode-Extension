@@ -1,0 +1,143 @@
+namespace Socordia.LSP.Core;
+
+// Helper for finding whole words in a document. A span often covers a whole declaration, so the part that spells
+// the name is looked up inside it.
+public static class TextSearch
+{
+    public static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    public static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
+
+    // The identifier that surrounds the given offset, or that ends right before it. Null when the offset is not on
+    // a name, which is what punctuation and whitespace give.
+    public static (int Start, int End)? WordAt(string text, int offset)
+    {
+        var index = Math.Clamp(offset, 0, text.Length);
+
+        // At the end of a word the editor reports the position after its last character, so use that character.
+        if (index >= text.Length || !IsIdentifierPart(text[index]))
+        {
+            if (index == 0 || !IsIdentifierPart(text[index - 1]))
+                return null;
+
+            index--;
+        }
+
+        var start = index;
+        while (start > 0 && IsIdentifierPart(text[start - 1]))
+            start--;
+
+        var end = index;
+        while (end + 1 < text.Length && IsIdentifierPart(text[end + 1]))
+            end++;
+
+        if (!IsIdentifierStart(text[start]))
+            return null;
+
+        return (start, end + 1);
+    }
+
+    // Finds the first whole-word occurrence of a name between the given offsets, so `len` does not match in `length`.
+    public static (int Start, int End)? FindWord(string text, string name, int from, int limit)
+    {
+        if (name.Length == 0)
+            return null;
+
+        var offset = Math.Max(from, 0);
+        var end = Math.Min(limit, text.Length);
+
+        while (offset + name.Length <= end)
+        {
+            var found = text.IndexOf(name, offset, StringComparison.Ordinal);
+
+            if (found < 0 || found + name.Length > end)
+                return null;
+
+            if (IsBoundary(text, found - 1) && IsBoundary(text, found + name.Length))
+                return (found, found + name.Length);
+
+            offset = found + 1;
+        }
+
+        return null;
+    }
+
+    // True when the offset lies in a comment or a string/char literal, where a word is text and not a name.
+    public static bool IsInTriviaOrLiteral(string text, int offset)
+    {
+        var limit = Math.Clamp(offset, 0, text.Length);
+        var state = ScanState.Code;
+
+        for (var i = 0; i < limit; i++)
+        {
+            var c = text[i];
+
+            switch (state)
+            {
+                case ScanState.LineComment:
+                    if (c == '\n')
+                        state = ScanState.Code;
+                    break;
+
+                case ScanState.BlockComment:
+                    if (c == '*' && i + 1 < text.Length && text[i + 1] == '/')
+                    {
+                        state = ScanState.Code;
+                        i++;
+                    }
+
+                    break;
+
+                case ScanState.String:
+                    if (c == '\\')
+                        i++;
+                    else if (c == '"')
+                        state = ScanState.Code;
+                    break;
+
+                case ScanState.Char:
+                    if (c == '\\')
+                        i++;
+                    else if (c == '\'')
+                        state = ScanState.Code;
+                    break;
+
+                default:
+                    if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+                    {
+                        state = ScanState.LineComment;
+                        i++;
+                    }
+                    else if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+                    {
+                        state = ScanState.BlockComment;
+                        i++;
+                    }
+                    else if (c == '"')
+                    {
+                        state = ScanState.String;
+                    }
+                    else if (c == '\'')
+                    {
+                        state = ScanState.Char;
+                    }
+
+                    break;
+            }
+        }
+
+        return state is ScanState.LineComment or ScanState.BlockComment or ScanState.String or ScanState.Char;
+    }
+
+    private static bool IsBoundary(string text, int index) =>
+        index < 0 || index >= text.Length || !IsIdentifierPart(text[index]);
+
+    private enum ScanState
+    {
+        Code,
+        LineComment,
+        BlockComment,
+        String,
+        Char
+    }
+}

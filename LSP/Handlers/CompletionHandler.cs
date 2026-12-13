@@ -67,12 +67,19 @@ public class CompletionHandler : ICompletionHandler
         if (MacroCompletion.IsMacroCall(text, offset))
             return Task.FromResult(new CompletionList(MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros)));
 
+        var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
+
+        // `receiver.` offers the members of the receiver's type.
+        if (MemberCompletion.TryGetReceiver(text, offset, out var receiver))
+        {
+            return Task.FromResult(new CompletionList(MemberCompletion.GetItems(receiver, matchings,
+                _bufferManager.GetBuffers(), buffer, offset)));
+        }
+
         // After `Type::` only the static members of that type fit.
         if (StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
             return Task.FromResult(new CompletionList(
                 StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)));
-
-        var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
 
         var items = _completionManager.GetItems(matchings, text, offset)
             .Concat(_declaredNames.GetItems(buffer, offset))

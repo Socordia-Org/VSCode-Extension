@@ -38,8 +38,9 @@ internal class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
     {
+        var path = request.TextDocument.Uri.GetFileSystemPath();
         var text = request.ContentChanges.FirstOrDefault()?.Text ?? string.Empty;
-        var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(), text);
+        var cu = ParseDocument(path, text);
 
         bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
         PublishDiagnostics(request.TextDocument.Uri, cu);
@@ -49,12 +50,14 @@ internal class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
-        var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(),
-            File.ReadAllText(request.TextDocument.Uri.GetFileSystemPath()));
+        var path = request.TextDocument.Uri.GetFileSystemPath();
+
+        // The project's other documents are read first, so a macro declared in one of them resolves here too.
+        workspace.OpenFolder(path);
+
+        var cu = ParseDocument(path, File.ReadAllText(path));
         bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
         PublishDiagnostics(request.TextDocument.Uri, cu);
-
-        workspace.OpenFolder();
 
         return Unit.Task;
     }
@@ -79,7 +82,7 @@ internal class TextDocumentSyncHandler(
             Code = finding.Descriptor.Id,
             Message = finding.Message,
             Source = "Socordia",
-            Range = workspace.RangeOf(cu.Document.Name, finding.Span),
+            Range = workspace.RangeOf(cu, finding.Span),
             Severity = finding.Descriptor.Severity == MessageSeverity.Warning
                 ? DiagnosticSeverity.Warning
                 : DiagnosticSeverity.Error
@@ -105,12 +108,32 @@ internal class TextDocumentSyncHandler(
     }
 
     // Parses the text and expands macros, so the buffer holds the same tree the compiler works on.
-    private static CompilationUnit ParseDocument(string documentPath, string text)
+    private CompilationUnit ParseDocument(string documentPath, string text)
     {
         var cu = CompilationUnit.FromText(documentPath, text);
         var expander = new MacroExpander(cu.Messages, isDebug: true);
+
+        // Macros are collected from every document of the project first, so a call can use a macro declared in
+        // another file. The document being parsed is skipped, because its buffer may still hold the previous text.
+        foreach (var unit in bufferManager.GetBuffers())
+        {
+            if (string.Equals(unit.Document.Name, documentPath, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            expander.Collect(unit.Declarations);
+        }
+
         expander.Collect(cu.Declarations);
-        expander.Expand(cu.Declarations);
+
+        // Referenced libraries carry the source of their macros in an assembly attribute.
+        foreach (var source in workspace.MacroSourcesFor(documentPath))
+        {
+            var library = CompilationUnit.FromText(source);
+            expander.Collect(library.Declarations, fromReference: true);
+        }
+
+        // Passing the document gives every message a position, so the editor shows it where the problem is.
+        expander.Expand(cu.Declarations, cu.Document);
 
         return cu;
     }

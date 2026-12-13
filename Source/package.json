@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.0.78",
+  "version": "1.0.79",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -115,7 +115,9 @@
               "SOC008"
             ]
           },
-          "default": [],
+          "default": [
+            "SOC007"
+          ],
           "description": "Analysis rules to turn off. Each entry is a rule id, such as SOC003."
         }
       }
@@ -144,5 +146,6 @@
     "sc": "file:"
   }
 }
+
 
 

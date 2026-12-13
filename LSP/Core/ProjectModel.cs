@@ -15,8 +15,7 @@ public sealed class ProjectModel
 
     // Loads every project file below the folder. Build outputs and the nested obj/bin folders are skipped.
     public static ProjectModel Load(string folder)
-    {
-        var model = new ProjectModel();
+    {        var model = new ProjectModel();
         if (!Directory.Exists(folder))
             return model;
 
@@ -44,6 +43,34 @@ public sealed class ProjectModel
         }
 
         return model;
+    }
+
+    // The folder of the nearest project above a document. Tools use it to load every document of the project.
+    public static string? FindProjectDirectory(string documentPath)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
+
+        // The walk is bounded so a stray document does not make a folder high above it its project root.
+        for (var depth = 0; directory is not null && depth < 8; depth++)
+        {
+            try
+            {
+                if (Directory.EnumerateFiles(directory, "*.*proj").Any(file =>
+                        file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) ||
+                        file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return directory;
+                }
+            }
+            catch (Exception)
+            {
+                // An unreadable folder is simply not a project root.
+            }
+
+            directory = Path.GetDirectoryName(directory);
+        }
+
+        return null;
     }
 
     // All DLL paths a project can reach, including those of the projects it references, transitively.

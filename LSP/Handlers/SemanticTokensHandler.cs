@@ -36,7 +36,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             if (offset < 0 || length <= 0 || offset + length > text.Length)
                 return;
 
-            var start = workspace.RangeOf(buffer.Document.Name, (offset, offset + length)).Start;
+            var start = workspace.RangeOf(buffer, (offset, offset + length)).Start;
             tokens.Add((start.Line, start.Character, length, type));
         }
 
