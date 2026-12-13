@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.CompletionScopes;
 using Socordia.LSP.Core;
 
@@ -15,10 +16,13 @@ public class CompletionHandler : ICompletionHandler
 
     private readonly Workspace _workspace;
 
+    private readonly DeclaredNamesScope _declaredNames;
+
     public CompletionHandler(BufferManager bufferManager, Workspace workspace)
     {
         _bufferManager = bufferManager;
         _workspace = workspace;
+        _declaredNames = new DeclaredNamesScope(bufferManager.GetBuffers, LazyLibraryMacros(workspace));
 
         _completionManager = new ContextCompletionManager();
         _completionManager.Add(new ImplementCompletionScope());
@@ -48,11 +52,31 @@ public class CompletionHandler : ICompletionHandler
         var uri = request.TextDocument.Uri;
         var buffer = _bufferManager.GetBuffer(uri);
 
-        var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, _workspace.OffsetAt(uri, request.Position));
+        var offset = _workspace.OffsetAt(uri, request.Position);
+        var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
 
-        var completions = new CompletionList(_completionManager.GetItems(matchings));
+        var items = _completionManager.GetItems(matchings)
+            .Concat(_declaredNames.GetItems(buffer, offset));
+
+        var completions = new CompletionList(items);
 
         return Task.FromResult(completions);
+    }
+
+    // Library macros are read once, on first completion, because the referenced DLLs do not change while the server runs.
+    private static IEnumerable<MacroDeclaration> LazyLibraryMacros(Workspace workspace)
+    {
+        var macros = new Lazy<List<MacroDeclaration>>(() =>
+            MacroLibrary.LoadFrom(workspace.PrimaryDocument is { } document
+                ? workspace.AssembliesFor(document)
+                : []).ToList());
+        return Deferred(macros);
+    }
+
+    private static IEnumerable<MacroDeclaration> Deferred(Lazy<List<MacroDeclaration>> macros)
+    {
+        foreach (var macro in macros.Value)
+            yield return macro;
     }
 
     // Collects every node whose span contains the cursor offset, outermost first.

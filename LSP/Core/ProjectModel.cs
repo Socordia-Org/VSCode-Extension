@@ -1,0 +1,153 @@
+using System.Xml.Linq;
+
+namespace Socordia.LSP.Core;
+
+// Reads the project files in the open folder and works out which DLLs each one references, so the workspace
+// knows the libraries that its documents can use. Only the project file is parsed; no MSBuild evaluation runs.
+public sealed class ProjectModel
+{
+    private static readonly string NuGetRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+
+    private readonly Dictionary<string, ProjectInfo> _projects = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyDictionary<string, ProjectInfo> Projects => _projects;
+
+    // Loads every project file below the folder. Build outputs and the nested obj/bin folders are skipped.
+    public static ProjectModel Load(string folder)
+    {
+        var model = new ProjectModel();
+        if (!Directory.Exists(folder))
+            return model;
+
+        foreach (var file in Directory.EnumerateFiles(folder, "*.*proj", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
+                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                continue;
+
+            if (!file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) &&
+                !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file));
+        }
+
+        return model;
+    }
+
+    // All DLL paths a project can reach, including those of the projects it references, transitively.
+    public IEnumerable<string> ReachableAssemblies(string projectPath)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new Stack<string>();
+        stack.Push(Path.GetFullPath(projectPath));
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (!seen.Add(current) || !_projects.TryGetValue(current, out var info))
+                continue;
+
+            foreach (var dll in info.AssemblyPaths)
+                yield return dll;
+
+            foreach (var reference in info.ProjectReferences)
+                stack.Push(reference);
+        }
+    }
+
+    // The project file that contains the given document, or null when it lies outside every project.
+    public string? ProjectOf(string documentPath)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
+
+        while (directory is not null)
+        {
+            var match = _projects.Keys.FirstOrDefault(p => Path.GetDirectoryName(p) == directory);
+            if (match is not null)
+                return match;
+
+            directory = Path.GetDirectoryName(directory);
+        }
+
+        return null;
+    }
+
+    private static ProjectInfo ReadProject(string projectPath)
+    {
+        var directory = Path.GetDirectoryName(projectPath)!;
+        var document = XDocument.Load(projectPath);
+
+        var assemblies = new List<string>();
+        var projectReferences = new List<string>();
+
+        foreach (var element in document.Descendants())
+        {
+            switch (element.Name.LocalName)
+            {
+                case "ProjectReference":
+                    var referenced = element.Attribute("Include")?.Value;
+                    if (referenced is not null)
+                        projectReferences.Add(Path.GetFullPath(Path.Combine(directory, referenced)));
+                    break;
+
+                case "PackageReference":
+                    var package = element.Attribute("Include")?.Value;
+                    var version = element.Attribute("Version")?.Value ?? element.Element("Version")?.Value;
+                    if (package is not null)
+                        assemblies.AddRange(PackageAssemblies(package, version));
+                    break;
+
+                case "Reference":
+                    var hint = element.Element(element.Name.Namespace + "HintPath")?.Value
+                               ?? element.Element("HintPath")?.Value;
+                    if (hint is not null)
+                    {
+                        var resolved = ExpandHint(hint, directory);
+                        if (File.Exists(resolved))
+                            assemblies.Add(resolved);
+                    }
+                    break;
+            }
+        }
+
+        return new ProjectInfo(assemblies, projectReferences);
+    }
+
+    // Finds the DLLs of a NuGet package in the local cache. The requested version is used when present,
+    // otherwise the newest cached version.
+    private static IEnumerable<string> PackageAssemblies(string package, string? version)
+    {
+        var packageDir = Path.Combine(NuGetRoot, package.ToLowerInvariant());
+        if (!Directory.Exists(packageDir))
+            yield break;
+
+        var versionDir = version is not null && Directory.Exists(Path.Combine(packageDir, version))
+            ? Path.Combine(packageDir, version)
+            : Directory.GetDirectories(packageDir).OrderByDescending(d => d).FirstOrDefault();
+
+        if (versionDir is null)
+            yield break;
+
+        var libDir = Path.Combine(versionDir, "lib");
+        if (!Directory.Exists(libDir))
+            yield break;
+
+        var targetDir = Directory.GetDirectories(libDir).OrderByDescending(d => d).FirstOrDefault();
+        if (targetDir is null)
+            yield break;
+
+        foreach (var dll in Directory.GetFiles(targetDir, "*.dll"))
+            yield return dll;
+    }
+
+    // Expands $(NuGetPackageRoot) and resolves relative hint paths against the project folder.
+    private static string ExpandHint(string hint, string directory)
+    {
+        var expanded = hint.Replace("$(NuGetPackageRoot)", NuGetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return Path.GetFullPath(Path.Combine(directory, expanded));
+    }
+}
+
+public sealed record ProjectInfo(IReadOnlyList<string> AssemblyPaths, IReadOnlyList<string> ProjectReferences);

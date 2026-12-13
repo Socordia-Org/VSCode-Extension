@@ -3,6 +3,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -29,29 +30,40 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, ILan
 
         if (buffer is null) return Task.FromResult<Hover?>(null);
 
-        var matchingNode = Innermost(buffer.Declarations, workspace.OffsetAt(uri, request.Position));
+        var offset = workspace.OffsetAt(uri, request.Position);
+        var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
 
-        if (matchingNode is null) return Task.FromResult<Hover?>(null);
+        if (cursorNode is null) return Task.FromResult<Hover?>(null);
+
+
+        var identifier = workspace.GetIdentifierAt(uri, request.Position);
+        var definition = identifier is null
+            ? null
+            : ScopeResolver.Resolve(buffer.Declarations, cursorNode, identifier) as Declaration;
+
+        var value = definition is null
+            ? cursorNode.GetType().Name + ": " + cursorNode
+            : Describe(definition);
 
         return Task.FromResult<Hover?>(new Hover
         {
             Contents = new MarkedStringsOrMarkupContent(new MarkupContent
             {
-                Value = matchingNode.GetType().Name + ": " + matchingNode,
+                Value = value,
                 Kind = MarkupKind.PlainText
             })
         });
     }
 
-    // Returns the deepest node whose span contains the offset.
-    private static AstNode? Innermost(AstNode node, int offset)
+    // Shows the signature of a function, and the doc comment of any declaration that has one.
+    private static string Describe(Declaration declaration)
     {
-        foreach (var child in node.Children)
-        {
-            var inner = Innermost(child, offset);
-            if (inner is not null) return inner;
-        }
+        var header = declaration is FunctionDefinition function
+            ? $"func {function.Signature.Name.Name}({string.Join(", ", function.Signature.Parameters.Select(p => $"{p.Name} : {p.Type}"))}){(function.Signature.ReturnType is { } returnType ? $": {returnType}" : string.Empty)}"
+            : declaration.GetType().Name + ": " + declaration;
 
-        return node.Span is { } span && offset >= span.Start && offset <= span.End ? node : null;
+        var docText = declaration.DocComment?.Document.DocumentElement?.InnerText.Trim();
+
+        return string.IsNullOrEmpty(docText) ? header : $"{header}\n\n{docText}";
     }
 }

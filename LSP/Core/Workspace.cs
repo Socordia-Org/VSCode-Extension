@@ -8,6 +8,25 @@ namespace Socordia.LSP.Core;
 
 public class Workspace(BufferManager bufferManager)
 {
+    // The folder of the first open document. Its project files define the references used for macros.
+    public string ProjectDirectory => new FileInfo(bufferManager.GetBuffers().FirstOrDefault()?.Document.Name ?? string.Empty)
+        .Directory?.FullName ?? string.Empty;
+
+    // The path of the first open document, used to find the project that completion belongs to.
+    public string? PrimaryDocument => bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
+
+    private ProjectModel? _projects;
+
+    // Projects are read once per folder. Reading them again would only be needed after a project file changes.
+    public ProjectModel Projects => _projects ??= ProjectModel.Load(ProjectDirectory);
+
+    // The DLLs reachable from the project of the given document, including transitively referenced projects.
+    public IEnumerable<string> AssembliesFor(string documentPath)
+    {
+        var project = Projects.ProjectOf(documentPath);
+        return project is null ? [] : Projects.ReachableAssemblies(project);
+    }
+
     // Loads every .scs file in the folder of the open document, so references across files can be found.
     public void OpenFolder()
     {
@@ -39,11 +58,12 @@ public class Workspace(BufferManager bufferManager)
     }
 
     // The name a declaration introduces. Functions keep their name on the signature.
-    private static string? NameOf(Declaration declaration)
+    public static string? NameOf(Declaration declaration)
     {
         return declaration switch
         {
             FunctionDefinition function => function.Signature.Name.Name,
+            MacroDeclaration macro => macro.Signature.Name.Name,
             _ => declaration.Children.OfType<Identifier>().FirstOrDefault()?.Name
         };
     }

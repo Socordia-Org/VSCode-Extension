@@ -40,25 +40,7 @@ internal class TextDocumentSyncHandler(
         var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(), text);
 
         bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
-
-        var diagnostics = new List<Diagnostic>();
-
-        foreach (var msg in cu.Messages)
-            diagnostics.Add(new Diagnostic
-            {
-                Message = msg.Text,
-                Source = request.TextDocument.Uri.Path,
-                Range = ToRange(msg),
-                Severity = msg.Severity == MessageSeverity.Warning
-                    ? DiagnosticSeverity.Warning
-                    : DiagnosticSeverity.Error
-            });
-
-        protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
-        {
-            Diagnostics = diagnostics,
-            Uri = request.TextDocument.Uri
-        });
+        PublishDiagnostics(request.TextDocument.Uri, cu);
 
         return Unit.Task;
     }
@@ -68,10 +50,31 @@ internal class TextDocumentSyncHandler(
         var cu = ParseDocument(request.TextDocument.Uri.GetFileSystemPath(),
             File.ReadAllText(request.TextDocument.Uri.GetFileSystemPath()));
         bufferManager.AddOrUpdateBuffer(request.TextDocument.Uri, cu);
+        PublishDiagnostics(request.TextDocument.Uri, cu);
 
         workspace.OpenFolder();
 
         return Unit.Task;
+    }
+
+    // Sends the parser and macro messages of a document to the editor as diagnostics.
+    private void PublishDiagnostics(DocumentUri uri, CompilationUnit cu)
+    {
+        var diagnostics = cu.Messages.Select(msg => new Diagnostic
+        {
+            Message = msg.Text,
+            Source = "Socordia",
+            Range = ToRange(msg),
+            Severity = msg.Severity == MessageSeverity.Warning
+                ? DiagnosticSeverity.Warning
+                : DiagnosticSeverity.Error
+        }).ToList();
+
+        protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+        {
+            Diagnostics = diagnostics,
+            Uri = uri
+        });
     }
 
     public Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
