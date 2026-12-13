@@ -1,4 +1,4 @@
 calculation:
   mode: ContinuousDeployment
-  next-version: 1.0.86
+  next-version: 1.0.87
   tag-prefix: v

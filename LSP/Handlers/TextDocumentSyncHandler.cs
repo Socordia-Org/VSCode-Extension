@@ -170,12 +170,23 @@ internal class TextDocumentSyncHandler(
         }
 
         mixins.Collect(cu);
+
+        // Referenced libraries carry the source of their macros and mixins in an assembly attribute, the same way the
+        // compiler reads them. Without this a mixin of a library is unknown here while the compiler applies it.
+        var libraries = workspace.MacroSourcesFor(documentPath)
+            .Select(CompilationUnit.FromText)
+            .ToList();
+
+        foreach (var library in libraries)
+        {
+            cu.Messages.AddRange(library.Messages);
+            mixins.Collect(library);
+        }
+
         mixins.Expand(cu, keepDeclarations: true);
 
-        // Referenced libraries carry the source of their macros in an assembly attribute.
-        foreach (var source in workspace.MacroSourcesFor(documentPath))
+        foreach (var library in libraries)
         {
-            var library = CompilationUnit.FromText(source);
             expander.Collect(library.Declarations, fromReference: true);
         }
 

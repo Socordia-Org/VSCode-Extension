@@ -4,6 +4,12 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.87 – 2026-12-13
+
+### Fixed
+- A mixin of a referenced library is known to the editor. Only the macros of a library were read from its assembly, so every type that included `Equality`, `Packable`, `DebugPrint` and the other standard mixins was reported as `Mixin 'DebugPrint' is not known.` while the compiler accepted it.
+- Hovering a member that a mixin generated now shows its signature and `From mixin 'DebugPrint'`, also when the mixin lives in a library. Go to definition still needs the mixin's source in a file, which a library does not have.
+
 ## 1.0.86 – 2026-12-13
 
 Language server rebuilt from the compiler at `327796e1`.
