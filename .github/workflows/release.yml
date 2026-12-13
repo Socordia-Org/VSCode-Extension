@@ -65,9 +65,30 @@ jobs:
           name: socordia-${{ steps.version.outputs.version }}
           path: Source/socordia-${{ steps.version.outputs.version }}.vsix
 
-      - name: Publish to the Marketplace
-        if: vars.PUBLISH_TO_MARKETPLACE == 'true'
+  publish:
+    # Publishing is a separate job, so only it gets the OIDC token. It uses Marketplace Trusted Publishing, so no
+    # Personal Access Token is stored in the repository. It runs only when PUBLISH_TO_MARKETPLACE is true.
+    needs: release
+    if: vars.PUBLISH_TO_MARKETPLACE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          ref: release
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install extension dependencies
         working-directory: Source
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --yes @vscode/vsce publish --packagePath "socordia-${{ steps.version.outputs.version }}.vsix" -p "$VSCE_PAT"
+        run: npm ci
+
+      - name: Publish with Trusted Publishing
+        working-directory: Source
+        run: npx --yes @vscode/vsce publish --oidc --no-git-tag-version --no-update-package-json
