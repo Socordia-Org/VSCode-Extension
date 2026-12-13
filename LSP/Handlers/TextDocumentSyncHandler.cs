@@ -8,6 +8,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.CodeAnalysis.Mixins;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -88,9 +89,11 @@ internal class TextDocumentSyncHandler(
         {
             PublishDiagnostics(uri, cu);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // A failing analyzer must not make the parsed document disappear.
+            // A failing analyzer must not make the parsed document disappear, but the reason is logged so a broken
+            // rule can be found instead of silently showing no diagnostics at all.
+            Console.Error.WriteLine($"Publishing the diagnostics of '{path}' failed: {exception}");
         }
     }
 
@@ -157,6 +160,17 @@ internal class TextDocumentSyncHandler(
         }
 
         expander.Collect(cu.Declarations);
+
+        // Mixins are read from every document first, then applied to this one, so a type can include a mixin of
+        // another file. The declarations stay in the tree, so the editor can show where a member came from.
+        var mixins = new MixinExpander(cu.Messages);
+        foreach (var unit in bufferManager.GetBuffers())
+        {
+            mixins.Collect(unit);
+        }
+
+        mixins.Collect(cu);
+        mixins.Expand(cu, keepDeclarations: true);
 
         // Referenced libraries carry the source of their macros in an assembly attribute.
         foreach (var source in workspace.MacroSourcesFor(documentPath))

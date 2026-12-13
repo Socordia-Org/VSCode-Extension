@@ -98,6 +98,13 @@ public class CompletionHandler : ICompletionHandler
                 _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
         }
 
+        // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type.
+        if (MixinCompletion.IsMixinReference(text, request.Position))
+        {
+            return Task.FromResult(
+                new CompletionList(MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings)));
+        }
+
         // `receiver.` offers the members of the receiver's type.
         if (MemberCompletion.TryGetReceiver(text, offset, out var receiver))
         {

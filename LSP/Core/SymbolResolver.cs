@@ -225,6 +225,8 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 return DeclaredTypeOfIdentifier(identifier, unit, visiting);
             case TypeAliasDeclaration alias:
                 return alias.Type is TypeName aliasType ? TypeDisplay(aliasType) : alias.Type.ToString();
+            case MixinDeclaration mixin:
+                return mixin.Name;
             case ClassDeclaration type:
                 return type.Name;
             case EnumDeclaration enumDeclaration:
@@ -350,6 +352,9 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             case DelegateDeclaration @delegate when @delegate.Children.FirstOrDefault() is Signature signature:
                 return SignatureText("delegate", signature);
 
+            case MixinDeclaration mixin:
+                return MixinSignatureText(mixin);
+
             case ClassDeclaration type:
                 return $"{KindOf(type)} {type.Name}";
 
@@ -409,6 +414,14 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     private static string MacroSignatureText(Signature signature) =>
         $"macro {signature.Name.Name}({SymbolFormat.Parameters(signature)})";
 
+    // A mixin shows its parameters and the kinds of type it fits, which is what an `includes` clause needs to know.
+    private static string MixinSignatureText(MixinDeclaration mixin)
+    {
+        var kinds = mixin.TargetKinds.Count > 0 ? " for " + string.Join(", ", mixin.TargetKinds) : string.Empty;
+
+        return $"mixin {mixin.Name}({SymbolFormat.Parameters(mixin.Signature)}){kinds}";
+    }
+
     private static string KindOf(ClassDeclaration type) =>
         type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
 
@@ -461,7 +474,8 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
     private static bool IsTypeDeclaration(Declaration declaration) => declaration
         is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
-        or BitFieldDeclaration or UnitDeclaration or UnitGroupDeclaration or DelegateDeclaration or TypeAliasDeclaration;
+        or BitFieldDeclaration or UnitDeclaration or UnitGroupDeclaration or DelegateDeclaration or TypeAliasDeclaration
+        or MixinDeclaration;
 
     // The nearest node that carries a span, which is where resolution starts for a node without one.
     private static AstNode? CursorOf(AstNode node)

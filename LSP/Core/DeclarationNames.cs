@@ -13,6 +13,7 @@ public static class DeclarationNames
     {
         FunctionDefinition function => function.Signature.Name.Name,
         MacroDeclaration macro => macro.Signature.Name.Name,
+        MixinDeclaration mixin => mixin.Name,
         DelegateDeclaration @delegate => (@delegate.Children.FirstOrDefault() as Signature)?.Name.Name,
         TypeAliasDeclaration alias => alias.Name.Name,
         VariableStatement variable => variable.Name,

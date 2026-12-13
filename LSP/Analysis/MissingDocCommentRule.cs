@@ -15,7 +15,9 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
     {
         foreach (var function in RuleSupport.Descendants(context.Unit.Declarations).OfType<FunctionDefinition>())
         {
-            if (function.Span is not { } span || function.DocComment is not null)
+            // A member of a type or of an implement block only carries a documentation comment when the parser read
+            // one, so the getter that throws for other declarations is not used here.
+            if (function.Span is not { } span || function.DocCommentOrDefault is not null)
                 continue;
 
             // The entry point is exempt: a main function does not need a doc comment.
