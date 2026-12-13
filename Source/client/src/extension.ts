@@ -1,29 +1,62 @@
 'use strict';
 
 import * as path from 'path';
-import { workspace, ExtensionContext } from 'vscode';
+import { ExtensionContext, OutputChannel, StatusBarAlignment, StatusBarItem, window, workspace, commands } from 'vscode';
 import {
   LanguageClient,
   LanguageClientOptions,
   ServerOptions,
-  TransportKind
+  State,
+  StateChangeEvent
 } from 'vscode-languageclient/node';
 
-export function activate(context: ExtensionContext) {
+let client: LanguageClient | undefined;
+let statusBar: StatusBarItem | undefined;
+let output: OutputChannel | undefined;
 
+export function activate(context: ExtensionContext) {
+    output = window.createOutputChannel("Socordia Language Server");
+    statusBar = window.createStatusBarItem(StatusBarAlignment.Right, 100);
+    statusBar.command = "socordia.restartLanguageServer";
+    context.subscriptions.push(output, statusBar);
+
+    context.subscriptions.push(
+        commands.registerCommand("socordia.restartLanguageServer", () => restart()),
+        commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "refactor", apply: "first" }))
+    );
+
+    client = createClient();
+    client.start();
+}
+
+export function deactivate(): Thenable<void> | undefined {
+    return client?.stop();
+}
+
+// Starts a fresh client, so project files that changed since the last start are read again.
+async function restart(): Promise<void> {
+    if (client) {
+        await client.stop();
+    }
+    client = createClient();
+    await client.start();
+}
+
+function createClient(): LanguageClient {
     let serverExe = "dotnet";
 
-    let server = context.asAbsolutePath(
-      path.join("bin", "LSP-Server.dll")
-    )
+    let server = path.join(__dirname, "..", "bin", "LSP-Server.dll");
 
     let serverOptions: ServerOptions = {
         run: { command: serverExe, args: [server] },
         debug: { command: serverExe, args: [server] }
-    }
+    };
 
     // Options to control the language client
     let clientOptions: LanguageClientOptions = {
+      initializationOptions: {
+        disabledRules: workspace.getConfiguration("socordia").get<string[]>("analysis.disabledRules", [])
+      },
       documentSelector: [
         {
           pattern: "**/*.scs",
@@ -34,14 +67,41 @@ export function activate(context: ExtensionContext) {
         configurationSection: "SocordiaLanguageServer",
         fileEvents: workspace.createFileSystemWatcher("**/*.scs"),
       },
+      outputChannel: output,
     };
 
-    const client = new LanguageClient(
+    const created = new LanguageClient(
       "SocordiaLanguageServer",
       "Socordia Language Server",
       serverOptions,
       clientOptions
     );
-    
-    client.start();
+
+    created.onDidChangeState((event: StateChangeEvent) => showState(event.newState));
+    showState(State.Starting);
+
+    return created;
+}
+
+function showState(state: State): void {
+    if (!statusBar) {
+        return;
+    }
+
+    switch (state) {
+        case State.Starting:
+            statusBar.text = "$(sync~spin) Socordia";
+            statusBar.tooltip = "Socordia language server is starting";
+            break;
+        case State.Running:
+            statusBar.text = "$(check) Socordia";
+            statusBar.tooltip = "Socordia language server is running. Click to restart.";
+            break;
+        case State.Stopped:
+            statusBar.text = "$(error) Socordia";
+            statusBar.tooltip = "Socordia language server stopped. Click to restart.";
+            break;
+    }
+
+    statusBar.show();
 }

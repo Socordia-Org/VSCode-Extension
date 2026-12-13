@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Core;
@@ -45,6 +46,8 @@ public static class Program
         services.AddSingleton<TextDocumentSyncHandler>();
         services.AddSingleton<Workspace>();
         services.AddSingleton<AnalyzerRegistry>();
+        services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisRunner>();
+        services.AddSingleton<IOnLanguageServerInitialized, SettingsInitializer>();
     }
 }

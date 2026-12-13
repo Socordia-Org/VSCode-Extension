@@ -50,7 +50,47 @@
         "language": "scs",
         "path": "./snippets/snippets.code-snippets"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "socordia.restartLanguageServer",
+        "title": "Socordia: Restart Language Server"
+      },
+      {
+        "command": "socordia.sortImports",
+        "title": "Socordia: Sort Imports"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "socordia.sortImports",
+        "key": "ctrl+alt+i",
+        "when": "editorLangId == scs"
+      }
+    ],
+    "configuration": {
+      "title": "Socordia",
+      "properties": {
+        "socordia.analysis.disabledRules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SOC001",
+              "SOC002",
+              "SOC003",
+              "SOC004",
+              "SOC005",
+              "SOC006",
+              "SOC007",
+              "SOC008"
+            ]
+          },
+          "default": [],
+          "description": "Analysis rules to turn off. Each entry is a rule id, such as SOC003."
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "webpack --mode production",
