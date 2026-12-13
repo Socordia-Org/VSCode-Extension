@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 
@@ -31,7 +33,7 @@ public static partial class MemberCompletion
     public static IEnumerable<CompletionItem> GetItems(string receiver, IReadOnlyList<AstNode> matchings,
         IEnumerable<CompilationUnit> units, CompilationUnit current, int offset)
     {
-        var typeName = TypeNameOf(receiver, matchings, current, offset);
+        var typeName = TypeNameOf(receiver, matchings, units, offset);
 
         if (typeName is null)
             return [];
@@ -41,13 +43,22 @@ public static partial class MemberCompletion
         if (type is null)
             return [];
 
+        // The module of the type's own document is what the member belongs to, which need not be the open document.
+        var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
+        var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
+
         var fields = type.Children
             .OfType<VariableStatement>()
             .Select(field => new CompletionItem
             {
                 Label = field.Name,
                 Kind = CompletionItemKind.Field,
-                Detail = "field"
+                Detail = SymbolFormat.TypeName(field.Type) ?? "field",
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = SymbolFormat.TypeName(field.Type),
+                    Description = typeName
+                }
             });
 
         var functions = FunctionsOf(type, units, typeName)
@@ -56,15 +67,50 @@ public static partial class MemberCompletion
             {
                 Label = function.Signature.Name.Name,
                 Kind = CompletionItemKind.Method,
-                Detail = "method"
+                Detail = SymbolFormat.Detail(function.Signature),
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = SymbolFormat.Detail(function.Signature),
+                    Description = typeName
+                },
+                Documentation = FunctionCatalog.DocumentationFor(SymbolFormat.Function(function.Signature), module)
             });
 
-        return fields.Concat(functions).DistinctBy(item => item.Label);
+        return fields.Concat(functions).DistinctBy(item => (item.Label, item.Detail));
     }
 
-    // The type the receiver is declared with, from the innermost binding: parameter, local, then field.
-    private static string? TypeNameOf(string receiver, IReadOnlyList<AstNode> matchings, CompilationUnit current,
-        int offset)
+    // The overloads of a member call on a receiver, for signature help. The receiver's type is read from the
+    // binding that introduces it, the same way member completion finds it.
+    public static IEnumerable<FunctionSignature> GetFunctionOverloads(string receiver,
+        IReadOnlyList<AstNode> matchings, IEnumerable<CompilationUnit> units, int offset, string name)
+    {
+        var typeName = TypeNameOf(receiver, matchings, units, offset);
+        if (typeName is null)
+            yield break;
+
+        var type = FindType(units, typeName);
+        if (type is null)
+            yield break;
+
+        var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
+        var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
+
+        foreach (var function in FunctionsOf(type, units, typeName))
+        {
+            if (function is ConstructorDefinition or DestructorDefinition or FinalizerDefinition)
+                continue;
+
+            if (function.Signature.Name.Name != name)
+                continue;
+
+            yield return FunctionCatalog.FromDeclaration(function, module);
+        }
+    }
+
+    // The type the receiver is declared with, from the innermost binding: parameter, local, then field. A binding
+    // without a declared type takes the type its initializer produces.
+    private static string? TypeNameOf(string receiver, IReadOnlyList<AstNode> matchings,
+        IEnumerable<CompilationUnit> units, int offset)
     {
         for (var i = matchings.Count - 1; i >= 0; i--)
         {
@@ -78,19 +124,68 @@ public static partial class MemberCompletion
                     // Blocks carry no span, so locals are searched in the enclosing function's body.
                     var local = LocalOf(function, receiver, offset);
                     if (local is not null)
-                        return SimpleName(local.Type);
+                        return SimpleName(local.Type) ?? TypeOfExpression(local.Initializer, units);
                     break;
 
                 case ClassDeclaration type:
                     var field = type.Children.OfType<VariableStatement>().FirstOrDefault(v => v.Name == receiver);
                     if (field is not null)
-                        return SimpleName(field.Type);
+                        return SimpleName(field.Type) ?? TypeOfExpression(field.Initializer, units);
                     break;
             }
         }
 
         return null;
     }
+
+    // A binding without a type annotation gets the type of its initializer. Constructor calls and the return type
+    // of a function are the cases that matter for member completion.
+    private static string? TypeOfExpression(AstNode node, IEnumerable<CompilationUnit> units) => node switch
+    {
+        BinaryOperatorExpression { Operator: "::" } binary => TypeNameText(binary.Left),
+        CallExpression call => ReturnTypeOf(call.Callee.Name, units),
+        CastExpression cast => SimpleName(cast.Type),
+        LiteralNode literal => PrimitiveTypeOf(literal.Value),
+        _ => null
+    };
+
+    private static string? ReturnTypeOf(string name, IEnumerable<CompilationUnit> units)
+    {
+        var function = units
+            .SelectMany(unit => unit.Declarations.Children.OfType<FunctionDefinition>())
+            .FirstOrDefault(candidate => candidate.Signature.Name.Name == name);
+
+        return function is null ? null : SimpleName(function.Signature.ReturnType);
+    }
+
+    private static string? TypeNameText(AstNode node) => node switch
+    {
+        Identifier identifier => identifier.Name,
+        BinaryOperatorExpression { Operator: "." } binary =>
+            Join(TypeNameText(binary.Left), TypeNameText(binary.Right)),
+        _ => null
+    };
+
+    private static string? Join(string? left, string? right) =>
+        left is null || right is null ? null : $"{left}.{right}";
+
+    private static string? PrimitiveTypeOf(object? value) => value switch
+    {
+        true or false => "bool",
+        byte => "u8",
+        sbyte => "i8",
+        short => "i16",
+        ushort => "u16",
+        int => "i32",
+        uint => "u32",
+        long => "i64",
+        ulong => "u64",
+        float => "f32",
+        double => "f64",
+        string => "string",
+        char => "char",
+        _ => null
+    };
 
     // The last local with that name that is declared before the cursor, so a later shadowing does not apply.
     private static VariableStatement? LocalOf(FunctionDefinition function, string receiver, int offset)
@@ -118,10 +213,10 @@ public static partial class MemberCompletion
     // `unit mA` and `Lib.Box` both name the last part for the lookup, which is the type name itself.
     private static string? SimpleName(TypeName? type) => type switch
     {
+        null or NoTypeName => null,
         UnitTypeName unit => unit.Unit.Name,
         SimpleTypeName simple => simple.Name,
         QualifiedTypeName qualified => qualified.Type.ToString(),
-        null => null,
         _ => type.ToString()
     };
 

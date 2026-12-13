@@ -81,9 +81,15 @@ public class CompletionHandler : ICompletionHandler
             return Task.FromResult(new CompletionList(
                 StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)));
 
+        var libraryFunctions = FunctionCatalog.FromAssemblies(
+                _workspace.AssembliesFor(buffer.Document.Name),
+                ModuleNames.ImportsOf(buffer))
+            .Select(FunctionCatalog.ToCompletionItem);
+
         var items = _completionManager.GetItems(matchings, text, offset)
             .Concat(_declaredNames.GetItems(buffer, offset))
-            .DistinctBy(item => item.Label);
+            .Concat(libraryFunctions)
+            .DistinctBy(item => (item.Label, item.Detail));
 
         return Task.FromResult(new CompletionList(items));
     }

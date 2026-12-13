@@ -1,33 +1,71 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.CompletionScopes;
 
-// Offers the names visible at the cursor: local bindings and parameters first, then top-level declarations of every
-// open unit. Macros are left out because they are only called with `#`, where MacroCompletion takes over.
+// Offers the names visible at the cursor: local bindings and parameters first, then the top-level declarations.
+// Free functions of another document are only visible when its module is imported. Macros are left out because they
+// are only called with `#`, where MacroCompletion takes over.
 public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
 {
     public IEnumerable<CompletionItem> GetItems(CompilationUnit? current, int offset)
     {
-        var visible = current is null ? [] : VisibleNames(current, offset);
+        if (current is null)
+            return [];
+
+        var currentModule = ModuleNames.Of(current);
+        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+
+        var visible = VisibleNames(current, offset)
+            .Select(entry => (entry.Name, entry.Declaration, Unit: current));
+
         var topLevel = openUnits()
-            .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>())
-            .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration)
-            .Select(declaration => (Name: DeclarationNames.Of(declaration), Declaration: declaration))
+            .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
+                .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration
+                                      and not ImportStatement)
+                .Select(declaration => (Unit: unit, Declaration: declaration)))
+            .Where(entry => entry.Declaration is not FunctionDefinition ||
+                            FunctionCatalog.IsVisible(current, entry.Unit, currentModule, imports))
+            .Select(entry => (Name: DeclarationNames.Of(entry.Declaration), entry.Declaration, entry.Unit))
             .Where(entry => entry.Name is not null)
-            .Select(entry => (Name: entry.Name!, Declaration: entry.Declaration));
+            .Select(entry => (Name: entry.Name!, entry.Declaration, entry.Unit));
 
         return visible
             .Concat(topLevel)
-            .DistinctBy(entry => entry.Name)
-            .Select(entry => new CompletionItem
+            .Select(entry => ToItem(entry.Name, entry.Declaration, entry.Unit))
+            .DistinctBy(item => (item.Label, item.Detail));
+    }
+
+    private static CompletionItem ToItem(string name, Declaration declaration, CompilationUnit unit)
+    {
+        if (declaration is FunctionDefinition function)
+        {
+            var module = ModuleNames.Of(unit);
+            var signature = function.Signature;
+
+            return new CompletionItem
             {
-                Label = entry.Name,
-                Kind = KindOf(entry.Declaration),
-                Detail = DetailOf(entry.Declaration)
-            });
+                Label = name,
+                Kind = KindOf(declaration),
+                Detail = SymbolFormat.Detail(signature),
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = SymbolFormat.Detail(signature),
+                    Description = module
+                },
+                Documentation = FunctionCatalog.DocumentationFor(SymbolFormat.Function(signature), module)
+            };
+        }
+
+        return new CompletionItem
+        {
+            Label = name,
+            Kind = KindOf(declaration),
+            Detail = DetailOf(declaration)
+        };
     }
 
     // Walks from the cursor outward and collects every name bound in an enclosing scope.
@@ -64,6 +102,9 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
 
     private static string? DetailOf(Declaration declaration) => declaration switch
     {
+        FunctionDefinition function => SymbolFormat.Detail(function.Signature),
+        ParameterDeclaration parameter => SymbolFormat.TypeName(parameter.Type),
+        VariableStatement variable => SymbolFormat.TypeName(variable.Type),
         UnitDeclaration => "unit",
         UnitGroupDeclaration => "unit_group",
         EnumDeclaration => "enum",

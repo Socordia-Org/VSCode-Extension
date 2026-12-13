@@ -21,6 +21,16 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
     public ResolvedSymbol? Resolve(CompilationUnit unit, AstNode? cursorNode, string name)
     {
+        // The name in a function's signature is the declaration itself, so hovering it describes that overload
+        // rather than the first declaration with the same name.
+        if (cursorNode is Identifier declarationName
+            && declarationName.Parent is Signature declarationSignature
+            && ReferenceEquals(declarationSignature.Name, declarationName)
+            && declarationSignature.Parent is FunctionDefinition declaration)
+        {
+            return new ResolvedSymbol(unit, declaration, name);
+        }
+
         if (TryResolveMember(unit, cursorNode, name) is { } member)
             return member;
 
@@ -43,15 +53,20 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     public string? DeclaredTypeOf(ResolvedSymbol symbol) =>
         DeclaredTypeOf(symbol, symbol.Unit, new HashSet<AstNode>(ReferenceEqualityComparer.Instance));
 
-    // The code-block header shown on hover, followed by the declaration's doc comment when it has one.
+    // The code-block header shown on hover, followed by the module of a free function and its doc comment.
     public string Describe(ResolvedSymbol symbol)
     {
         var header = HeaderOf(symbol);
-        var docText = DocTextOf(symbol.Node);
-
         var value = $"```scs\n{header}\n```";
+
+        if (SymbolFormat.IsFreeFunction(symbol.Node) && ModuleNames.Of(symbol.Unit) is { Length: > 0 } module)
+            value += $"\n\nModule: `{module}`";
+
+        var docText = DocTextOf(symbol.Node);
         return string.IsNullOrEmpty(docText) ? value : $"{value}\n\n{docText}";
     }
+
+    public string? DocumentationOf(ResolvedSymbol symbol) => DocTextOf(symbol.Node);
 
     // A declaration that the parser read outside a declaration position, such as a local, never has the property
     // set, so reading it through the DocComment property would throw.
@@ -324,7 +339,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 return $"let {(variable.IsMutable ? "mut " : string.Empty)}{variable.Name}: {variableType}";
 
             case ParameterDeclaration parameter:
-                return $"{(parameter.IsOut ? "out " : string.Empty)}{parameter.Name}: {TypeDisplay(parameter.Type) ?? "?"}";
+                return SymbolFormat.Parameter(parameter);
 
             case FunctionDefinition function:
                 return SignatureText("func", function.Signature);
@@ -386,29 +401,20 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
     private static string SignatureText(string keyword, Signature signature)
     {
-        return $"{keyword} {signature.Name.Name}({ParameterText(signature)})"
-               + (TypeDisplay(signature.ReturnType) is { } returnType ? $": {returnType}" : string.Empty);
+        return $"{keyword} {signature.Name.Name}({SymbolFormat.Parameters(signature)})"
+               + (SymbolFormat.ReturnType(signature) is { } returnType ? $": {returnType}" : string.Empty);
     }
 
     // A macro body produces statements, so its signature has no return type to show.
     private static string MacroSignatureText(Signature signature) =>
-        $"macro {signature.Name.Name}({ParameterText(signature)})";
-
-    private static string ParameterText(Signature signature) =>
-        string.Join(", ", signature.Parameters.Select(parameter => $"{parameter.Name}: {TypeDisplay(parameter.Type) ?? "?"}"));
+        $"macro {signature.Name.Name}({SymbolFormat.Parameters(signature)})";
 
     private static string KindOf(ClassDeclaration type) =>
         type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
 
     // A no-type name stands for a binding without an explicit type, so it is shown as unknown rather than by its
     // internal class name. Unit types are spelled as they are written, `unit A`.
-    private static string? TypeDisplay(TypeName? type) => type switch
-    {
-        null => null,
-        NoTypeName => null,
-        UnitTypeName unit => "unit " + unit.Unit.Name,
-        _ => type.ToString()
-    };
+    private static string? TypeDisplay(TypeName? type) => SymbolFormat.TypeName(type);
 
     private static string? PrimitiveTypeOf(object? value) => value switch
     {

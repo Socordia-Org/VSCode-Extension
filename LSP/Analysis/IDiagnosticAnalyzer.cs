@@ -15,13 +15,18 @@ public interface IDiagnosticAnalyzer
 
 public sealed record DiagnosticDescriptor(string Id, string Title, MessageSeverity Severity);
 
-// Gives an analyzer what it needs: the document being analyzed, and the namespaces known for a type name.
-public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerable<string>> namespacesOf)
+// Gives an analyzer what it needs: the document being analyzed, the namespaces known for a type name, and the
+// names a module declares.
+public sealed class AnalysisContext(CompilationUnit unit, Func<string, IEnumerable<string>> namespacesOf,
+    Func<string, IEnumerable<string>>? namesInModule = null)
 {
     public CompilationUnit Unit { get; } = unit;
 
     // Namespaces known for a type name, taken from the libraries the document's project references.
     public IEnumerable<string> NamespacesOf(string typeName) => namespacesOf(typeName);
+
+    // The top-level names a module declares, used to tell whether an import is used.
+    public IEnumerable<string> NamesInModule(string module) => namesInModule?.Invoke(module) ?? [];
 
     public List<Finding> Findings { get; } = [];
 

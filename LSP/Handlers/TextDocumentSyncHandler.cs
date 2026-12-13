@@ -77,7 +77,8 @@ internal class TextDocumentSyncHandler(
 
         // Analyzer findings carry their rule id in Code, which is how the editor links them to their quick fixes.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();
-        diagnostics.AddRange(analysis.Run(cu, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies).Select(finding => new Diagnostic
+        diagnostics.AddRange(analysis.Run(cu, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
+            module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)).Select(finding => new Diagnostic
         {
             Code = finding.Descriptor.Id,
             Message = finding.Message,

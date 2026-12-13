@@ -1,7 +1,7 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
-using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -18,34 +18,59 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         var offset = workspace.OffsetAt(uri, request.Position);
 
-        var (callee, activeParameter) = FindCall(buffer.Document.Text, offset);
+        var (callee, activeParameter, calleeStart) = FindCall(buffer.Document.Text, offset);
         if (callee is null)
             return Task.FromResult<SignatureHelp?>(null);
 
-        var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-        if (ScopeResolver.Resolve(buffer.Declarations, cursorNode, callee) is not FunctionDefinition definition)
+        // Every overload of the callee, from the open documents and from the imported modules of referenced
+        // libraries. A member call resolves the overloads through the type of its receiver.
+        var freeOverloads = FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), callee)
+            .Concat(FunctionCatalog.FromAssemblies(
+                workspace.AssembliesFor(buffer.Document.Name), ModuleNames.ImportsOf(buffer), callee))
+            .DistinctBy(signature => (signature.Detail, signature.Module))
+            .ToList();
+
+        var receiver = ReceiverBefore(buffer.Document.Text, calleeStart);
+        List<FunctionSignature> memberOverloads = receiver is null
+            ? []
+            : MemberCompletion.GetFunctionOverloads(receiver, NodesAt(buffer.Declarations, offset),
+                    bufferManager.GetBuffers(), offset, callee)
+                .DistinctBy(signature => (signature.Detail, signature.Module))
+                .ToList();
+
+        var overloads = memberOverloads.Count > 0 ? memberOverloads : freeOverloads;
+
+        if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);
 
-        var parameters = definition.Signature.Parameters.ToList();
-        var parameterLabels = parameters.Select(p => $"{p.Name} : {p.Type}").ToList();
+        // Prefer the first overload that has a parameter for the argument being typed.
+        var activeSignature = overloads.FindIndex(signature => signature.ParameterCount > activeParameter);
+        if (activeSignature < 0)
+            activeSignature = overloads.Count - 1;
 
-        var signature = new SignatureInformation
+        var signatures = overloads.Select(signature => new SignatureInformation
         {
-            Label = $"{callee}({string.Join(", ", parameterLabels)})",
-            Parameters = parameterLabels.Select(label => new ParameterInformation { Label = label }).ToArray(),
-            ActiveParameter = Math.Min(activeParameter, Math.Max(parameters.Count - 1, 0))
-        };
+            Label = signature.Declaration,
+            Parameters = signature.Parameters
+                .Select(label => new ParameterInformation { Label = label })
+                .ToArray(),
+            Documentation = FunctionCatalog.DocumentationFor(signature.Declaration, signature.Module)
+        }).ToList();
+
+        var activeParameterInSignature = Math.Min(activeParameter,
+            Math.Max(overloads[activeSignature].ParameterCount - 1, 0));
 
         return Task.FromResult<SignatureHelp?>(new SignatureHelp
         {
-            ActiveSignature = 0,
-            ActiveParameter = signature.ActiveParameter,
-            Signatures = Container.From(signature)
+            ActiveSignature = activeSignature,
+            ActiveParameter = activeParameterInSignature,
+            Signatures = Container.From(signatures)
         });
     }
 
-    // Returns the identifier before the innermost unclosed '(' and the number of commas between that '(' and the cursor.
-    private static (string? Callee, int ActiveParameter) FindCall(string text, int offset)
+    // Returns the identifier before the innermost unclosed '(' and the number of commas between that '(' and the
+    // cursor. The identifier's start is returned too, so a member call can find its receiver.
+    private static (string? Callee, int ActiveParameter, int CalleeStart) FindCall(string text, int offset)
     {
         var depth = 0;
         var commas = 0;
@@ -74,11 +99,46 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                 var start = end;
                 while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_')) start--;
 
-                return start < end ? (text[start..end], commas) : (null, 0);
+                return start < end ? (text[start..end], commas, start) : (null, 0, start);
             }
         }
 
-        return (null, 0);
+        return (null, 0, 0);
+    }
+
+    // The receiver text before `receiver.Method(`, or null when the call is not a member call.
+    private static string? ReceiverBefore(string text, int calleeStart)
+    {
+        var index = Math.Clamp(calleeStart, 0, text.Length);
+        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
+            index--;
+
+        if (index == 0 || text[index - 1] != '.')
+            return null;
+
+        var end = index - 1;
+        var start = end;
+        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.'))
+            start--;
+
+        return start < end ? text[start..end] : null;
+    }
+
+    // Every node whose span contains the cursor, outermost first, which is how the receiver's binding is found.
+    private static List<AstNode> NodesAt(AstNode root, int offset)
+    {
+        var matchings = new List<AstNode>();
+        Collect(root);
+        return matchings;
+
+        void Collect(AstNode node)
+        {
+            if (node.Span is { } span && offset >= span.Start && offset <= span.End)
+                matchings.Add(node);
+
+            foreach (var child in node.Children)
+                Collect(child);
+        }
     }
 
     protected override SignatureHelpRegistrationOptions CreateRegistrationOptions(SignatureHelpCapability capability,

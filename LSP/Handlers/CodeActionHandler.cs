@@ -88,7 +88,8 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     private IEnumerable<Finding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Range requested)
     {
         var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies)
+        return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
+                module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module))
             .Where(finding => Overlaps(workspace.RangeOf(buffer, finding.Span), requested));
     }
 

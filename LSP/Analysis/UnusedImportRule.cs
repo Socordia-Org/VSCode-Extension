@@ -2,6 +2,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Analysis;
 
@@ -21,24 +22,44 @@ public sealed class UnusedImportAnalyzer : IDiagnosticAnalyzer
             if (import.Span is not { } span)
                 continue;
 
-            var path = import.Expression.ToString() ?? string.Empty;
-            if (!used.Contains(path.Split('.').Last()))
-                context.Report(Descriptor, $"'{path}' is not used.", span, data: path);
+            var path = ModuleNames.PathOf(import.Expression);
+            if (path.Length == 0)
+                continue;
+
+            // The import names a module: it is used when a name from that module appears in the document, not only
+            // when the last path segment itself is spelled out.
+            var lastSegment = path[(path.LastIndexOf('.') + 1)..];
+            if (used.Contains(lastSegment))
+                continue;
+
+            if (context.NamesInModule(path).Any(used.Contains))
+                continue;
+
+            context.Report(Descriptor, $"'{path}' is not used.", span, data: path);
         }
     }
 
-    // Names used outside import statements. An import's own path is not a use of the name.
+    // Names used outside import statements. The whole import expression is skipped, so a path segment is not
+    // mistaken for a use of the module.
     private static HashSet<string> UsedNames(AstNode root)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in RuleSupport.Descendants(root).Where(n => n is not ImportStatement))
+        Collect(root);
+        return names;
+
+        void Collect(AstNode node)
         {
+            if (node is ImportStatement)
+                return;
+
             if (node is SimpleTypeName simple)
                 names.Add(simple.Name);
-            else if (node is Identifier identifier && identifier.Parent is not ImportStatement)
+            else if (node is Identifier identifier)
                 names.Add(identifier.Name);
+
+            foreach (var child in node.Children)
+                Collect(child);
         }
-        return names;
     }
 }
 

@@ -45,8 +45,8 @@ public sealed class ProjectModel
         return model;
     }
 
-    // The folder of the nearest project above a document. Tools use it to load every document of the project.
-    public static string? FindProjectDirectory(string documentPath)
+    // The project file nearest to a document, or null when the document belongs to no project.
+    public static string? FindProjectFile(string documentPath)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
 
@@ -55,12 +55,9 @@ public sealed class ProjectModel
         {
             try
             {
-                if (Directory.EnumerateFiles(directory, "*.*proj").Any(file =>
-                        file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) ||
-                        file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
-                {
-                    return directory;
-                }
+                var project = Directory.EnumerateFiles(directory, "*.*proj").FirstOrDefault(IsProjectFile);
+                if (project is not null)
+                    return Path.GetFullPath(project);
             }
             catch (Exception)
             {
@@ -72,6 +69,48 @@ public sealed class ProjectModel
 
         return null;
     }
+
+    public static string? FindProjectDirectory(string documentPath) =>
+        FindProjectFile(documentPath) is { } projectFile ? Path.GetDirectoryName(projectFile) : null;
+
+    // The directories of a project and of the Socordia projects it references, so their sources can be loaded too.
+    public static IEnumerable<string> ProjectDirectories(string projectFile)
+    {
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<string>();
+        pending.Push(Path.GetFullPath(projectFile));
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!visited.Add(current) || !File.Exists(current))
+                continue;
+
+            var directory = Path.GetDirectoryName(current);
+            if (directory is not null)
+                yield return directory;
+
+            ProjectInfo info;
+            try
+            {
+                info = ReadProject(current);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var reference in info.ProjectReferences)
+            {
+                if (reference.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase))
+                    pending.Push(reference);
+            }
+        }
+    }
+
+    private static bool IsProjectFile(string file) =>
+        file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
 
     // All DLL paths a project can reach, including those of the projects it references, transitively.
     public IEnumerable<string> ReachableAssemblies(string projectPath)

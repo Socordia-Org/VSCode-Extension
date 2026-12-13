@@ -7,11 +7,11 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, AnalysisSettings s
 {
     // Loads the analyzers of the libraries the document's project reaches, then runs every analyzer on the document.
     public IReadOnlyList<Finding> Run(CompilationUnit unit, Func<string, IEnumerable<string>> namespacesOf,
-        IEnumerable<string> projectAssemblies)
+        IEnumerable<string> projectAssemblies, Func<string, IEnumerable<string>>? namesInModule = null)
     {
         registry.LoadAll(projectAssemblies);
 
-        var context = new AnalysisContext(unit, namespacesOf);
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule);
 
         foreach (var analyzer in registry.Analyzers)
         {

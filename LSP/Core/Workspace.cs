@@ -49,29 +49,35 @@ public class Workspace(BufferManager bufferManager)
     {
         if (documentPath is null) return;
 
-        var dir = ProjectModel.FindProjectDirectory(documentPath) is { } projectDirectory
-            ? new DirectoryInfo(projectDirectory)
-            : new FileInfo(documentPath).Directory;
-
-        if (dir is null || !dir.Exists) return;
+        var projectFile = ProjectModel.FindProjectFile(documentPath);
+        IEnumerable<string> directories = projectFile is not null
+            ? ProjectModel.ProjectDirectories(projectFile)
+            : [new FileInfo(documentPath).Directory?.FullName ?? string.Empty];
 
         // A document the editor already holds keeps its parsed buffer: reading it again from disk would add a
         // second buffer with the same name but the older text, and spans would then be mapped against that text.
         var known = bufferManager.GetBuffers().Select(unit => unit.Document.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in dir.GetFiles("*.scs", SearchOption.AllDirectories))
+        foreach (var directory in directories.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!known.Add(file.FullName))
+            var dir = new DirectoryInfo(directory);
+            if (!dir.Exists)
                 continue;
 
-            try
+            foreach (var file in dir.GetFiles("*.scs", SearchOption.AllDirectories))
             {
-                bufferManager.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(file.FullName), CompilationUnit.FromFile(file.FullName));
-            }
-            catch (Exception)
-            {
-                // A file the parser cannot handle yet must not stop the folder from opening.
-                known.Remove(file.FullName);
+                if (!known.Add(file.FullName))
+                    continue;
+
+                try
+                {
+                    bufferManager.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(file.FullName), CompilationUnit.FromFile(file.FullName));
+                }
+                catch (Exception)
+                {
+                    // A file the parser cannot handle yet must not stop the folder from opening.
+                    known.Remove(file.FullName);
+                }
             }
         }
     }

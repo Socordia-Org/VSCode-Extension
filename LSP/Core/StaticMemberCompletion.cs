@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.LSP.Core;
 
@@ -34,6 +35,10 @@ public static partial class StaticMemberCompletion
         if (type is null)
             return [];
 
+        // The module of the type's own document is what the static member belongs to.
+        var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
+        var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
+
         var members = type.Children
             .OfType<Declaration>()
             .Where(member => member.HasModifier(Modifier.Static))
@@ -43,7 +48,16 @@ public static partial class StaticMemberCompletion
             {
                 Label = entry.Name!,
                 Kind = entry.Member is FunctionDefinition ? CompletionItemKind.Method : CompletionItemKind.Field,
-                Detail = "static"
+                Detail = entry.Member switch
+                {
+                    FunctionDefinition method => SymbolFormat.Detail(method.Signature),
+                    VariableStatement variable => SymbolFormat.TypeName(variable.Type),
+                    _ => "static"
+                },
+                LabelDetails = new CompletionItemLabelDetails { Description = "static" },
+                Documentation = entry.Member is FunctionDefinition documented
+                    ? FunctionCatalog.DocumentationFor(SymbolFormat.Function(documented.Signature), module)
+                    : null
             })
             .ToList();
 
@@ -56,7 +70,7 @@ public static partial class StaticMemberCompletion
         });
 
         return members
-            .DistinctBy(item => item.Label)
+            .DistinctBy(item => (item.Label, item.Detail))
             .OrderBy(item => item.Label, StringComparer.Ordinal);
     }
 

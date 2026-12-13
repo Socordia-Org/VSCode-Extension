@@ -1,5 +1,6 @@
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Analysis;
 
@@ -19,8 +20,8 @@ public sealed class DuplicateImportAnalyzer : IDiagnosticAnalyzer
             if (import.Span is not { } span)
                 continue;
 
-            var path = import.Expression.ToString() ?? string.Empty;
-            if (!seen.Add(path))
+            var path = ModuleNames.PathOf(import.Expression);
+            if (path.Length > 0 && !seen.Add(path))
                 context.Report(Descriptor, $"'{path}' is imported more than once.", span, data: path);
         }
     }

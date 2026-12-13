@@ -1,0 +1,344 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Statements;
+
+namespace Socordia.LSP.Core;
+
+// A free function as the editor shows it: its signature and the module that declares it.
+public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module)
+{
+    public int ParameterCount => Parameters.Count;
+
+    public string Declaration =>
+        $"func {Name}({string.Join(", ", Parameters)})"
+        + (ReturnType is null ? string.Empty : $": {ReturnType}");
+
+    public string Detail => $"({string.Join(", ", Parameters)}): {ReturnType ?? "?"}";
+}
+
+// Finds free functions for the editor: the ones declared in the open documents and the ones a referenced assembly
+// carries for a module. A module's free functions are the public static methods of its `Globals` type.
+public static class FunctionCatalog
+{
+    public static IEnumerable<FunctionSignature> FromOpenUnits(CompilationUnit current,
+        IEnumerable<CompilationUnit> units, string? name = null)
+    {
+        var currentModule = ModuleNames.Of(current);
+        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var unit in units)
+        {
+            if (!IsVisible(current, unit, currentModule, imports))
+                continue;
+
+            var module = ModuleNames.Of(unit);
+
+            foreach (var function in unit.Declarations.Children.OfType<FunctionDefinition>())
+            {
+                if (function.Parent is not RootBlock)
+                    continue;
+
+                if (name is not null && function.Signature.Name.Name != name)
+                    continue;
+
+                yield return Of(function.Signature, module);
+            }
+        }
+    }
+
+    // Functions of another document are visible when they belong to the same module, to the global namespace, or
+    // to a module the current document imports.
+    public static bool IsVisible(CompilationUnit current, CompilationUnit declaring, string? currentModule,
+        IReadOnlySet<string> imports)
+    {
+        if (ReferenceEquals(current, declaring))
+            return true;
+
+        var module = ModuleNames.Of(declaring);
+        if (string.IsNullOrEmpty(module))
+            return true;
+
+        if (string.Equals(module, currentModule, StringComparison.Ordinal))
+            return true;
+
+        return imports.Contains(module);
+    }
+
+    // Free functions of the imported modules in the referenced assemblies. Only assemblies that carry a `Globals`
+    // type for one of the modules are loaded, so unrelated references are skipped after reading their metadata.
+    public static IEnumerable<FunctionSignature> FromAssemblies(IEnumerable<string> assemblies,
+        IEnumerable<string> modules, string? name = null)
+    {
+        var wanted = modules.ToHashSet(StringComparer.Ordinal);
+        if (wanted.Count == 0)
+            yield break;
+
+        foreach (var assembly in assemblies.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!GlobalsModulesOf(assembly).Overlaps(wanted))
+                continue;
+
+            foreach (var signature in FunctionsOf(assembly))
+            {
+                if (signature.Module is null || !wanted.Contains(signature.Module))
+                    continue;
+
+                if (name is not null && signature.Name != name)
+                    continue;
+
+                yield return signature;
+            }
+        }
+    }
+
+    // The top-level names a module declares, from the open documents and the referenced assemblies. An unused-import
+    // rule uses it to see that a module is used through one of its names, not only through the path's last segment.
+    public static IEnumerable<string> NamesInModule(IEnumerable<CompilationUnit> units, IEnumerable<string> assemblies,
+        string module)
+    {
+        foreach (var unit in units)
+        {
+            if (!string.Equals(ModuleNames.Of(unit), module, StringComparison.Ordinal))
+                continue;
+
+            foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
+            {
+                if (declaration is ModuleDeclaration or ImportStatement)
+                    continue;
+
+                if (DeclarationNames.Of(declaration) is { Length: > 0 } name)
+                    yield return name;
+            }
+        }
+
+        foreach (var signature in FromAssemblies(assemblies, [module]))
+            yield return signature.Name;
+    }
+
+    public static FunctionSignature FromDeclaration(FunctionDefinition function, string? module) =>
+        Of(function.Signature, module);
+
+    public static CompletionItem ToCompletionItem(FunctionSignature signature)
+    {
+        var documentation = !string.IsNullOrEmpty(signature.Module)
+            ? DocumentationFor(signature.Declaration, signature.Module)
+            : null;
+
+        return new CompletionItem
+        {
+            Label = signature.Name,
+            Kind = CompletionItemKind.Function,
+            Detail = signature.Detail,
+            LabelDetails = new CompletionItemLabelDetails
+            {
+                Detail = signature.Detail,
+                Description = signature.Module
+            },
+            Documentation = documentation
+        };
+    }
+
+    // The markdown block for one or more overloads, with the module(s) they come from.
+    public static string Markup(IEnumerable<FunctionSignature> signatures)
+    {
+        var list = signatures.DistinctBy(signature => (signature.Detail, signature.Module)).ToList();
+        var text = $"```scs\n{string.Join("\n", list.Select(signature => signature.Declaration))}\n```";
+
+        var modules = list
+            .Select(signature => signature.Module)
+            .Where(module => !string.IsNullOrEmpty(module))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (modules.Count == 1)
+            text += $"\n\nModule: `{modules[0]}`";
+        else if (modules.Count > 1)
+            text += "\n\nModules: " + string.Join(", ", modules.Select(module => $"`{module}`"));
+
+        return text;
+    }
+
+    public static StringOrMarkupContent DocumentationFor(string declaration, string? module)
+    {
+        var value = $"```scs\n{declaration}\n```";
+        if (!string.IsNullOrEmpty(module))
+            value += $"\n\nModule: `{module}`";
+
+        return new StringOrMarkupContent(new MarkupContent
+        {
+            Kind = MarkupKind.Markdown,
+            Value = value
+        });
+    }
+
+    private static FunctionSignature Of(Signature signature, string? module) => new(
+        signature.Name.Name,
+        signature.Parameters.Select(SymbolFormat.Parameter).ToList(),
+        SymbolFormat.ReturnType(signature),
+        module);
+
+    private static readonly ConcurrentDictionary<string, (DateTime Stamp, IReadOnlySet<string> Modules)> GlobalsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly ConcurrentDictionary<string, (DateTime Stamp, IReadOnlyList<FunctionSignature> Functions)> FunctionCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlySet<string> GlobalsModulesOf(string assembly)
+    {
+        if (!TryReadStamp(assembly, out var stamp))
+            return EmptyModules;
+
+        if (GlobalsCache.TryGetValue(assembly, out var cached) && cached.Stamp == stamp)
+            return cached.Modules;
+
+        var modules = ReadGlobalsModules(assembly);
+        GlobalsCache[assembly] = (stamp, modules);
+        return modules;
+    }
+
+    private static IReadOnlyList<FunctionSignature> FunctionsOf(string assembly)
+    {
+        if (!TryReadStamp(assembly, out var stamp))
+            return [];
+
+        if (FunctionCache.TryGetValue(assembly, out var cached) && cached.Stamp == stamp)
+            return cached.Functions;
+
+        var functions = ReadFunctions(assembly);
+        FunctionCache[assembly] = (stamp, functions);
+        return functions;
+    }
+
+    private static bool TryReadStamp(string assembly, out DateTime stamp)
+    {
+        try
+        {
+            stamp = File.GetLastWriteTimeUtc(assembly);
+            return File.Exists(assembly);
+        }
+        catch (Exception)
+        {
+            stamp = default;
+            return false;
+        }
+    }
+
+    // Reads only the type table, so an assembly without a Globals type for the module is never loaded.
+    private static IReadOnlySet<string> ReadGlobalsModules(string assembly)
+    {
+        try
+        {
+            using var stream = File.OpenRead(assembly);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata)
+                return EmptyModules;
+
+            var reader = pe.GetMetadataReader();
+            var modules = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var handle in reader.TypeDefinitions)
+            {
+                var type = reader.GetTypeDefinition(handle);
+                if (!reader.StringComparer.Equals(type.Name, "Globals"))
+                    continue;
+
+                var module = reader.GetString(type.Namespace);
+                if (module.Length > 0)
+                    modules.Add(module);
+            }
+
+            return modules;
+        }
+        catch (Exception)
+        {
+            return EmptyModules;
+        }
+    }
+
+    private static IReadOnlyList<FunctionSignature> ReadFunctions(string assembly)
+    {
+        try
+        {
+            var types = ExportedTypes(Assembly.LoadFrom(assembly));
+
+            return types
+                .Where(type => type.Name == "Globals" && type.Namespace is not null)
+                .SelectMany(type => type
+                    .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                    .Where(method => !method.IsSpecialName && !method.IsAbstract &&
+                                     !method.Name.StartsWith('<'))
+                    .Select(method => SignatureOf(method, type.Namespace)))
+                .ToList();
+        }
+        catch (Exception)
+        {
+            // A library that cannot be loaded contributes no functions, but must not stop completion.
+            return [];
+        }
+    }
+
+    private static IEnumerable<Type> ExportedTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetExportedTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            return exception.Types.Where(type => type is not null)!;
+        }
+    }
+
+    private static FunctionSignature SignatureOf(MethodInfo method, string? module)
+    {
+        var parameters = method.GetParameters()
+            .Select((parameter, index) => ParameterText(parameter, index))
+            .ToList();
+
+        return new FunctionSignature(method.Name, parameters, ReflectionTypeName(method.ReturnType), module);
+    }
+
+    private static string ParameterText(ParameterInfo parameter, int index)
+    {
+        var prefix = parameter.ParameterType.IsByRef
+            ? parameter.IsOut ? "out " : "ref "
+            : string.Empty;
+
+        return $"{prefix}{parameter.Name ?? "arg" + (index + 1)}: {ReflectionTypeName(parameter.ParameterType)}";
+    }
+
+    private static string ReflectionTypeName(Type type)
+    {
+        if (type.IsByRef)
+            return ReflectionTypeName(type.GetElementType()!);
+
+        if (type.IsArray)
+            return ReflectionTypeName(type.GetElementType()!) + "[]";
+
+        return type.FullName switch
+        {
+            "System.Void" => "none",
+            "System.Boolean" => "bool",
+            "System.Byte" => "u8",
+            "System.SByte" => "i8",
+            "System.Int16" => "i16",
+            "System.UInt16" => "u16",
+            "System.Int32" => "i32",
+            "System.UInt32" => "u32",
+            "System.Int64" => "i64",
+            "System.UInt64" => "u64",
+            "System.Single" => "f32",
+            "System.Double" => "f64",
+            "System.Char" => "char",
+            "System.String" => "string",
+            _ => type.Name
+        };
+    }
+
+    private static readonly IReadOnlySet<string> EmptyModules = new HashSet<string>(StringComparer.Ordinal);
+}
