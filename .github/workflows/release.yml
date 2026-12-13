@@ -2,7 +2,7 @@ name: Release
 
 # Runs when a change is merged into the release branch. It builds the language server, bumps the extension version,
 # packages the extension with vsce and uploads the .vsix. Publishing to the Marketplace is switched on with the
-# repository variable PUBLISH_TO_MARKETPLACE=true and needs the secret VSCE_PAT.
+# repository variable PUBLISH_TO_MARKETPLACE=true. It uses Marketplace Trusted Publishing, so no PAT is needed.
 
 on:
   push:
