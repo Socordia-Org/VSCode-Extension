@@ -1,0 +1,73 @@
+name: Release
+
+# Runs when a change is merged into the release branch. It builds the language server, bumps the extension version,
+# packages the extension with vsce and uploads the .vsix. Publishing to the Marketplace is switched on with the
+# repository variable PUBLISH_TO_MARKETPLACE=true and needs the secret VSCE_PAT.
+
+on:
+  push:
+    branches:
+      - release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # The bot's own version commit pushes to release too. Skipping it stops the workflow from starting itself again.
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build the language server into the extension
+        run: dotnet publish LSP/LSP-Server.csproj -c Release -o Source/bin
+
+      - name: Install extension dependencies
+        working-directory: Source
+        run: npm ci
+
+      - name: Bump the patch version
+        id: version
+        working-directory: Source
+        run: |
+          npm version patch --no-git-tag-version
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Package the extension with vsce
+        working-directory: Source
+        run: npx --yes @vscode/vsce package --no-dependencies -o "socordia-${{ steps.version.outputs.version }}.vsix"
+
+      - name: Commit the new version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Source/package.json Source/package-lock.json
+          git commit -m "Release ${{ steps.version.outputs.version }}" || echo "Nothing to commit"
+          git push origin HEAD:release
+
+      - name: Upload the .vsix
+        uses: actions/upload-artifact@v4
+        with:
+          name: socordia-${{ steps.version.outputs.version }}
+          path: Source/socordia-${{ steps.version.outputs.version }}.vsix
+
+      - name: Publish to the Marketplace
+        if: vars.PUBLISH_TO_MARKETPLACE == 'true'
+        working-directory: Source
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce publish --packagePath "socordia-${{ steps.version.outputs.version }}.vsix" -p "$VSCE_PAT"
