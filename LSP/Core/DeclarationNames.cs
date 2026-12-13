@@ -17,6 +17,7 @@ public static class DeclarationNames
         DelegateDeclaration @delegate => (@delegate.Children.FirstOrDefault() as Signature)?.Name.Name,
         TypeAliasDeclaration alias => alias.Name.Name,
         VariableStatement variable => variable.Name,
+        PropertyDeclaration property => property.Name,
         ClassDeclaration type => type.Name,
         EnumDeclaration @enum => @enum.Name,
         EnumMemberDeclaration member => member.Name.Name,

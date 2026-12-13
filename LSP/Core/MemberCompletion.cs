@@ -76,7 +76,20 @@ public static partial class MemberCompletion
                 Documentation = FunctionCatalog.DocumentationFor(SymbolFormat.Function(function.Signature), module)
             });
 
-        return fields.Concat(functions).DistinctBy(item => (item.Label, item.Detail));
+        var properties = PropertiesOf(type, units, typeName)
+            .Select(property => new CompletionItem
+            {
+                Label = property.Name,
+                Kind = CompletionItemKind.Property,
+                Detail = SymbolFormat.TypeName(property.Type) ?? "property",
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = SymbolFormat.TypeName(property.Type),
+                    Description = typeName
+                }
+            });
+
+        return fields.Concat(properties).Concat(functions).DistinctBy(item => (item.Label, item.Detail));
     }
 
     // The overloads of a member call on a receiver, for signature help. The receiver's type is read from the
@@ -237,6 +250,20 @@ public static partial class MemberCompletion
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
             .Where(implementation => implementation.Target.ToString() == typeName)
             .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>());
+
+        return declared.Concat(implemented);
+    }
+
+    // The properties of the type, declared on it or added by an implement block — which is where a mixin puts them.
+    private static IEnumerable<PropertyDeclaration> PropertiesOf(ClassDeclaration type, IEnumerable<CompilationUnit> units,
+        string typeName)
+    {
+        var declared = type.Children.OfType<PropertyDeclaration>();
+
+        var implemented = units
+            .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Where(implementation => implementation.Target.ToString() == typeName)
+            .SelectMany(implementation => implementation.Members.OfType<PropertyDeclaration>());
 
         return declared.Concat(implemented);
     }

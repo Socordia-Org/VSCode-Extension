@@ -97,12 +97,19 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
     // Functions get the Function kind, so the editor shows the right icon instead of the Class kind used for everything else.
     private static CompletionItemKind KindOf(Declaration declaration)
     {
-        return declaration is FunctionDefinition ? CompletionItemKind.Function : CompletionItemKind.Class;
+        return declaration switch
+        {
+            FunctionDefinition => CompletionItemKind.Function,
+            PropertyDeclaration => CompletionItemKind.Property,
+            VariableStatement => CompletionItemKind.Field,
+            _ => CompletionItemKind.Class
+        };
     }
 
     private static string? DetailOf(Declaration declaration) => declaration switch
     {
         FunctionDefinition function => SymbolFormat.Detail(function.Signature),
+        PropertyDeclaration property => SymbolFormat.TypeName(property.Type),
         ParameterDeclaration parameter => SymbolFormat.TypeName(parameter.Type),
         VariableStatement variable => SymbolFormat.TypeName(variable.Type),
         UnitDeclaration => "unit",
