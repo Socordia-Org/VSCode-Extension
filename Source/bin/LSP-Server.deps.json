@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v11.0": {
-      "LSP-Server/1.0.0": {
+      "LSP-Server/1.0.86-mixins.1": {
         "dependencies": {
           "Microsoft.Build": "18.13.1",
           "OmniSharp.Extensions.LanguageServer": "0.19.11",
@@ -478,23 +478,23 @@
         },
         "runtime": {
           "Socordia.CodeAnalysis.dll": {
-            "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.0.0.0"
+            "assemblyVersion": "1.0.75.0",
+            "fileVersion": "1.0.75.0"
           }
         }
       },
       "Socordia.Runtime/1.0.0": {
         "runtime": {
           "Socordia.Runtime.dll": {
-            "assemblyVersion": "1.0.0.0",
-            "fileVersion": "1.0.0.0"
+            "assemblyVersion": "1.0.75.0",
+            "fileVersion": "1.0.75.0"
           }
         }
       }
     }
   },
   "libraries": {
-    "LSP-Server/1.0.0": {
+    "LSP-Server/1.0.86-mixins.1": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

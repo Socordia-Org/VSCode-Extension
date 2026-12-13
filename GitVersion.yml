@@ -1,18 +1,4 @@
 calculation:
-  branches:
-    main:
-      mode: ContinuousDeployment
-    release:
-      mode: ContinuousDeployment
-    develop:
-      mode: ContinuousDeployment
-    feature:
-      mode: ContinuousDeployment
-      regex: "^features?[/-]"
   mode: ContinuousDeployment
-  next-version: 1.0.77
+  next-version: 1.0.86
   tag-prefix: v
-output: {}
-
-
-
