@@ -135,6 +135,21 @@ public class Workspace(BufferManager bufferManager)
         }
     }
 
+    // The document a node belongs to, or null when it is not part of an open buffer. A generated node was moved
+    // into the tree of the type, so the node it was generated from is asked instead.
+    public CompilationUnit? UnitOf(AstNode node)
+    {
+        var root = node.Root;
+
+        foreach (var unit in bufferManager.GetBuffers())
+        {
+            if (ReferenceEquals(unit.Declarations, root))
+                return unit;
+        }
+
+        return null;
+    }
+
     // The span that spells the name of a resolved node. Declarations that keep their name in a property have no
     // identifier node of their own, so the name is looked up inside the declaration's span.
     public (int Start, int End)? SpanOfName(CompilationUnit unit, AstNode node, string name)

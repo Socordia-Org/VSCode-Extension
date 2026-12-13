@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -23,13 +24,26 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var symbol = resolver.Resolve(buffer, cursorNode, identifier);
 
-        if (symbol is null || workspace.SpanOfName(symbol.Unit, symbol.Node, symbol.Name) is not { } span)
+        if (symbol is null)
+            return Task.FromResult<LocationOrLocationLinks?>(null);
+
+        // A generated member stands nowhere in the text, so its tag names the node of the mixin it was written as.
+        var node = symbol.Node;
+        var unit = symbol.Unit;
+
+        if (node.Span is null && node.Tag is AstNode origin && workspace.UnitOf(origin) is { } originUnit)
+        {
+            node = origin;
+            unit = originUnit;
+        }
+
+        if (workspace.SpanOfName(unit, node, symbol.Name) is not { } span)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
         var location = new Location
         {
-            Uri = DocumentUri.FromFileSystemPath(symbol.Unit.Document.Name),
-            Range = workspace.RangeOf(symbol.Unit, span)
+            Uri = DocumentUri.FromFileSystemPath(unit.Document.Name),
+            Range = workspace.RangeOf(unit, span)
         };
 
         return Task.FromResult<LocationOrLocationLinks?>(

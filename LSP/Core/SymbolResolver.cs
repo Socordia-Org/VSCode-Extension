@@ -59,6 +59,9 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
         var header = HeaderOf(symbol);
         var value = $"```scs\n{header}\n```";
 
+        if (MixinOf(symbol.Node) is { } mixin)
+            value += $"\n\nFrom mixin `{mixin.Name}`";
+
         if (SymbolFormat.IsFreeFunction(symbol.Node) && ModuleNames.Of(symbol.Unit) is { Length: > 0 } module)
             value += $"\n\nModule: `{module}`";
 
@@ -471,6 +474,22 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
     private static string LastSegment(string name) =>
         name[(name.LastIndexOf('.') + 1)..];
+
+    // The mixin a generated member came from. A member written in the document itself has a position, so it is not
+    // reported as generated even when it stands beside a generated one.
+    private static MixinDeclaration? MixinOf(AstNode node)
+    {
+        if (node.Span is not null || node.Tag is not AstNode origin)
+            return null;
+
+        for (var current = origin; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is MixinDeclaration mixin)
+                return mixin;
+        }
+
+        return null;
+    }
 
     private static bool IsTypeDeclaration(Declaration declaration) => declaration
         is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
