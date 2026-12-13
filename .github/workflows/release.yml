@@ -2,7 +2,7 @@ name: Release
 
 # Runs when a change is merged into the release branch. It builds the language server, bumps the extension version,
 # packages the extension with vsce and uploads the .vsix. Publishing to the Marketplace is switched on with the
-# repository variable PUBLISH_TO_MARKETPLACE=true. It uses Marketplace Trusted Publishing, so no PAT is needed.
+# and publishes the extension to the Marketplace with Trusted Publishing, so no PAT is needed.
 
 on:
   push:
@@ -67,9 +67,8 @@ jobs:
 
   publish:
     # Publishing is a separate job, so only it gets the OIDC token. It uses Marketplace Trusted Publishing, so no
-    # Personal Access Token is stored in the repository. It runs only when PUBLISH_TO_MARKETPLACE is true.
+    # Personal Access Token is stored in the repository.
     needs: release
-    if: vars.PUBLISH_TO_MARKETPLACE == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
