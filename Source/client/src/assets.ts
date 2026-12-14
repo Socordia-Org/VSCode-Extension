@@ -71,8 +71,8 @@ export class AssetGenerator {
      * Retrieves all file paths with the '.scsproj' extension,
      * relative to the workspace root.
      */
-    public async getScprojFilePaths(): Promise<string[]> {
-        const pattern = path.join(this.workspaceRoot, '**', '*.scproj').replace(/\\/g, '/');
+    public async getScsprojFilePaths(): Promise<string[]> {
+        const pattern = path.join(this.workspaceRoot, '**', '*.scsproj').replace(/\\/g, '/');
         const paths = await globAsync(pattern);
         return paths.map(p => path.relative(this.workspaceRoot, p));
     }
@@ -104,7 +104,7 @@ export class AssetGenerator {
         const dllName = `${path.parse(project).name}.dll`;
         return {
           name: "Socordia: Launch Console App",
-          type: "dotnetdbg",
+          type: "socordia",
           request: "launch",
           preLaunchTask: "build",
           // TODO: Hardcoded config and framework

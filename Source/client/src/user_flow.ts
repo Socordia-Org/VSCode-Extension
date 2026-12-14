@@ -48,7 +48,7 @@ export async function promptUserToCreateLaunchAndTasksConfig() {
         return;
     }
 
-    const projectFiles = await assets.getScprojFilePaths();
+    const projectFiles = await assets.getScsprojFilePaths();
     if (projectFiles.length === 0) {
         return;
     }
