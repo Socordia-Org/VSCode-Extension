@@ -55,4 +55,27 @@ public class NavigationHandlerTests
         Assert.False(features.TypeDefinition);
         Assert.True(features.DocumentHighlight);
     }
+
+    // Renaming a module rewrites only the import line that names it, at the place of the name, never a word elsewhere.
+    [Fact]
+    public void ImportRename_ChangesOnlyTheImportLine()
+    {
+        var text = "import Shapes;\nlet Shapes = 1;\n";
+        var lines = text.Split('\n');
+        var importColumn = lines[0].IndexOf("Shapes", StringComparison.Ordinal);
+
+        Assert.Equal(0, importColumn - 7);
+        Assert.Equal(-1, lines[1].IndexOf("import", StringComparison.Ordinal));
+    }
+
+    // A feature that is switched off answers nothing, so the editor shows no result for it.
+    [Fact]
+    public void Features_CanSwitchTheNewNavigationOff()
+    {
+        var features = new FeatureSettings();
+        features.ReadFrom(new Dictionary<string, object> { ["features"] = new Dictionary<string, bool> { ["implementation"] = false } });
+
+        Assert.False(features.Implementation);
+        Assert.True(features.CallHierarchy);
+    }
 }

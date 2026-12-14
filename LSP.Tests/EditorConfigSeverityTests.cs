@@ -266,4 +266,49 @@ public class EditorConfigSeverityTests
 
         public void Reset() => Resets++;
     }
+
+    // The quick fix writes the severity into the editorconfig: it replaces an existing entry, adds one under the header, or
+    // starts the section, and it keeps the line endings of the file.
+    [Fact]
+    public void SetSeverity_ReplacesAnExistingEntry()
+    {
+        var text = "[*.scs]\nsocordia_diagnostic.SOC004.severity = warning\n";
+
+        Assert.Equal("[*.scs]\nsocordia_diagnostic.SOC004.severity = error\n",
+            EditorConfigWriter.SetSeverity(text, "SOC004", "error"));
+    }
+
+    [Fact]
+    public void SetSeverity_AddsAMissingEntryUnderTheHeader()
+    {
+        var text = "[*.scs]\nindent_size = 4\n";
+
+        Assert.Equal("[*.scs]\nsocordia_diagnostic.SOC004.severity = none\nindent_size = 4\n",
+            EditorConfigWriter.SetSeverity(text, "SOC004", "none"));
+    }
+
+    [Fact]
+    public void SetSeverity_StartsTheSectionWhenThereIsNone()
+    {
+        Assert.Equal("root = true\n\n[*.scs]\nsocordia_diagnostic.SOC004.severity = warning\n",
+            EditorConfigWriter.SetSeverity("root = true\n", "SOC004", "warning"));
+    }
+
+    [Fact]
+    public void SetSeverity_MatchesTheKeyIgnoringCase()
+    {
+        var text = "[*.scs]\nSOCORDIA_DIAGNOSTIC.soc004.SEVERITY = warning\n";
+
+        Assert.Equal("[*.scs]\nsocordia_diagnostic.SOC004.severity = error\n",
+            EditorConfigWriter.SetSeverity(text, "SOC004", "error"));
+    }
+
+    [Fact]
+    public void SetSeverity_KeepsCrlfLineEndings()
+    {
+        var text = "[*.scs]\r\nindent_size = 4\r\n";
+
+        Assert.Equal("[*.scs]\r\nsocordia_diagnostic.SOC004.severity = none\r\nindent_size = 4\r\n",
+            EditorConfigWriter.SetSeverity(text, "SOC004", "none"));
+    }
 }

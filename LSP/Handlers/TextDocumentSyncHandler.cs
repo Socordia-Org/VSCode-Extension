@@ -19,7 +19,8 @@ public class TextDocumentSyncHandler(
     BufferManager bufferManager,
     ILanguageServerFacade protocolProxy,
     Workspace workspace,
-    AnalysisRunner analysis)
+    AnalysisRunner analysis,
+    DiagnosticsSource diagnosticsSource)
     : ITextDocumentSyncHandler
 {
     public static readonly TextDocumentSelector DocumentSelector = new(
@@ -131,6 +132,8 @@ public class TextDocumentSyncHandler(
                 Severity = severity
             });
         }
+
+        diagnosticsSource.Store(uri, diagnostics);
 
         protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {

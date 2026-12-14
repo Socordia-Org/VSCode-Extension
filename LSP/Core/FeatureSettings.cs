@@ -15,6 +15,16 @@ public sealed class FeatureSettings
     public bool OnTypeFormatting { get; set; }
     public bool DocumentLinks { get; set; } = true;
     public bool ExecuteCommands { get; set; } = true;
+    public bool Implementation { get; set; } = true;
+    public bool Declaration { get; set; } = true;
+    public bool CallHierarchy { get; set; } = true;
+    public bool TypeHierarchy { get; set; } = true;
+    public bool PullDiagnostics { get; set; } = true;
+    public bool FileRenames { get; set; } = true;
+    public bool InlineValues { get; set; } = true;
+    public bool ConfigurationChanges { get; set; } = true;
+    public bool WorkspaceFolderChanges { get; set; } = true;
+    public bool Progress { get; set; } = true;
 
     // Reads the "features" object from the initialization options into this instance. A missing or malformed value keeps
     // the current value.
@@ -36,6 +46,16 @@ public sealed class FeatureSettings
         OnTypeFormatting = Flag(features, "onTypeFormatting", OnTypeFormatting);
         DocumentLinks = Flag(features, "documentLinks", DocumentLinks);
         ExecuteCommands = Flag(features, "executeCommands", ExecuteCommands);
+        Implementation = Flag(features, "implementation", Implementation);
+        Declaration = Flag(features, "declaration", Declaration);
+        CallHierarchy = Flag(features, "callHierarchy", CallHierarchy);
+        TypeHierarchy = Flag(features, "typeHierarchy", TypeHierarchy);
+        PullDiagnostics = Flag(features, "pullDiagnostics", PullDiagnostics);
+        FileRenames = Flag(features, "fileRenames", FileRenames);
+        InlineValues = Flag(features, "inlineValues", InlineValues);
+        ConfigurationChanges = Flag(features, "configurationChanges", ConfigurationChanges);
+        WorkspaceFolderChanges = Flag(features, "workspaceFolderChanges", WorkspaceFolderChanges);
+        Progress = Flag(features, "progress", Progress);
     }
 
     private static bool Flag(JsonElement features, string name, bool fallback) =>
