@@ -40,8 +40,10 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
         }
         else
         {
-            // Top-level declarations keep the name-based search across all open documents.
-            foreach (var (document, span) in workspace.FindReferencesTo(identifier))
+            // Top-level names are renamed in every open document: their declarations and every use of the name, outside
+            // comments and literals. The declarations are found once and skipped by the usage search, so no edit is doubled.
+            var declarations = workspace.FindReferencesTo(identifier).ToList();
+            foreach (var (document, span) in declarations.Concat(workspace.FindUsages(identifier, declarations)))
             {
                 var documentUri = DocumentUri.FromFileSystemPath(document);
                 var range = workspace.RangeOf(document, span);
