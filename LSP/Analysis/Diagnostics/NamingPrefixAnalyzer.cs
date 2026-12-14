@@ -7,12 +7,13 @@ using Socordia.LSP.Configuration;
 
 namespace Socordia.LSP.Analysis;
 
-// SOC019: a declared name does not start with the prefix its kind is configured to use. The prefix of a kind is set by
-// `socordia_naming.<kind>.prefix` in the .editorconfig; a kind without a prefix is not checked.
+// SOC019: a declared name does not follow the naming rule of its kind. The rule is set per kind in the .editorconfig:
+// `socordia_naming.<kind>.prefix` is the text the name starts with, and `socordia_naming.<kind>.casing` is the casing of
+// the rest (pascal, camel, snake, upper_snake). A setting that is missing or empty is not checked.
 public sealed class NamingPrefixAnalyzer : IDiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor Descriptor =
-        new("SOC019", "Name does not have the configured prefix", MessageSeverity.Info, "Naming", ConfiguredSeverity.Suggestion);
+        new("SOC019", "Name does not follow the naming rule", MessageSeverity.Info, "Naming", ConfiguredSeverity.Suggestion);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 
@@ -23,17 +24,24 @@ public sealed class NamingPrefixAnalyzer : IDiagnosticAnalyzer
             if (NameAndKind(declaration) is not { } named || named.Span is null)
                 continue;
 
-            var prefix = context.Options.TryGetValue($"socordia_naming.{named.Kind}.prefix", out var value) ? value.Trim() : string.Empty;
-            if (prefix.Length == 0 || named.Name.StartsWith(prefix, StringComparison.Ordinal))
+            var prefix = Setting(context, named.Kind, "prefix");
+            var casing = Setting(context, named.Kind, "casing");
+
+            // The corrected name is the data of the finding, so the code fix renames to exactly this name.
+            if (NamingRules.Correct(named.Name, prefix, casing) is not { } corrected)
                 continue;
 
             context.Report(Descriptor,
-                $"The {named.Kind} '{named.Name}' should start with '{prefix}'.",
-                NameSpan(context.Unit.Document.Text, named.Span.Value, named.Name), data: prefix, node: declaration);
+                $"The {named.Kind} '{named.Name}' should be '{corrected}'.",
+                NameSpan(context.Unit.Document.Text, named.Span.Value, named.Name), data: corrected, node: declaration);
         }
     }
 
-    // The declared name and its kind, as the editorconfig names the kind.
+    private static string Setting(AnalysisContext context, string kind, string key) =>
+        context.Options.TryGetValue($"socordia_naming.{kind}.{key}", out var value) ? value.Trim() : string.Empty;
+
+    // The declared name and its kind, as the editorconfig names the kind. Interface and struct come before class, since
+    // both derive from it.
     private static NamedDeclaration? NameAndKind(AstNode node) => node switch
     {
         InterfaceDeclaration i => new("interface", i.Name, i.Span),
@@ -60,5 +68,6 @@ public sealed class NamingPrefixAnalyzer : IDiagnosticAnalyzer
             ? (declaration.Start + match.Index, declaration.Start + match.Index + match.Length)
             : declaration;
     }
+
     private sealed record NamedDeclaration(string Kind, string Name, (int Start, int End)? Span);
 }
