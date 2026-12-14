@@ -1,0 +1,73 @@
+# Example .editorconfig for Socordia.
+#
+# This file shows every formatting option and every diagnostic with its default value.
+# It only takes effect when it is saved as `.editorconfig` in a project folder. Here it is a template.
+#
+# Severity levels: none (off), silent (hidden from the Problems panel, quick fixes stay), suggestion, warning, error.
+# Priority: rule ID > category > global > default of the rule.
+
+root = true
+
+[*.scs]
+
+# ---------------------------------------------------------------------------
+# Formatting
+# ---------------------------------------------------------------------------
+
+# Indentation: "space" or "tab". Default: 4 spaces.
+indent_style = space
+# Width of one indentation level. Used when indent_style is "space".
+indent_size = 4
+# Width of a tab. Used as the fallback for indent_size when indent_style is "tab".
+tab_width = 4
+
+# Line ending: "lf" or "crlf". Default: lf.
+end_of_line = lf
+
+# Remove trailing spaces and tabs at the end of each line. Default: true.
+trim_trailing_whitespace = true
+
+# Force a line break at the end of the file. Default: false.
+insert_final_newline = false
+
+# Where the opening brace of a block goes: none, all, or a list of types, functions, control_blocks.
+# none: the brace stays on the header line (default). A lone { line is joined to the header above it.
+# Example: socordia_new_line_before_open_brace = types, functions
+socordia_new_line_before_open_brace = none
+
+# Put a space on both sides of binary operators, e.g. "1 + 3 * 4". Default: false.
+socordia_space_around_operators = false
+
+# ---------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------
+
+# SOC001 - Type is not imported. Default: error.
+socordia_diagnostic.SOC001.severity = error
+
+# SOC002 - Duplicate import. Default: warning.
+socordia_diagnostic.SOC002.severity = warning
+
+# SOC003 - Unused import. Default: warning.
+socordia_diagnostic.SOC003.severity = warning
+
+# SOC004 - Missing return type. Default: warning.
+socordia_diagnostic.SOC004.severity = warning
+
+# SOC005 - Unused local variable. Default: warning.
+socordia_diagnostic.SOC005.severity = warning
+
+# SOC006 - Unreachable code. Default: warning.
+socordia_diagnostic.SOC006.severity = warning
+
+# SOC007 - Missing doc comment. Default: none (off).
+socordia_diagnostic.SOC007.severity = none
+
+# SOC008 - Mixed operators without parentheses. Default: warning.
+socordia_diagnostic.SOC008.severity = warning
+
+# Applies to every diagnostic without its own entry above. Commented out so the defaults apply.
+# socordia_analyzer_diagnostic.severity = warning
+
+# Applies to every diagnostic of a category. No rule has a category yet.
+# socordia_analyzer_diagnostic.category-Style.severity = suggestion

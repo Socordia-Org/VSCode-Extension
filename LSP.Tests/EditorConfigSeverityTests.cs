@@ -155,6 +155,69 @@ public class EditorConfigSeverityTests
         }
     }
 
+    // The example .editorconfig documents every diagnostic and formatting option. A new one must be added there, so
+    // these checks fail when it is missing, and the example keeps the defaults of the code.
+    [Fact]
+    public void ExampleEditorConfig_ListsEveryDiagnostic_WithItsDefault()
+    {
+        var example = ReadExample();
+
+        var registry = new AnalyzerRegistry();
+        foreach (var analyzer in registry.Analyzers)
+        {
+            foreach (var descriptor in analyzer.SupportedDiagnostics)
+            {
+                var key = $"socordia_diagnostic.{descriptor.Id}.severity";
+                Assert.True(example.ContainsKey(key), $"{key} fehlt in Source/docs/example.editorconfig");
+                Assert.Equal(
+                    DiagnosticSeverityResolver.DefaultOf(descriptor).ToString().ToLowerInvariant(),
+                    NormalizeSeverity(example[key]));
+            }
+        }
+    }
+
+    [Fact]
+    public void ExampleEditorConfig_ListsEveryFormattingOption_WithItsDefault()
+    {
+        var example = ReadExample();
+        var defaults = EditorFormattingOptions.Default;
+
+        Assert.Equal("space", example["indent_style"]);
+        Assert.Equal(defaults.IndentUnit.Length.ToString(), example["indent_size"]);
+        Assert.Equal(defaults.IndentUnit.Length.ToString(), example["tab_width"]);
+        Assert.Equal("lf", example["end_of_line"]);
+        Assert.Equal(defaults.TrimTrailingWhitespace.ToString().ToLowerInvariant(), example["trim_trailing_whitespace"]);
+        Assert.Equal(defaults.InsertFinalNewline.ToString().ToLowerInvariant(), example["insert_final_newline"]);
+        Assert.Equal("none", example[EditorFormattingOptions.BraceKey]);
+        Assert.Equal(defaults.SpaceAroundOperators.ToString().ToLowerInvariant(), example[EditorFormattingOptions.OperatorSpaceKey]);
+    }
+
+    private static string NormalizeSeverity(string value) => value.Trim().ToLowerInvariant();
+
+    // Reads the key/value lines of the example, skipping comments, blank lines and section headers.
+    private static Dictionary<string, string> ReadExample()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "Source", "docs")))
+            directory = directory.Parent;
+
+        Assert.NotNull(directory);
+        var path = Path.Combine(directory.FullName, "Source", "docs", "example.editorconfig");
+
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in File.ReadAllLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith('[') || !line.Contains('='))
+                continue;
+
+            var separator = line.IndexOf('=');
+            values[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+        }
+
+        return values;
+    }
+
     private sealed class FakeOptions(params (string Key, string Value)[] options) : IEditorConfigOptionsProvider
     {
         private readonly Dictionary<string, string> _values = options.ToDictionary(
