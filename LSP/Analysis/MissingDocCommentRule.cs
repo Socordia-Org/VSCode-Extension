@@ -32,6 +32,11 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
             if (function.HasModifier(Modifier.Operator))
                 continue;
 
+            // A module initializer is called by the runtime and never by the code around it, so it is no part of the
+            // module's interface.
+            if (function.Annotations.Any(annotation => annotation.Is("ModuleInitializer")))
+                continue;
+
             // The entry point is exempt: a main function does not need a doc comment.
             if (string.Equals(function.Signature.Name.Name, "main", StringComparison.Ordinal))
                 continue;
