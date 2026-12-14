@@ -72,8 +72,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
     // `unit m of f64;` needs no sentence beside it.
     private static bool IsType(Declaration declaration) => declaration
         is ClassDeclaration or EnumDeclaration or UnionDeclaration
-        or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration
-        or UnitGroupDeclaration;
+        or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration;
 
     // The name of a declaration, or null when it is not written as a single identifier.
     private static (int Start, int End)? NameSpan(Declaration declaration) =>
