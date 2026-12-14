@@ -21,8 +21,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Build" Version="18.13.1" />
-        <PackageReference Include="OmniSharp.Extensions.LanguageServer" Version="0.19.11" />
+        <PackageReference Include="Microsoft.Build" />
+        <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
     </ItemGroup>
 
     <!-- The language server uses the Socordia AST, parser and macro expander from the compiler's code analysis project. -->
