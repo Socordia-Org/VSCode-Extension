@@ -5,8 +5,9 @@ using OmniSharp.Extensions.LanguageServer.Server;
 
 namespace Socordia.LSP.Core;
 
-// Copies the editor's settings into the analysis settings once, when the server has initialized.
-public sealed class SettingsInitializer(AnalysisSettings settings, UiCulture ui) : IOnLanguageServerInitialized
+// Copies the editor's settings into the server's settings once, when the server has initialized.
+public sealed class SettingsInitializer(AnalysisSettings settings, EditorSettings editor, UiCulture ui)
+    : IOnLanguageServerInitialized
 {
     public Task OnInitialized(ILanguageServer server, InitializeParams request, InitializeResult response,
         CancellationToken cancellationToken)
@@ -16,6 +17,9 @@ public sealed class SettingsInitializer(AnalysisSettings settings, UiCulture ui)
         settings.DisabledRules.Clear();
         foreach (var rule in read.DisabledRules)
             settings.DisabledRules.Add(rule);
+
+        editor.VariableTypeHints = EditorSettings.FromInitializationOptions(request.InitializationOptions)
+            .VariableTypeHints;
 
         // The words the server shows are read in the language the editor runs in, as the C# extension does.
         if (request.Locale is { Length: > 0 } locale)

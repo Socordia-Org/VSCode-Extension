@@ -56,7 +56,8 @@ function createClient(): LanguageClient {
     let clientOptions: LanguageClientOptions = {
       initializationOptions: {
         disabledRules: workspace.getConfiguration("socordia").get<string[]>("analysis.disabledRules", ["SOC007"]),
-        referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true)
+        referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true),
+        variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true)
       },
       documentSelector: [
         {

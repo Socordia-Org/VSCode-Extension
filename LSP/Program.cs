@@ -43,6 +43,7 @@ public static class Program
                 .WithHandler<SignatureHelpHandler>()
                 .WithHandler<CodeActionHandler>()
                 .WithHandler<CodeLensHandler>()
+                .WithHandler<InlayHintHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 
@@ -56,6 +57,7 @@ public static class Program
         services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisRunner>();
         services.AddSingleton<UiCulture>();
+        services.AddSingleton<EditorSettings>();
         services.AddSingleton<IOnLanguageServerInitialized, SettingsInitializer>();
     }
 }

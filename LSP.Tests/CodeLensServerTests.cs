@@ -12,7 +12,7 @@ public class CodeLensServerTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    private static async Task<JObject> Run()
+    private static async Task<(JObject Resolve, JObject Hints)> Run()
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"lsp_{Guid.NewGuid():N}")).FullName;
         var document = Path.Combine(root, "use.scs");
@@ -20,7 +20,7 @@ public class CodeLensServerTests
         File.WriteAllText(document, """
             func triple(v: i32) -> i32 { return v * 3; }
 
-            func use() -> i32 { return triple(triple(1)); }
+            func use() -> i32 { let count = triple(1); return triple(count); }
             """);
         File.WriteAllText(Path.Combine(root, "Socordia.scsproj"), "<Project Sdk=\"Socordia.Sdk\" />");
 
@@ -102,7 +102,25 @@ public class CodeLensServerTests
                 @params = lens
             });
 
-            return await Step("resolve Antwort", Read(fromServer));
+            var resolved = await Step("resolve Antwort", Read(fromServer));
+
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                id = 4,
+                method = "textDocument/inlayHint",
+                @params = new
+                {
+                    textDocument = new { uri = new Uri(document).AbsoluteUri },
+                    range = new
+                    {
+                        start = new { line = 0, character = 0 },
+                        end = new { line = 10, character = 0 }
+                    }
+                }
+            });
+
+            return (resolved, await Step("inlayHint Antwort", Read(fromServer)));
         }
         finally
         {
@@ -114,12 +132,24 @@ public class CodeLensServerTests
     [Fact]
     public async Task Server_ResolvesTheReferenceCountOfTheLens()
     {
-        var resolved = await Run().WaitAsync(Timeout);
+        var (resolved, _) = await Run().WaitAsync(Timeout);
         var command = resolved["result"]!["command"]!;
 
         Assert.Equal("2 references", command["title"]?.Value<string>());
         Assert.Equal("editor.action.showReferences", command["command"]?.Value<string>());
         Assert.Equal(2, command["arguments"]![2]!.Count());
+    }
+
+    // The same session answers the inlay hint request, so the capability is registered and the type of `count`
+    // reaches the editor.
+    [Fact]
+    public async Task Server_ServesTheTypeOfAVariableWithoutOne()
+    {
+        var (_, hints) = await Run().WaitAsync(Timeout);
+
+        var hint = Assert.Single(hints["result"]!.Children<JObject>());
+
+        Assert.Equal(": i32", hint["label"]?.Value<string>());
     }
 
     private static async Task<T> Step<T>(string label, Task<T> task)

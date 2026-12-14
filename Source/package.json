@@ -124,6 +124,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show the number of references above every declaration, as the C# extension does."
+        },
+        "socordia.inlayHints.variableTypes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the type of a variable that is written without one, as a hint after its name."
         }
       }
     }
