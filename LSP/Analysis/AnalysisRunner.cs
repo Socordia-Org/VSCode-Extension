@@ -6,13 +6,13 @@ namespace Socordia.LSP.Analysis;
 // Runs every registered analyzer over a document and collects the findings.
 public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverityResolver severities)
 {
-    // Loads the analyzers of the libraries the document's project reaches, then runs every analyzer on the document.
+    // Loads the analyzers the document's project lists, then runs every analyzer on the document.
     // Each finding carries the severity the file's .editorconfig gives its rule.
     public IReadOnlyList<ResolvedFinding> Run(CompilationUnit unit, string filePath,
-        Func<string, IEnumerable<string>> namespacesOf, IEnumerable<string> projectAssemblies,
+        Func<string, IEnumerable<string>> namespacesOf, IEnumerable<string> projectAnalyzers,
         Func<string, IEnumerable<string>>? namesInModule = null)
     {
-        registry.LoadAll(projectAssemblies);
+        registry.LoadAll(projectAnalyzers);
 
         var context = new AnalysisContext(unit, namespacesOf, namesInModule);
 

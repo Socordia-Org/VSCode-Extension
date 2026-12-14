@@ -117,8 +117,9 @@ public class TextDocumentSyncHandler(
         // Analyzer findings carry their rule id in Code, which is how the editor links them to their quick fixes.
         // Silent and none findings are left out of the problems: their fixes are still offered by the code action handler.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();
+        var projectAnalyzers = workspace.AnalyzersFor(cu.Document.Name).ToList();
         foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
-                     projectAssemblies, module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)))
+                     projectAnalyzers, module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)))
         {
             if (SeverityMap.Of(resolved.Severity) is not { } severity)
                 continue;

@@ -146,6 +146,28 @@ public sealed class ProjectModel
         }
     }
 
+    // The analyzer DLLs listed by a project and by the projects it references, transitively. Only these run as
+    // analyzers, so a library that is merely referenced cannot add diagnostics.
+    public IEnumerable<string> ReachableAnalyzers(string projectPath)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new Stack<string>();
+        stack.Push(Path.GetFullPath(projectPath));
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (!seen.Add(current) || !_projects.TryGetValue(current, out var info))
+                continue;
+
+            foreach (var analyzer in info.AnalyzerPaths)
+                yield return analyzer;
+
+            foreach (var reference in info.ProjectReferences)
+                stack.Push(reference);
+        }
+    }
+
     // The project file that contains the given document, or null when it lies outside every project.
     public string? ProjectOf(string documentPath)
     {
@@ -173,11 +195,19 @@ public sealed class ProjectModel
 
         var assemblies = new List<string>();
         var projectReferences = new List<string>();
+        var analyzers = new List<string>();
 
         foreach (var element in document.Descendants())
         {
             switch (element.Name.LocalName)
             {
+                // Analyzer DLLs listed by the project. Roslyn loads only these, not every referenced library.
+                case "SocordiaAnalyzer":
+                    var analyzer = element.Attribute("Include")?.Value;
+                    if (analyzer is not null)
+                        analyzers.Add(Path.GetFullPath(Path.Combine(directory, analyzer)));
+                    break;
+
                 case "ProjectReference":
                     var referenced = element.Attribute("Include")?.Value;
                     if (referenced is not null)
@@ -204,7 +234,7 @@ public sealed class ProjectModel
             }
         }
 
-        return new ProjectInfo(assemblies, projectReferences);
+        return new ProjectInfo(assemblies, projectReferences, analyzers);
     }
 
     // Finds the DLLs of a NuGet package in the local cache. The requested version is used when present,
@@ -242,4 +272,7 @@ public sealed class ProjectModel
     }
 }
 
-public sealed record ProjectInfo(IReadOnlyList<string> AssemblyPaths, IReadOnlyList<string> ProjectReferences);
+public sealed record ProjectInfo(
+    IReadOnlyList<string> AssemblyPaths,
+    IReadOnlyList<string> ProjectReferences,
+    IReadOnlyList<string> AnalyzerPaths);

@@ -252,4 +252,39 @@ public sealed class ProjectModelTests : IDisposable
 
         Assert.Null(ProjectModel.FindProjectDirectory(document));
     }
+
+    // Only the analyzers a project lists run as analyzers; a library that is merely referenced cannot add diagnostics.
+    [Fact]
+    public void ASocordiaAnalyzerItemIsReachableAsAnAnalyzer()
+    {
+        var analyzer = ExistingAssembly;
+        var app = Project("app/app.scsproj", $"""<SocordiaAnalyzer Include="{analyzer}" />""");
+
+        var model = ProjectModel.Load(_root);
+
+        Assert.Contains(analyzer, model.ReachableAnalyzers(app), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AReferencedLibraryIsNotAnAnalyzer()
+    {
+        var assembly = ExistingAssembly;
+        var app = Project("app/app.scsproj", Hint(assembly));
+
+        var model = ProjectModel.Load(_root);
+
+        Assert.DoesNotContain(assembly, model.ReachableAnalyzers(app), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AnAnalyzerOfAReferencedProjectIsReachableTransitively()
+    {
+        var analyzer = ExistingAssembly;
+        Project("lib/lib.scsproj", $"""<SocordiaAnalyzer Include="{analyzer}" />""");
+        var app = Project("app/app.scsproj", """<ProjectReference Include="..\lib\lib.scsproj" />""");
+
+        var model = ProjectModel.Load(_root);
+
+        Assert.Contains(analyzer, model.ReachableAnalyzers(app), StringComparer.OrdinalIgnoreCase);
+    }
 }
