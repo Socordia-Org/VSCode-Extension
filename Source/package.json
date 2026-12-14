@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.0.94",
+  "version": "1.0.95",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"

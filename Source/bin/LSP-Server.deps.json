@@ -10,8 +10,11 @@
         "dependencies": {
           "Microsoft.Build": "18.13.1",
           "OmniSharp.Extensions.LanguageServer": "0.19.11",
+          "Socordia.Analyzers.Api": "1.0.0",
+          "Socordia.Analyzers.BuiltIn": "1.0.0",
           "Socordia.CodeAnalysis": "1.0.0",
-          "Socordia.Runtime": "1.0.0"
+          "Socordia.Runtime": "1.0.0",
+          "editorconfig": "0.18.0"
         },
         "runtime": {
           "LSP-Server.dll": {}
@@ -23,6 +26,18 @@
             "assemblyVersion": "0.20.8.0",
             "fileVersion": "0.20.8.0",
             "localPath": "Cilica.dll"
+          }
+        }
+      },
+      "editorconfig/0.18.0": {
+        "dependencies": {
+          "System.IO.Abstractions": "22.1.1"
+        },
+        "runtime": {
+          "lib/net10.0/EditorConfig.Core.dll": {
+            "assemblyVersion": "0.0.0.0",
+            "fileVersion": "0.18.0.0",
+            "localPath": "EditorConfig.Core.dll"
           }
         }
       },
@@ -443,6 +458,19 @@
           }
         }
       },
+      "System.IO.Abstractions/22.1.1": {
+        "dependencies": {
+          "TestableIO.System.IO.Abstractions": "22.1.1",
+          "TestableIO.System.IO.Abstractions.Wrappers": "22.1.1"
+        },
+        "runtime": {
+          "lib/net10.0/System.IO.Abstractions.dll": {
+            "assemblyVersion": "22.1.1.0",
+            "fileVersion": "22.1.1.0",
+            "localPath": "System.IO.Abstractions.dll"
+          }
+        }
+      },
       "System.Reactive/7.0.0": {
         "runtime": {
           "lib/net8.0/System.Reactive.dll": {
@@ -467,6 +495,63 @@
             "assemblyVersion": "10.0.0.0",
             "fileVersion": "10.0.1426.52326",
             "localPath": "System.Security.Cryptography.ProtectedData.dll"
+          }
+        }
+      },
+      "TestableIO.System.IO.Abstractions/22.1.1": {
+        "dependencies": {
+          "Testably.Abstractions.FileSystem.Interface": "10.1.0"
+        },
+        "runtime": {
+          "lib/net10.0/TestableIO.System.IO.Abstractions.dll": {
+            "assemblyVersion": "22.1.1.0",
+            "fileVersion": "22.1.1.0",
+            "localPath": "TestableIO.System.IO.Abstractions.dll"
+          }
+        }
+      },
+      "TestableIO.System.IO.Abstractions.Wrappers/22.1.1": {
+        "dependencies": {
+          "Testably.Abstractions.FileSystem.Interface": "10.1.0"
+        },
+        "runtime": {
+          "lib/net10.0/TestableIO.System.IO.Abstractions.Wrappers.dll": {
+            "assemblyVersion": "22.1.1.0",
+            "fileVersion": "22.1.1.0",
+            "localPath": "TestableIO.System.IO.Abstractions.Wrappers.dll"
+          }
+        }
+      },
+      "Testably.Abstractions.FileSystem.Interface/10.1.0": {
+        "runtime": {
+          "lib/net10.0/Testably.Abstractions.FileSystem.Interface.dll": {
+            "assemblyVersion": "10.1.0.0",
+            "fileVersion": "10.1.0.0",
+            "localPath": "Testably.Abstractions.FileSystem.Interface.dll"
+          }
+        }
+      },
+      "Socordia.Analyzers.Api/1.0.0": {
+        "dependencies": {
+          "Socordia.CodeAnalysis": "1.0.0",
+          "editorconfig": "0.18.0"
+        },
+        "runtime": {
+          "Socordia.Analyzers.Api.dll": {
+            "assemblyVersion": "1.0.75.0",
+            "fileVersion": "1.0.75.0"
+          }
+        }
+      },
+      "Socordia.Analyzers.BuiltIn/1.0.0": {
+        "dependencies": {
+          "Socordia.Analyzers.Api": "1.0.0",
+          "Socordia.CodeAnalysis": "1.0.0"
+        },
+        "runtime": {
+          "Socordia.Analyzers.BuiltIn.dll": {
+            "assemblyVersion": "1.0.75.0",
+            "fileVersion": "1.0.75.0"
           }
         }
       },
@@ -505,6 +590,13 @@
       "sha512": "sha512-0jHrjmBnF57Li3ELrV7gukd+bNGqH6WkpZ8Rbd0HIzyc9hJWKuwGKjXxKX2lDNc5Q2DvZ9+2e2IwEjysPSrD4A==",
       "path": "cilica.core/0.20.8-preview",
       "hashPath": "cilica.core.0.20.8-preview.nupkg.sha512"
+    },
+    "editorconfig/0.18.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-VgT9Q0CT0KlgCkYitPRIgtmzaHZ9G8CqjEdY8KeweihFdLdhVgQWJy15BwBjoW2PGRl/uqgnAqhG9bBE9lfU9A==",
+      "path": "editorconfig/0.18.0",
+      "hashPath": "editorconfig.0.18.0.nupkg.sha512"
     },
     "Loyc.Collections/30.1.3": {
       "type": "package",
@@ -681,6 +773,13 @@
       "path": "system.diagnostics.eventlog/10.0.14",
       "hashPath": "system.diagnostics.eventlog.10.0.14.nupkg.sha512"
     },
+    "System.IO.Abstractions/22.1.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-nm4sNhAoN1NyiIVT6MS3EEzNjnir3PC1HE0mKGGUFg6RBW1HmRvWKuRDPkij1etOoQkpyIFmjVGcM6TpBGF3qQ==",
+      "path": "system.io.abstractions/22.1.1",
+      "hashPath": "system.io.abstractions.22.1.1.nupkg.sha512"
+    },
     "System.Reactive/7.0.0": {
       "type": "package",
       "serviceable": true,
@@ -701,6 +800,37 @@
       "sha512": "sha512-UuaBUHgmtc9h6CMxaQqFDDJxkS5JVy7XEB+DbtCvD68GFcVM9/AccuNwFpARx8nwCnvjaxzoOBjG3gPz32P1Eg==",
       "path": "system.security.cryptography.protecteddata/10.0.14",
       "hashPath": "system.security.cryptography.protecteddata.10.0.14.nupkg.sha512"
+    },
+    "TestableIO.System.IO.Abstractions/22.1.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-EJmXIKfwvJHvSHWP+NjA213avUdofV4SmBx2aWxc3SzPkrHHVKxUMC3fSa/epzk/SVITwuU2EAntgQTvobAqwQ==",
+      "path": "testableio.system.io.abstractions/22.1.1",
+      "hashPath": "testableio.system.io.abstractions.22.1.1.nupkg.sha512"
+    },
+    "TestableIO.System.IO.Abstractions.Wrappers/22.1.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-J91zmSwuMY75ybtkqAFMC3vDNMkLJ/kiDDLhORITEwTKNhEwEYfxAQGv+f0jGYZg/H0YbnGcx5Ky0FgFJwrrWQ==",
+      "path": "testableio.system.io.abstractions.wrappers/22.1.1",
+      "hashPath": "testableio.system.io.abstractions.wrappers.22.1.1.nupkg.sha512"
+    },
+    "Testably.Abstractions.FileSystem.Interface/10.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-0R+m7DvS2QuDcFOfDGtyGErRrgXOl4/z2tbNLX2RfvlYJjlVcKG+wMIBfZO8vxGtTNwNxffTG4ibFRwd0jkM7w==",
+      "path": "testably.abstractions.filesystem.interface/10.1.0",
+      "hashPath": "testably.abstractions.filesystem.interface.10.1.0.nupkg.sha512"
+    },
+    "Socordia.Analyzers.Api/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Socordia.Analyzers.BuiltIn/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
     },
     "Socordia.CodeAnalysis/1.0.0": {
       "type": "project",
