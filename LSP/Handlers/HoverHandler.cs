@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -31,6 +32,19 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         var identifierSpan = workspace.GetIdentifierSpanAt(uri, request.Position);
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var symbol = resolver.Resolve(buffer, cursorNode, identifier);
+
+        // A mixin name shows the declaration it stands for, rendered as the code it is: what a type gains by including
+        // the mixin. A mixin of a library has no declaration in the text, so its definition comes from the template of
+        // the type the declaration compiles to.
+        var text = buffer.Document.Text.ToString();
+        var isMixinName = MixinCompletion.IsMixinReference(text, request.Position)
+                          || symbol is not null && IsWithinMixin(symbol.Node);
+
+        if (isMixinName && MixinDefinitions.Of(identifier, bufferManager.GetBuffers(),
+                workspace.AssembliesFor(buffer.Document.Name)) is { } definition)
+        {
+            return Task.FromResult<Hover?>(CreateHover(MixinDefinitions.Markup(definition), buffer, identifierSpan));
+        }
 
         if (symbol is null)
         {
@@ -72,8 +86,19 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         return Task.FromResult<Hover?>(CreateHover(value, buffer, identifierSpan));
     }
 
-    private Hover CreateHover(string value, CompilationUnit buffer, (int Start, int End)? span)
+    // True when the node belongs to a mixin declaration, so the name under the caret is the mixin's own.
+    private static bool IsWithinMixin(AstNode node)
     {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is MixinDeclaration)
+                return true;
+        }
+
+        return false;
+    }
+
+    private Hover CreateHover(string value, CompilationUnit buffer, (int Start, int End)? span)    {
         var hover = new Hover
         {
             Contents = new MarkedStringsOrMarkupContent(new MarkupContent

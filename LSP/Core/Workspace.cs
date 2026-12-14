@@ -260,13 +260,22 @@ public class Workspace(BufferManager bufferManager)
         return FindSpan(text, parameter, parameter.Name);
     }
 
-    // Macro source carried by referenced libraries, so macros declared in a library resolve in this document too.
+    // Macro source carried by referenced libraries, and the definitions of their mixins, so macros and mixins declared
+    // in a library resolve in this document too.
     public IEnumerable<string> MacroSourcesFor(string documentPath)
     {
-        foreach (var assembly in AssembliesFor(documentPath))
+        var assemblies = AssembliesFor(documentPath).ToList();
+
+        foreach (var assembly in assemblies)
         {
             if (MacroSourceOf(assembly) is { Length: > 0 } source)
                 yield return source;
+        }
+
+        foreach (var mixin in MixinCatalog.FromAssemblies(assemblies))
+        {
+            if (mixin.Template?.ToSource() is { Length: > 0 } definition)
+                yield return definition;
         }
     }
 
