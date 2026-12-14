@@ -32,6 +32,15 @@ public sealed class AnalyzerRegistry
         _analyzers.Add(new MissingDocCommentAnalyzer());
         _fixes.Add(new AddDocCommentCodeFix());
         _analyzers.Add(new MixedOperatorsAnalyzer());
+        _fixes.Add(new MixedOperatorsCodeFix());
+
+        _analyzers.Add(new UnusedParameterAnalyzer());
+        _fixes.Add(new UnusedParameterCodeFix());
+        _analyzers.Add(new EmptyBlockAnalyzer());
+        _analyzers.Add(new ShadowedLocalAnalyzer());
+        _analyzers.Add(new MagicNumberAnalyzer());
+        _analyzers.Add(new ModuleNameAnalyzer());
+        _analyzers.Add(new UnusedFunctionAnalyzer());
 
         _refactorings.Add(new SortImportsRefactoring());
     }

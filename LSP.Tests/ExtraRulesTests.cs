@@ -1,0 +1,135 @@
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Analysis;
+using Socordia.LSP.Core;
+using Xunit;
+
+namespace Socordia.LSP.Tests;
+
+// The rules added with the quick fixes. Each rule reports the case it is named for and not its neighbours.
+public class ExtraRulesTests
+{
+    private static IReadOnlyList<Finding> Run(IDiagnosticAnalyzer analyzer, string text)
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", text);
+        var context = new AnalysisContext(unit, _ => []);
+        analyzer.Analyze(context);
+
+        return context.Findings;
+    }
+
+    [Fact]
+    public void UnusedParameter_IsReported()
+    {
+        var findings = Run(new UnusedParameterAnalyzer(), "func Run(x: i32) {\n    return 1;\n}\n");
+
+        Assert.Equal("x", Assert.Single(findings).Data);
+    }
+
+    [Fact]
+    public void UsedParameter_IsNotReported()
+    {
+        Assert.Empty(Run(new UnusedParameterAnalyzer(), "func Run(x: i32) {\n    return x;\n}\n"));
+    }
+
+    // A parameter with a leading underscore is intentionally unused, so it is not reported.
+    [Fact]
+    public void UnderscoredParameter_IsNotReported()
+    {
+        Assert.Empty(Run(new UnusedParameterAnalyzer(), "func Run(_x: i32) {\n    return 1;\n}\n"));
+    }
+
+    [Fact]
+    public void UnusedParameterFix_PrefixesTheName()
+    {
+        const string text = "func Run(x: i32) {\n    return 1;\n}\n";
+        var finding = Assert.Single(Run(new UnusedParameterAnalyzer(), text));
+
+        var fix = Assert.Single(new UnusedParameterCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+
+        Assert.Equal("_", change.NewText);
+        Assert.Equal(text.IndexOf('x'), change.Start);
+    }
+
+    [Fact]
+    public void EmptyIf_IsReported()
+    {
+        var findings = Run(new EmptyBlockAnalyzer(), "func Run() {\n    if (true) {\n    }\n}\n");
+
+        Assert.Single(findings);
+    }
+
+    [Fact]
+    public void IfWithAStatement_IsNotReported()
+    {
+        Assert.Empty(Run(new EmptyBlockAnalyzer(), "func Run() {\n    if (true) {\n        return 1;\n    }\n}\n"));
+    }
+
+    [Fact]
+    public void ShadowedLocal_IsReported()
+    {
+        var findings = Run(new ShadowedLocalAnalyzer(), "func Run(x: i32) {\n    let x: i32 = 2;\n    return x;\n}\n");
+
+        Assert.Equal("x", Assert.Single(findings).Data);
+    }
+
+    // A magic number is any literal other than 0 and 1; those two are common and carry their meaning.
+    [Fact]
+    public void MagicNumber_IsReported()
+    {
+        var findings = Run(new MagicNumberAnalyzer(), "func Run() {\n    return 42;\n}\n");
+
+        Assert.Equal("42", Assert.Single(findings).Data);
+    }
+
+    [Fact]
+    public void ZeroAndOne_AreNotMagic()
+    {
+        Assert.Empty(Run(new MagicNumberAnalyzer(), "func Run() {\n    return 0 + 1;\n}\n"));
+    }
+
+    [Fact]
+    public void ModuleNameMatchingTheFile_IsNotReported()
+    {
+        Assert.Empty(Run(new ModuleNameAnalyzer(), "module main;\n"));
+    }
+
+    [Fact]
+    public void ModuleNameNotMatchingTheFile_IsReported()
+    {
+        var finding = Assert.Single(Run(new ModuleNameAnalyzer(), "module other;\n"));
+
+        Assert.Equal("main", finding.Data);
+    }
+
+    [Fact]
+    public void UnusedFunction_IsReported()
+    {
+        var finding = Assert.Single(Run(new UnusedFunctionAnalyzer(), "func Helper() {\n    return 1;\n}\n"));
+
+        Assert.Equal("Helper", finding.Data);
+    }
+
+    [Fact]
+    public void CalledFunction_IsNotReported()
+    {
+        // Helper is called from Run, so only Run - which nothing calls - is reported.
+        var finding = Assert.Single(Run(new UnusedFunctionAnalyzer(), "func Helper() {\n    return 1;\n}\nfunc Run() {\n    Helper();\n}\n"));
+
+        Assert.Equal("Run", finding.Data);
+    }
+
+    [Fact]
+    public void MixedOperatorsFix_WrapsTheExpression()
+    {
+        const string text = "func Run() {\n    return 1 + 2 * 3;\n}\n";
+        var finding = Assert.Single(Run(new MixedOperatorsAnalyzer(), text));
+
+        var fix = Assert.Single(new MixedOperatorsCodeFix().Fix(finding, text));
+
+        Assert.Equal(2, fix.Changes.Count);
+        Assert.All(fix.Changes, change => Assert.Contains(change.NewText, new[] { "(", ")" }));
+    }
+}
