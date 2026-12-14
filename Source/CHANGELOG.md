@@ -4,6 +4,16 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.88 – 2026-12-14
+
+Language server rebuilt from the compiler at `4dccfce7`.
+
+### Changed
+- A mixin declaration compiles to a type that carries its own template: `Describe()` returns the kinds, parameters, requirements, annotations, members and rules as an object graph of fragments (`SELF`, `$field`, `$fields`, `$code`, `$value`). The declaration's source no longer travels in `MacroLibAttribute`, which is left to the macros.
+- A mixin of a referenced library is applied from that template, so the editor and the build expand it from the assembly, without its source.
+
+### Added
+- Hovering a mixin name shows the whole definition as a highlighted code block: as written for a mixin of the open document, rendered from the template for one of a library.
 ## 1.0.87 – 2026-12-13
 
 ### Fixed
