@@ -136,8 +136,10 @@ public class CodeLensServerTests
         var command = resolved["result"]!["command"]!;
 
         Assert.Equal("2 references", command["title"]?.Value<string>());
-        Assert.Equal("editor.action.showReferences", command["command"]?.Value<string>());
-        Assert.Equal(2, command["arguments"]![2]!.Count());
+        Assert.Equal("socordia.showReferences", command["command"]?.Value<string>());
+
+        // The arguments are the document, the position and the places, so the uses are the fourth one.
+        Assert.Equal(2, command["arguments"]![3]!.Count());
     }
 
     // The same session answers the inlay hint request, so the capability is registered and the type of `count`

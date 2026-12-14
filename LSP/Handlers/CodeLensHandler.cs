@@ -15,8 +15,9 @@ namespace Socordia.LSP.Handlers;
 public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, UiCulture ui,
     AnalysisSettings settings) : CodeLensHandlerBase
 {
-    // The editor opens the result under this command, which is the one the C# extension uses as well.
-    private const string ShowReferences = "editor.action.showReferences";
+    // The editor opens the result under this command of the extension, which converts the arguments to the editor's
+    // own types before it runs `editor.action.showReferences`.
+    private const string ShowReferences = "socordia.showReferences";
 
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
@@ -77,7 +78,8 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
             })
         ];
 
-        // The lens carries the definition to open and the places to list; the editor runs the command with them.
+        // The lens carries the definition to open and the places to list. The command arguments are plain values; the
+        // extension turns them into the editor's types, because `editor.action.showReferences` only accepts those.
         var resolved = new CodeLens
         {
             Range = request.Range,
@@ -89,11 +91,15 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                 Arguments = new JArray
                 {
                     uri.ToString(),
-                    new JObject { ["line"] = request.Range.Start.Line, ["character"] = request.Range.Start.Character },
+                    request.Range.Start.Line,
+                    request.Range.Start.Character,
                     JArray.FromObject(locations.Select(location => new JObject
                     {
                         ["uri"] = location.Uri.ToString(),
-                        ["range"] = JObject.FromObject(location.Range)
+                        ["startLine"] = location.Range.Start.Line,
+                        ["startCharacter"] = location.Range.Start.Character,
+                        ["endLine"] = location.Range.End.Line,
+                        ["endCharacter"] = location.Range.End.Character
                     }))
                 }
             }

@@ -1,7 +1,10 @@
 'use strict';
 
 import * as path from 'path';
-import { ExtensionContext, OutputChannel, StatusBarAlignment, StatusBarItem, window, workspace, commands } from 'vscode';
+import {
+  ExtensionContext, Location, OutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
+  workspace, commands
+} from 'vscode';
 import {
   LanguageClient,
   LanguageClientOptions,
@@ -22,7 +25,10 @@ export function activate(context: ExtensionContext) {
 
     context.subscriptions.push(
         commands.registerCommand("socordia.restartLanguageServer", () => restart()),
-        commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "refactor", apply: "first" }))
+        commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "refactor", apply: "first" })),
+        commands.registerCommand("socordia.showReferences", (uri: string, line: number, character: number,
+            locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
+            showReferences(uri, line, character, locations))
     );
 
     client = createClient();
@@ -83,6 +89,19 @@ function createClient(): LanguageClient {
     showState(State.Starting);
 
     return created;
+}
+
+// Opens the reference list of a declaration. The language server sends plain JSON, while `showReferences` only accepts
+// the editor's own types, so the values are converted here: without this the editor rejects the command.
+function showReferences(uri: string, line: number, character: number,
+    locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]): void {
+    const position = new Position(line, character);
+
+    const converted = (locations ?? []).map(location => new Location(
+        Uri.parse(location.uri),
+        new Range(location.startLine, location.startCharacter, location.endLine, location.endCharacter)));
+
+    commands.executeCommand("editor.action.showReferences", Uri.parse(uri), position, converted);
 }
 
 function showState(state: State): void {

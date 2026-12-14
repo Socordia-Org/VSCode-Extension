@@ -82,11 +82,39 @@ public class CodeLensTests
         var command = Resolve(handler, lenses, source, "func triple").Command!;
         var arguments = (JArray)command.Arguments!;
 
-        Assert.Equal("editor.action.showReferences", command.Name);
-        Assert.Equal(2, arguments[2].Count());
+        Assert.Equal("socordia.showReferences", command.Name);
+
+        // The arguments are plain values, because `editor.action.showReferences` only takes the editor's own types and
+        // the extension converts them: the document, the position, then one entry per place.
+        Assert.Equal(@"file:///c:/project/use.scs", arguments[0].Value<string>()!.ToLowerInvariant());
+        Assert.Equal(0, arguments[1].Value<int>());
+        Assert.Equal(0, arguments[2].Value<int>());
+        Assert.Equal(2, arguments[3].Count());
 
         // The editor reads the field as `command`, while OmniSharp names the property `Name`.
-        Assert.Equal("editor.action.showReferences", JObject.FromObject(command)["command"]?.Value<string>());
+        Assert.Equal("socordia.showReferences", JObject.FromObject(command)["command"]?.Value<string>());
+    }
+
+    // A place is a document and the line and column of its start and end, not a nested range object.
+    [Fact]
+    public void Lens_CommandLocationsArePlainValues()
+    {
+        const string source = """
+            func triple(v: i32) -> i32 { return v * 3; }
+
+            func use() -> i32 { return triple(1); }
+            """;
+
+        var (lenses, handler) = Lenses(source);
+        var locations = (JArray)Resolve(handler, lenses, source, "func triple").Command!.Arguments![3];
+
+        var location = Assert.IsType<JObject>(Assert.Single(locations));
+
+        Assert.Equal(@"file:///c:/project/use.scs", location["uri"]!.Value<string>()!.ToLowerInvariant());
+        Assert.NotNull(location["startLine"]);
+        Assert.NotNull(location["startCharacter"]);
+        Assert.NotNull(location["endLine"]);
+        Assert.NotNull(location["endCharacter"]);
     }
 
     // A name in a comment or a string is text, not a use.
