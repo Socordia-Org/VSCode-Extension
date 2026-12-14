@@ -89,7 +89,7 @@
       "patterns": [
         {
           "name": "variable.other.sc",
-          "match": "\\b([_a-zA-Z][_a-zA-Z0-9]*)\\b"
+          "match": "\\b([_a-zA-Z][_a-zA-Z0-9²³]*)(?![_a-zA-Z0-9²³])"
         }
       ]
     },
