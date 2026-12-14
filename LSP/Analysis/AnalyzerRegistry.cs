@@ -47,6 +47,8 @@ public sealed class AnalyzerRegistry
         _analyzers.Add(new ExtraBlankLinesAnalyzer());
         _fixes.Add(new ExtraBlankLinesCodeFix());
         _analyzers.Add(new TrailingWhitespaceAnalyzer());
+        _analyzers.Add(new NamingPrefixAnalyzer());
+        _fixes.Add(new NamingPrefixCodeFix());
         _fixes.Add(new TrailingWhitespaceCodeFix());
 
         _refactorings.Add(new SortImportsRefactoring());

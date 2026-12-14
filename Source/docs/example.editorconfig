@@ -92,6 +92,21 @@ socordia_diagnostic.SOC017.severity = none
 
 # SOC018 - Trailing whitespace. Default: suggestion.
 socordia_diagnostic.SOC018.severity = suggestion
+
+# SOC019 - Name does not have the configured prefix. Default: suggestion.
+socordia_diagnostic.SOC019.severity = suggestion
+
+# Prefixes per kind of name (class, struct, union, interface, enum, function, property, field, variable).
+# A kind without a prefix is not checked.
+socordia_naming.class.prefix =
+socordia_naming.struct.prefix =
+socordia_naming.union.prefix =
+socordia_naming.interface.prefix =
+socordia_naming.enum.prefix =
+socordia_naming.function.prefix =
+socordia_naming.property.prefix =
+socordia_naming.field.prefix =
+socordia_naming.variable.prefix =
 # Applies to every diagnostic without its own entry above. Commented out so the defaults apply.
 # socordia_analyzer_diagnostic.severity = warning
 

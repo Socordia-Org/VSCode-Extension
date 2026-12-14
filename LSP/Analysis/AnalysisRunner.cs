@@ -14,7 +14,7 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
     {
         registry.LoadAll(projectAnalyzers);
 
-        var context = new AnalysisContext(unit, namespacesOf, namesInModule);
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath));
 
         foreach (var analyzer in registry.Analyzers)
         {
