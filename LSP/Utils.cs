@@ -1,6 +1,7 @@
 ﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.Core.CompilerService;
 using Socordia.LSP.Core;
+using System.Reflection;
 
 namespace Socordia.LSP;
 
@@ -118,7 +119,75 @@ public static class Utils
             typeNames.Add(name);
             if (name.EndsWith("Attribute", StringComparison.Ordinal) && name.Length > "Attribute".Length)
                 typeNames.Add(name[..^"Attribute".Length]);
+
+            if (!TypesByName.TryGetValue(name, out var types))
+                TypesByName[name] = types = [];
+            types.Add(type);
         }
+    }
+
+    // The public types a simple name stands for. A name can belong to more than one library, so all of them are kept;
+    // the editor only asks whether the name exists and which members it has.
+    private static readonly Dictionary<string, List<Type>> TypesByName = new(StringComparer.Ordinal);
+
+    private static readonly Dictionary<Type, (HashSet<string> Instance, HashSet<string> Static)> MembersByType = new();
+
+    // True when the core libraries or the libraries of the project declare a public type with that simple name.
+    public static bool DeclaresType(string typeName, IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            EnsureIndexed(projectAssemblies);
+
+            return TypesByName.ContainsKey(typeName);
+        }
+    }
+
+    // The public members of that type: the names a call can use on an instance, and the ones it can use on the type
+    // itself. Null when no known library declares such a type.
+    public static (IReadOnlySet<string> Instance, IReadOnlySet<string> Static)? MembersOf(string typeName,
+        IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            EnsureIndexed(projectAssemblies);
+
+            if (!TypesByName.TryGetValue(typeName, out var types) || types.Count == 0)
+                return null;
+
+            return MembersOfType(types[0]);
+        }
+    }
+
+    private static void EnsureIndexed(IEnumerable<string> projectAssemblies)
+    {
+        if (IndexedAssemblies.Count == 0)
+            IndexCoreAssemblies();
+
+        foreach (var path in projectAssemblies)
+            IndexAssembly(path);
+    }
+
+    private static (HashSet<string> Instance, HashSet<string> Static) MembersOfType(Type type)
+    {
+        if (MembersByType.TryGetValue(type, out var known))
+            return known;
+
+        HashSet<string> instance = new(StringComparer.Ordinal);
+        HashSet<string> statics = new(StringComparer.Ordinal);
+
+        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+        {
+            // Property accessors are called `get_Length`; the source writes the property and no call.
+            if (method.IsSpecialName)
+                continue;
+
+            (method.IsStatic ? statics : instance).Add(method.Name);
+        }
+
+        MembersByType[type] = known = (instance, statics);
+
+        return known;
     }
 
     // The type names a namespace declares, from the core libraries and the libraries the project reaches. Used to

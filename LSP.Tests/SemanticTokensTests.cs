@@ -8,25 +8,63 @@ namespace Socordia.LSP.Tests;
 
 // The colors of the editor for the names of the language: a type reads like a class and a function like a method,
 // the way the C# extension paints them - at the declaration as well as where the name is used.
-public class SemanticTokensTests
+public class SemanticTokensTests : IDisposable
 {
     private const string Path = @"C:\project\use.scs";
 
-    private static List<(string Text, string Type)> Tokens(string source)
+    private readonly string _root =
+        System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lsp_colors_" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A leftover temp folder must not fail a test run.
+        }
+    }
+
+    // Writes the document into a project that references the given assemblies. A document only reaches a library
+    // through its project, so the library colors need one.
+    private string InProject(string source, params string[] assemblies)
+    {
+        Directory.CreateDirectory(_root);
+
+        var references = string.Concat(assemblies.Select(path =>
+            $"""<Reference Include="Library"><HintPath>{path}</HintPath></Reference>"""));
+
+        File.WriteAllText(System.IO.Path.Combine(_root, "app.scsproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>{references}</ItemGroup>
+            </Project>
+            """);
+
+        var document = System.IO.Path.Combine(_root, "use.scs");
+        File.WriteAllText(document, source);
+
+        return document;
+    }
+
+    private static List<(string Text, string Type)> Tokens(string source) => Tokens(Path, source);
+
+    private static List<(string Text, string Type)> Tokens(string path, string source)
     {
         source = source.Replace("\r\n", "\n");
 
         var buffers = new BufferManager();
         var parser = new DocumentParser(buffers, _ => []);
-        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(Path), parser.Parse(Path, source));
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(path), parser.Parse(path, source));
 
         var workspace = new Workspace(buffers);
 
-        var data = new SemanticTokensHandler(buffers, workspace)
+        var data = new SemanticTokensHandler(buffers, workspace, new SymbolResolver(buffers, workspace))
             .Handle(
                 new SemanticTokensParams
                 {
-                    TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Path) }
+                    TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(path) }
                 },
                 CancellationToken.None)
             .Result!
@@ -56,6 +94,9 @@ public class SemanticTokensTests
 
     private static List<(string Text, string Type)> Named(string source, string name) =>
         [.. Tokens(source).Where(token => token.Text == name)];
+
+    private static List<(string Text, string Type)> Named(string path, string source, string name) =>
+        [.. Tokens(path, source).Where(token => token.Text == name)];
 
     // The name of a type is a class, wherever it stands: in its declaration, in a return type and in the call of its
     // constructor.
@@ -153,5 +194,78 @@ public class SemanticTokensTests
 
         Assert.DoesNotContain(tokens, token => token.Type == "class");
         Assert.Equal(("main", "function"), Assert.Single(tokens));
+    }
+
+    // A type of a referenced library is a class like one of the document, although no open file declares it.
+    [Fact]
+    public void LibraryType_IsPaintedAsClass()
+    {
+        const string source = """
+            func main()
+            {
+                println(JsonConvert::SerializeObject("x"));
+            }
+            """;
+
+        var document = InProject(source, typeof(Newtonsoft.Json.JsonConvert).Assembly.Location);
+
+        var tokens = Named(document, source, "JsonConvert");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("class", token.Type));
+    }
+
+    // The member of that type is a function where it is called.
+    [Fact]
+    public void LibraryMember_IsPaintedAtTheCall()
+    {
+        const string source = """
+            func main()
+            {
+                println(JsonConvert::SerializeObject("x"));
+            }
+            """;
+
+        var document = InProject(source, typeof(Newtonsoft.Json.JsonConvert).Assembly.Location);
+
+        var tokens = Named(document, source, "SerializeObject");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("function", token.Type));
+    }
+
+    // A method of a primitive comes from the runtime type of the value: `string` is `System.String`.
+    [Fact]
+    public void RuntimeMethod_IsPaintedAtTheCall()
+    {
+        const string source = """
+            func main()
+            {
+                let text = "abc";
+
+                text.ToUpper();
+            }
+            """;
+
+        var tokens = Named(source, "ToUpper");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("function", token.Type));
+    }
+
+    // A name the library does not declare keeps the color of the grammar.
+    [Fact]
+    public void UnknownMember_IsNotPainted()
+    {
+        const string source = """
+            func main()
+            {
+                let text = "abc";
+
+                text.NotAMemberOfString();
+            }
+            """;
+
+        Assert.Empty(Named(source, "NotAMemberOfString"));
     }
 }

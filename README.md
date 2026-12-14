@@ -32,3 +32,7 @@ readable. Comments and string literals are not code, so the same word inside the
 
 The colors come from the theme: `class` is the color of a type, `function` the one of a method. A local variable and
 a field keep what the editor's own grammar gives them.
+
+Types and members of the referenced libraries take the same colors: `JsonConvert::SerializeObject(...)` paints the
+type and its static member, and `text.ToUpper()` finds `System.String` behind the receiver. A name the library does
+not declare keeps the color of the grammar, so a typo does not turn green.

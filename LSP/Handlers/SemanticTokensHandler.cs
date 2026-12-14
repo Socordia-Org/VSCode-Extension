@@ -5,12 +5,13 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Declarations.DU;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
 
-public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace) : SemanticTokensFullHandlerBase
+public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace, SymbolResolver resolver) : SemanticTokensFullHandlerBase
 {
     // The token types the server reports. Their order is part of the legend, so the indexes below must match it.
     public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword"];
@@ -20,6 +21,34 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     private const int MacroToken = 2;
     private const int TypeToken = 3;
     private const int KeywordToken = 4;
+
+    // The primitive types of the language. The grammar already gives them their color, so a library type of the same
+    // name must not take it away.
+    private static readonly HashSet<string> LanguageTypes = new(StringComparer.Ordinal)
+    {
+        "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f16", "f32", "f64", "char", "string", "bool", "obj",
+        "none", "SELF"
+    };
+
+    // The runtime type a primitive stands for, so `text.ToUpper()` finds the members of `System.String`.
+    private static readonly Dictionary<string, string> RuntimeTypeNames = new(StringComparer.Ordinal)
+    {
+        ["i8"] = "SByte",
+        ["u8"] = "Byte",
+        ["i16"] = "Int16",
+        ["u16"] = "UInt16",
+        ["i32"] = "Int32",
+        ["u32"] = "UInt32",
+        ["i64"] = "Int64",
+        ["u64"] = "UInt64",
+        ["f16"] = "Half",
+        ["f32"] = "Single",
+        ["f64"] = "Double",
+        ["char"] = "Char",
+        ["string"] = "String",
+        ["bool"] = "Boolean",
+        ["obj"] = "Object"
+    };
 
     public override Task<SemanticTokens?> Handle(SemanticTokensParams request, CancellationToken cancellationToken)
     {
@@ -91,11 +120,94 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         // A type or a function is painted where its name is written, not only at the declaration, so a call like
         // `Point::new(...)` or `point.Deconstruct(...)` reads the way it does in C#. Comments and literals are not
         // code, so their text stays plain.
-        foreach (var (name, type) in DeclaredNames(buffer))
+        var locallyDeclared = DeclaredNames(buffer);
+
+        foreach (var (name, type) in locallyDeclared)
         {
             foreach (var (start, end) in TextSearch.FindWords(text, name))
             {
                 Add(start, end - start, type);
+            }
+        }
+
+        // A name that no open document declares can still be a type of a referenced library, and a call on it a member
+        // of that type. Without this, `JsonConvert::SerializeObject(...)` would keep the color of a local variable.
+        var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
+
+        // An identifier inside an expression often carries no span of its own, so a member is painted where its name
+        // stands in the text, the same way a name of the document is. Only names the library really declares reach
+        // this set, so an unknown name keeps the color of the grammar.
+        HashSet<string> libraryMembers = new(StringComparer.Ordinal);
+
+        void PaintLibraryCall(CallExpression call)
+        {
+            if (call.Parent is not BinaryOperatorExpression access || !ReferenceEquals(access.Right, call))
+                return;
+
+            // `new` is a keyword of the language, not a name of the library.
+            if (call.Callee.Name == "new")
+                return;
+
+            // `Type::Method(...)` calls a static member of a type of the library.
+            if (access.Operator == "::" && access.Left is Identifier type
+                && !locallyDeclared.ContainsKey(type.Name)
+                && Utils.MembersOf(type.Name, assemblies) is { } statics
+                && statics.Static.Contains(call.Callee.Name))
+            {
+                libraryMembers.Add(call.Callee.Name);
+                return;
+            }
+
+            // `receiver.Method(...)`: the type of the receiver decides whether a library declares the member. A type
+            // of the document owns its members, which the declarations above already painted.
+            if (access.Operator == "." && resolver.TypeOf(access.Left, buffer) is { } receiver
+                && !locallyDeclared.ContainsKey(receiver)
+                && Utils.MembersOf(RuntimeTypeNames.GetValueOrDefault(receiver, receiver), assemblies) is { } members
+                && members.Instance.Contains(call.Callee.Name))
+            {
+                libraryMembers.Add(call.Callee.Name);
+            }
+        }
+
+        HashSet<string> libraryTypes = new(StringComparer.Ordinal);
+
+        foreach (var node in Descendants(buffer.Declarations))
+        {
+            var name = node switch
+            {
+                SimpleTypeName simple => simple.Name,
+                BinaryOperatorExpression { Operator: "::", Left: Identifier type } => type.Name,
+                _ => null
+            };
+
+            // A primitive takes its color from the grammar, and a name of the document from the declarations above.
+            if (name is null || LanguageTypes.Contains(name) || locallyDeclared.ContainsKey(name))
+                continue;
+
+            if (!Utils.DeclaresType(name, assemblies))
+                continue;
+
+            libraryTypes.Add(name);
+        }
+
+        foreach (var name in libraryTypes)
+        {
+            foreach (var (start, end) in TextSearch.FindWords(text, name))
+            {
+                Add(start, end - start, ClassToken);
+            }
+        }
+
+        foreach (var call in Descendants(buffer.Declarations).OfType<CallExpression>())
+        {
+            PaintLibraryCall(call);
+        }
+
+        foreach (var name in libraryMembers)
+        {
+            foreach (var (start, end) in TextSearch.FindWords(text, name))
+            {
+                Add(start, end - start, FunctionToken);
             }
         }
 
