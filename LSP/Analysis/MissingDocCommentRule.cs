@@ -68,10 +68,12 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
     private static IEnumerable<Declaration> TypeDeclarations(AstNode root) =>
         RuleSupport.Descendants(root).OfType<Declaration>().Where(IsType);
 
+    // A unit is a name for a scale, not a type with behaviour of its own, and a base library declares dozens of them:
+    // `unit m of f64;` needs no sentence beside it.
     private static bool IsType(Declaration declaration) => declaration
         is ClassDeclaration or EnumDeclaration or UnionDeclaration
         or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration
-        or UnitDeclaration or UnitGroupDeclaration;
+        or UnitGroupDeclaration;
 
     // The name of a declaration, or null when it is not written as a single identifier.
     private static (int Start, int End)? NameSpan(Declaration declaration) =>
@@ -90,7 +92,6 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
         TypeAliasDeclaration => "Type alias",
         BitFieldDeclaration => "Bit field",
         MixinDeclaration => "Mixin",
-        UnitDeclaration => "Unit",
         UnitGroupDeclaration => "Unit group",
         _ => "Type"
     };

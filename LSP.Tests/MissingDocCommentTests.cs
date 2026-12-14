@@ -142,6 +142,17 @@ public class MissingDocCommentTests
         Assert.Empty(Analyze(text).Findings);
     }
 
+    // A unit is a name for a scale, and a base library declares dozens of them: `unit m of f64;` needs no sentence.
+    [Fact]
+    public void Unit_IsNotReported()
+    {
+        Assert.Empty(Analyze("""
+            unit mm of f64;
+            unit m of f64;
+            unit km of f64;
+            """).Findings);
+    }
+
     // A module initializer is called by the runtime and never by the code around it, so it needs no sentence of its
     // own either.
     [Fact]
