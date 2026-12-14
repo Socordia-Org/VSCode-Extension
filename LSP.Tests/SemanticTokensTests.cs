@@ -50,12 +50,21 @@ public class SemanticTokensTests : IDisposable
 
     private static List<(string Text, string Type)> Tokens(string source) => Tokens(Path, source);
 
-    private static List<(string Text, string Type)> Tokens(string path, string source)
+    private static List<(string Text, string Type)> Tokens(string path, string source) =>
+        Tokens(path, source, []);
+
+    private static List<(string Text, string Type)> Tokens(string path, string source,
+        params (string Path, string Source)[] others)
     {
         source = source.Replace("\r\n", "\n");
 
         var buffers = new BufferManager();
         var parser = new DocumentParser(buffers, _ => []);
+
+        foreach (var (otherPath, otherSource) in others)
+            buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(otherPath),
+                parser.Parse(otherPath, otherSource.Replace("\r\n", "\n")));
+
         buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(path), parser.Parse(path, source));
 
         var workspace = new Workspace(buffers);
@@ -97,6 +106,10 @@ public class SemanticTokensTests : IDisposable
 
     private static List<(string Text, string Type)> Named(string path, string source, string name) =>
         [.. Tokens(path, source).Where(token => token.Text == name)];
+
+    private static List<(string Text, string Type)> Named(string path, string source, string name,
+        params (string Path, string Source)[] others) =>
+        [.. Tokens(path, source, others).Where(token => token.Text == name)];
 
     // The name of a type is a class, wherever it stands: in its declaration, in a return type and in the call of its
     // constructor.
@@ -331,6 +344,42 @@ public class SemanticTokensTests : IDisposable
 
         Assert.NotEmpty(tokens);
         Assert.All(tokens, token => Assert.Equal("class", token.Type));
+    }
+
+    // A mixin may contribute a member of its own name, as `mixin Shout` with a `func Shout()` does. The name in the
+    // `includes` clause is the mixin and reads as a type; the call of the member stays a function.
+    [Fact]
+    public void MixinNamedLikeItsMember_KeepsTheClauseAType()
+    {
+        const string mixin = """
+            mixin Shout for class
+            {
+                implement SELF
+                {
+                    func Shout() -> string
+                    {
+                        return "hi";
+                    }
+                }
+            }
+            """;
+
+        const string source = """
+            public class Pipe includes Shout
+            {
+                let X: i32;
+            }
+
+            func main() -> string
+            {
+                let pipe = Pipe::new(1);
+                return pipe.Shout();
+            }
+            """;
+
+        var tokens = Named(Path, source, "Shout", (@"C:\project\mixins.scs", mixin));
+
+        Assert.Equal(["class", "function"], tokens.Select(token => token.Type));
     }
 
     // A mixin of a library is a type of that library, so the name in an `includes` clause is painted like one.

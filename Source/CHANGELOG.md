@@ -4,6 +4,14 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.93 – 2026-12-14
+
+Language server rebuilt from the compiler at `0917f282`.
+
+### Fixed
+- Two mixins of one `includes` clause could be painted differently: `class Pipe includes Shout, Summary` showed `Shout` as a function, because the mixin contributes a member of its own name and the expansion declares that member in the file. The name in the clause is painted from its own position now, so it always reads as a type, while a call of the member stays a function.
+- The server read the `.scs` copies a build wrote into `bin` and `obj`, so every declaration of those folders was known twice. The folder scan skips them now, as it already did when looking for project files.
+
 ## 1.0.92 – 2026-12-14
 
 Language server rebuilt from the compiler at `0917f282`.

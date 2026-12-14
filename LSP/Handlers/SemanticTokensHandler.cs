@@ -121,6 +121,15 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         // A type or a function is painted where its name is written, not only at the declaration, so a call like
         // `Point::new(...)` or `point.Deconstruct(...)` reads the way it does in C#. Comments and literals are not
         // code, so their text stays plain.
+        var includedMixins = IncludedMixins(buffer).ToList();
+
+        // The name of an `includes` clause is the mixin, whatever else the document carries under that name: a mixin
+        // can contribute a member of its own name, as `Shout` does. Painted first, so the member cannot take it.
+        foreach (var (name, start) in includedMixins)
+        {
+            Add(start, name.Length, ClassToken);
+        }
+
         var locallyDeclared = DeclaredNames(buffer);
 
         foreach (var (name, type) in locallyDeclared)
@@ -218,7 +227,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         // A mixin that an `includes` clause names is a type whether it stands in this document or in a library, which
         // the type index need not know: the standard mixins come from a library the project does not list as its own.
-        foreach (var name in IncludedMixinNames(buffer))
+        foreach (var (name, _) in includedMixins)
         {
             if (!LanguageTypes.Contains(name))
                 libraryTypes.Add(name);
@@ -299,17 +308,18 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
     // The type a `::` names, as the last segment of a possibly qualified path: `System.IO.BinaryReader` is the library
     // type `BinaryReader`.
-    // The mixins the `includes` clauses of the document name. They hang off the declaration in a list of their own, so
-    // the walk over the children does not reach them.
-    private static IEnumerable<string> IncludedMixinNames(CompilationUnit unit) =>
+    // The mixins the `includes` clauses of the document name, with the offset of the name. They hang off the
+    // declaration in a list of their own, so the walk over the children does not reach them.
+    private static IEnumerable<(string Name, int Start)> IncludedMixins(CompilationUnit unit) =>
         Descendants(unit.Declarations)
             .SelectMany(node => node switch
             {
-                ClassDeclaration type => type.Includes.Select(reference => reference.Name),
-                ImplementationDeclaration implementation =>
-                    implementation.Includes.Select(reference => reference.Name),
+                ClassDeclaration type => type.Includes,
+                ImplementationDeclaration implementation => implementation.Includes,
                 _ => []
-            });
+            })
+            .Where(reference => reference.Span is not null)
+            .Select(reference => (reference.Name, reference.Span!.Value.Start));
 
     private static string? TypeNameOf(AstNode left)
     {

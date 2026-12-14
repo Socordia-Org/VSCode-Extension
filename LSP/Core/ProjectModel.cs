@@ -31,9 +31,7 @@ public sealed class ProjectModel
 
         foreach (var file in Directory.EnumerateFiles(folder, "*.*proj", options))
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") ||
-                file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") ||
-                file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"))
+            if (IsBuildOutput(file))
                 continue;
 
             if (!file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) &&
@@ -44,6 +42,20 @@ public sealed class ProjectModel
         }
 
         return model;
+    }
+
+    // True for the folders a build writes: their files are copies of the sources, so the editor must not read them
+    // as documents of their own. A name that merely contains `bin` or `obj` stays a source folder.
+    public static bool IsBuildOutput(string path)
+    {
+        var segments = Path.GetFullPath(path)
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+
+        return segments.Any(segment =>
+            segment.Equals("bin", StringComparison.OrdinalIgnoreCase) ||
+            segment.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
+            segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase));
     }
 
     // The project file nearest to a document, or null when the document belongs to no project.

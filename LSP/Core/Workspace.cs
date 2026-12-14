@@ -64,7 +64,7 @@ public class Workspace(BufferManager bufferManager)
             if (!dir.Exists)
                 continue;
 
-            foreach (var file in dir.GetFiles("*.scs", SearchOption.AllDirectories))
+            foreach (var file in ScsFiles(dir))
             {
                 if (!known.Add(file.FullName))
                     continue;
@@ -78,6 +78,45 @@ public class Workspace(BufferManager bufferManager)
                     // A file the parser cannot handle yet must not stop the folder from opening.
                     known.Remove(file.FullName);
                 }
+            }
+        }
+    }
+
+    // The `.scs` files below a folder, without the ones a build wrote: `bin` and `obj` hold copies of the sources, so
+    // reading them would make every declaration look declared twice.
+    private static IEnumerable<FileInfo> ScsFiles(DirectoryInfo directory)
+    {
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(directory);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+
+            IEnumerable<FileInfo> files;
+            IEnumerable<DirectoryInfo> folders;
+
+            try
+            {
+                files = current.GetFiles("*.scs");
+                folders = current.GetDirectories();
+            }
+            catch (Exception)
+            {
+                // An unreadable folder simply holds no document.
+                continue;
+            }
+
+            foreach (var file in files)
+                yield return file;
+
+            // A link back into the folder would make the walk run until the path becomes too long.
+            foreach (var folder in folders)
+            {
+                if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint) || ProjectModel.IsBuildOutput(folder.FullName))
+                    continue;
+
+                pending.Push(folder);
             }
         }
     }
