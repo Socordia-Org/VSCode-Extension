@@ -83,6 +83,15 @@ socordia_diagnostic.SOC013.severity = warning
 
 # SOC015 - Function never called in this document. Default: suggestion.
 socordia_diagnostic.SOC015.severity = suggestion
+
+# SOC016 - Imports are not sorted. Default: suggestion.
+socordia_diagnostic.SOC016.severity = suggestion
+
+# SOC017 - More than one empty line in a row. Default: none (off).
+socordia_diagnostic.SOC017.severity = none
+
+# SOC018 - Trailing whitespace. Default: suggestion.
+socordia_diagnostic.SOC018.severity = suggestion
 # Applies to every diagnostic without its own entry above. Commented out so the defaults apply.
 # socordia_analyzer_diagnostic.severity = warning
 

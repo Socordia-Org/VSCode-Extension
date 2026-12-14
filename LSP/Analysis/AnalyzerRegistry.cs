@@ -42,6 +42,13 @@ public sealed class AnalyzerRegistry
         _analyzers.Add(new ModuleNameAnalyzer());
         _analyzers.Add(new UnusedFunctionAnalyzer());
 
+        _analyzers.Add(new UnsortedImportsAnalyzer());
+        _fixes.Add(new UnsortedImportsCodeFix());
+        _analyzers.Add(new ExtraBlankLinesAnalyzer());
+        _fixes.Add(new ExtraBlankLinesCodeFix());
+        _analyzers.Add(new TrailingWhitespaceAnalyzer());
+        _fixes.Add(new TrailingWhitespaceCodeFix());
+
         _refactorings.Add(new SortImportsRefactoring());
     }
 

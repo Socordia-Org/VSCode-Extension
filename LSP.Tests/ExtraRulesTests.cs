@@ -132,4 +132,64 @@ public class ExtraRulesTests
         Assert.Equal(2, fix.Changes.Count);
         Assert.All(fix.Changes, change => Assert.Contains(change.NewText, new[] { "(", ")" }));
     }
+
+    [Fact]
+    public void UnsortedImports_IsReportedOnce_AndTheFixSortsTheRun()
+    {
+        var text = "import b;\nimport a;\n";
+        var finding = Assert.Single(Run(new UnsortedImportsAnalyzer(), text));
+
+        var fix = Assert.Single(new UnsortedImportsCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+
+        Assert.Equal("import a;\nimport b;", change.NewText);
+    }
+
+    [Fact]
+    public void UnsortedImports_IsSilentWhenSorted()
+    {
+        Assert.Empty(Run(new UnsortedImportsAnalyzer(), "import a;\nimport b;\n"));
+    }
+
+    [Fact]
+    public void ExtraBlankLines_AreReportedAndRemovedLeavingOne()
+    {
+        var text = "let a: i32;\n\n\n\nlet b: i32;\n";
+        var finding = Assert.Single(Run(new ExtraBlankLinesAnalyzer(), text));
+
+        var change = Assert.Single(Assert.Single(new ExtraBlankLinesCodeFix().Fix(finding, text)).Changes);
+        var result = text.Remove(change.Start, change.End - change.Start);
+
+        Assert.Equal("let a: i32;\n\nlet b: i32;\n", result);
+    }
+
+    [Fact]
+    public void ExtraBlankLines_ASingleBlankLineIsFine()
+    {
+        Assert.Empty(Run(new ExtraBlankLinesAnalyzer(), "let a: i32;\n\nlet b: i32;\n"));
+    }
+
+    [Fact]
+    public void TrailingWhitespace_IsReportedAndRemoved()
+    {
+        var text = "let a: i32;   \nlet b: i32;\n";
+        var finding = Assert.Single(Run(new TrailingWhitespaceAnalyzer(), text));
+
+        var change = Assert.Single(Assert.Single(new TrailingWhitespaceCodeFix().Fix(finding, text)).Changes);
+        var result = text.Remove(change.Start, change.End - change.Start);
+
+        Assert.Equal("let a: i32;\nlet b: i32;\n", result);
+    }
+
+    [Fact]
+    public void TrailingWhitespace_KeepsCarriageReturnsOfCrLfFiles()
+    {
+        var text = "let a: i32;  \r\nlet b: i32;\r\n";
+        var finding = Assert.Single(Run(new TrailingWhitespaceAnalyzer(), text));
+
+        var change = Assert.Single(Assert.Single(new TrailingWhitespaceCodeFix().Fix(finding, text)).Changes);
+        var result = text.Remove(change.Start, change.End - change.Start);
+
+        Assert.Equal("let a: i32;\r\nlet b: i32;\r\n", result);
+    }
 }
