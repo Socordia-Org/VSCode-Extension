@@ -28,6 +28,52 @@ public static class ModuleNames
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
 
+    // The imports of the document with the star they may carry.
+    public static IReadOnlyList<(string Path, bool Wildcard)> ImportPathsOf(CompilationUnit unit) =>
+        [.. unit.Declarations.Children.OfType<ImportStatement>()
+            .Select(statement => (Path: PathOf(statement.Expression), statement.Wildcard))
+            .Where(import => import.Path.Length > 0)];
+
+    // True when an import covers the module: its own path, and with a star every module below it.
+    public static bool Covers((string Path, bool Wildcard) import, string? module)
+    {
+        if (module is null)
+            return false;
+
+        if (module == import.Path)
+            return true;
+
+        return import.Wildcard && module.StartsWith(import.Path + ".", StringComparison.Ordinal);
+    }
+
+    // The modules the document reaches through its imports: the paths themselves and, for a star, the modules the
+    // open documents declare below them and - where the libraries are known - their namespaces too.
+    public static IReadOnlySet<string> ImportedModules(CompilationUnit unit, IEnumerable<CompilationUnit> units,
+        IEnumerable<string>? assemblies = null)
+    {
+        var openModules = units.Select(Of).OfType<string>().ToList();
+        var known = assemblies is null ? [] : Utils.KnownNamespaces(assemblies).ToList();
+        HashSet<string> modules = new(StringComparer.Ordinal);
+
+        foreach (var import in ImportPathsOf(unit))
+        {
+            modules.Add(import.Path);
+
+            if (!import.Wildcard)
+                continue;
+
+            foreach (var module in openModules.Concat(known))
+            {
+                if (Covers((import.Path, true), module))
+                    modules.Add(module);
+            }
+        }
+
+        modules.Add(ImplicitSystem);
+
+        return modules;
+    }
+
     private static IEnumerable<string> Expand(string path, bool wildcard, IEnumerable<string> assemblies)
     {
         if (path.Length == 0)

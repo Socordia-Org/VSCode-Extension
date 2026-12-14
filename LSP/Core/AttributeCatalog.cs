@@ -24,9 +24,10 @@ public static class AttributeCatalog
         IEnumerable<string> assemblies, AttributeTargets? target)
     {
         var currentModule = ModuleNames.Of(current);
-        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+        var all = units.ToList();
+        var imports = ModuleNames.ImportedModules(current, all, assemblies);
 
-        var items = FromSource(current, units, currentModule, imports)
+        var items = FromSource(current, all, currentModule, imports)
             .Concat(FromCore())
             .Concat(FromAssemblies(assemblies))
             .Where(info => IsVisible(info.Namespace, currentModule, imports))

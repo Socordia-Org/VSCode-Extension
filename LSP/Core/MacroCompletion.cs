@@ -26,13 +26,14 @@ public static class MacroCompletion
         IEnumerable<MacroDeclaration> libraryMacros)
     {
         var units = buffers.GetBuffers().ToList();
-        var imports = ImportedNamespaces(current);
+        var imports = ModuleNames.ImportPathsOf(current);
 
         // Without any import every document in the folder is considered, so completion is not empty while typing.
         var includeAll = imports.Count == 0;
 
         var macros = units
-            .Where(unit => ReferenceEquals(unit, current) || includeAll || IsImported(imports, ModuleOf(unit)))
+            .Where(unit => ReferenceEquals(unit, current) || includeAll
+                           || imports.Any(import => ModuleNames.Covers(import, ModuleOf(unit))))
             .SelectMany(MacrosOf)
             .Concat(libraryMacros)
             .Select(macro => macro.Signature.Name.Name)
@@ -52,40 +53,6 @@ public static class MacroCompletion
         unit.Declarations.Children.OfType<MacroDeclaration>();
 
     private static string? ModuleOf(CompilationUnit unit) => ModuleNames.Of(unit);
-
-    private static List<string> ImportedNamespaces(CompilationUnit unit) =>
-        unit.Declarations.Children
-            .OfType<ImportStatement>()
-            .Select(statement => DottedName(statement.Expression))
-            .Where(name => name is not null)
-            .Select(name => name!)
-            .ToList();
-
-    // A namespace is imported when it names the module itself or one of its parents, or ends in `.*`.
-    private static bool IsImported(IEnumerable<string> imports, string? module)
-    {
-        if (module is null)
-            return false;
-
-        foreach (var import in imports)
-        {
-            var path = import.EndsWith(".*", StringComparison.Ordinal) ? import[..^2] : import;
-
-            if (module.Equals(path, StringComparison.Ordinal) ||
-                module.StartsWith(path + ".", StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static string? DottedName(AstNode? node) => node switch
-    {
-        Identifier identifier => identifier.Name,
-        BinaryOperatorExpression { Operator: "." } binary =>
-            DottedName(binary.Left) is { } left && DottedName(binary.Right) is { } right ? left + "." + right : null,
-        _ => null
-    };
 
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

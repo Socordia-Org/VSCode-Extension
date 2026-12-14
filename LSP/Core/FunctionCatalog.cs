@@ -28,10 +28,11 @@ public static class FunctionCatalog
     public static IEnumerable<FunctionSignature> FromOpenUnits(CompilationUnit current,
         IEnumerable<CompilationUnit> units, string? name = null)
     {
+        var all = units.ToList();
         var currentModule = ModuleNames.Of(current);
-        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+        var imports = ModuleNames.ImportedModules(current, all);
 
-        foreach (var unit in units)
+        foreach (var unit in all)
         {
             if (!IsVisible(current, unit, currentModule, imports))
                 continue;

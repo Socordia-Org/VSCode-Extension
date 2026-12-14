@@ -17,12 +17,13 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
             return [];
 
         var currentModule = ModuleNames.Of(current);
-        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+        var all = openUnits().ToList();
+        var imports = ModuleNames.ImportedModules(current, all);
 
         var visible = VisibleNames(current, offset)
             .Select(entry => (entry.Name, entry.Declaration, Unit: current));
 
-        var topLevel = openUnits()
+        var topLevel = all
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
                 .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration
                                       and not ImportStatement)

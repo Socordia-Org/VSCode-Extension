@@ -58,9 +58,10 @@ public static class UnitCompletion
         IEnumerable<string> assemblies)
     {
         var currentModule = ModuleNames.Of(current);
-        var imports = ModuleNames.ImportsOf(current).ToHashSet(StringComparer.Ordinal);
+        var all = units.ToList();
+        var imports = ModuleNames.ImportedModules(current, all, assemblies);
 
-        var source = units
+        var source = all
             .Where(unit => FunctionCatalog.IsVisible(current, unit, currentModule, imports))
             .SelectMany(unit => SourceUnits(unit, ModuleNames.Of(unit)));
 

@@ -1,0 +1,79 @@
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using Socordia.CodeAnalysis.AST;
+using Socordia.LSP.Core;
+using Xunit;
+
+namespace Socordia.LSP.Tests;
+
+// A star in an import covers the modules below the path: the ones the open documents declare and the namespaces of
+// the referenced libraries.
+public class ModuleNamesTests
+{
+    private static CompilationUnit Parse(string path, string text)
+    {
+        var buffers = new BufferManager();
+
+        return new DocumentParser(buffers, _ => []).Parse(path, text.Replace("\r\n", "\n"));
+    }
+
+    private static CompilationUnit Unit(string text) => Parse(@"C:\project\use.scs", text);
+
+    [Fact]
+    public void WildcardImport_CoversTheModulesOfTheOpenDocuments()
+    {
+        var library = Parse(@"C:\project\lib.scs", """
+            module Lib.Sub;
+
+            func answer() -> i32 { return 42; }
+            """);
+
+        var use = Unit("import Lib.*;\n");
+
+        Assert.Contains("Lib.Sub", ModuleNames.ImportedModules(use, [library, use]));
+    }
+
+    [Fact]
+    public void PlainImport_DoesNotCoverTheModulesBelow()
+    {
+        var library = Parse(@"C:\project\lib.scs", """
+            module Lib.Sub;
+
+            func answer() -> i32 { return 42; }
+            """);
+
+        var use = Unit("import Lib;\n");
+
+        var imports = ModuleNames.ImportedModules(use, [library, use]);
+
+        Assert.Contains("Lib", imports);
+        Assert.DoesNotContain("Lib.Sub", imports);
+    }
+
+    // The namespaces below the path are only known from the referenced libraries.
+    [Fact]
+    public void WildcardImport_CoversTheNamespacesOfTheLibraries()
+    {
+        var use = Unit("import Socordia.LSP.Tests.Library.*;\n");
+
+        var imports = ModuleNames.ImportedModules(use, [use], [typeof(Library.Deep.Globals).Assembly.Location]);
+
+        Assert.Contains("Socordia.LSP.Tests.Library.Deep", imports);
+    }
+
+    [Fact]
+    public void WithoutAssemblies_TheLibraryNamespacesStayOut()
+    {
+        var use = Unit("import Socordia.LSP.Tests.Library.*;\n");
+
+        var imports = ModuleNames.ImportedModules(use, [use]);
+
+        Assert.DoesNotContain("Socordia.LSP.Tests.Library.Deep", imports);
+    }
+
+    // `System` is imported implicitly, so a document without an import still reaches its names.
+    [Fact]
+    public void SystemIsAlwaysImported()
+    {
+        Assert.Contains(ModuleNames.ImplicitSystem, ModuleNames.ImportedModules(Unit("func main() { }\n"), []));
+    }
+}
