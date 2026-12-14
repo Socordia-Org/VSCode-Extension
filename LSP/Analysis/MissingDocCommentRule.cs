@@ -1,6 +1,5 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Core;
 
@@ -70,7 +69,7 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
         RuleSupport.Descendants(root).OfType<Declaration>().Where(IsType);
 
     private static bool IsType(Declaration declaration) => declaration
-        is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+        is ClassDeclaration or EnumDeclaration or UnionDeclaration
         or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration
         or UnitDeclaration or UnitGroupDeclaration;
 
@@ -87,7 +86,6 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
         ClassDeclaration => "Class",
         EnumDeclaration => "Enum",
         UnionDeclaration => "Union",
-        DiscriminatedUnionDeclaration => "Discriminated union",
         DelegateDeclaration => "Delegate",
         TypeAliasDeclaration => "Type alias",
         BitFieldDeclaration => "Bit field",

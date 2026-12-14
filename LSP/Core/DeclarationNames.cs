@@ -1,6 +1,5 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.AST.Statements;
 
 namespace Socordia.LSP.Core;
@@ -22,7 +21,6 @@ public static class DeclarationNames
         EnumDeclaration @enum => @enum.Name,
         EnumMemberDeclaration member => member.Name.Name,
         UnionDeclaration union => union.Name,
-        DiscriminatedUnionDeclaration discriminated => discriminated.Name,
         BitFieldDeclaration bitField => bitField.Name,
         UnitDeclaration unit => unit.Name,
         UnitGroupDeclaration group => group.Name,

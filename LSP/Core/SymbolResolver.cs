@@ -1,6 +1,5 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
@@ -248,8 +247,6 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 return enumDeclaration.Name;
             case UnionDeclaration unionDeclaration:
                 return unionDeclaration.Name;
-            case DiscriminatedUnionDeclaration discriminatedUnion:
-                return discriminatedUnion.Name;
             case BitFieldDeclaration bitField:
                 return bitField.Name;
             case UnitDeclaration unitDeclaration:
@@ -382,9 +379,6 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             case UnionDeclaration union:
                 return $"union {union.Name}";
 
-            case DiscriminatedUnionDeclaration discriminatedUnion:
-                return $"type {discriminatedUnion.Name}";
-
             case BitFieldDeclaration bitField:
                 return $"bitfield {bitField.Name}";
 
@@ -504,7 +498,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     }
 
     private static bool IsTypeDeclaration(Declaration declaration) => declaration
-        is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+        is ClassDeclaration or EnumDeclaration or UnionDeclaration
         or BitFieldDeclaration or UnitDeclaration or UnitGroupDeclaration or DelegateDeclaration or TypeAliasDeclaration
         or MixinDeclaration;
 

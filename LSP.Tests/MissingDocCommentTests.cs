@@ -56,7 +56,7 @@ public class MissingDocCommentTests
     [InlineData("public mixin Shout\n{\n}", "Mixin 'Shout'")]
     [InlineData("public union Number\n{\n    Whole: i32;\n}", "Union 'Number'")]
     [InlineData("public bitfield Flags\n{\n    A: 1;\n}", "Bit field 'Flags'")]
-    [InlineData("public type Shape = | Circle(radius: i32);", "Discriminated union 'Shape'")]
+    [InlineData("public union Shape(obj, string);", "Union 'Shape'")]
     [InlineData("using Count as i32;", "Type alias 'Count'")]
     public void EveryKindOfType_IsReported(string declaration, string expected)
     {
