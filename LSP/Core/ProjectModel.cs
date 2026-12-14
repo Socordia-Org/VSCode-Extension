@@ -15,7 +15,8 @@ public sealed class ProjectModel
 
     // Loads every project file below the folder. Build outputs and the nested obj/bin folders are skipped.
     public static ProjectModel Load(string folder)
-    {        var model = new ProjectModel();
+    {
+        var model = new ProjectModel();
         if (!Directory.Exists(folder))
             return model;
 
@@ -138,9 +139,12 @@ public sealed class ProjectModel
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
 
+        // Compared like the dictionary that holds the projects: the editor can report a path in another casing than
+        // the folder scan did, and both still name the same directory.
         while (directory is not null)
         {
-            var match = _projects.Keys.FirstOrDefault(p => Path.GetDirectoryName(p) == directory);
+            var match = _projects.Keys.FirstOrDefault(p =>
+                string.Equals(Path.GetDirectoryName(p), directory, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
                 return match;
 
