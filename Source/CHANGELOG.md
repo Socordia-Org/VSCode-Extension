@@ -4,6 +4,15 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.91 – 2026-12-14
+
+Language server rebuilt from the compiler at `fc1bd53a`.
+
+### Fixed
+- `Macro 'x' is declared more than once.` appeared in almost every open file: the message had no position at all and was drawn at the top of whichever document was published. It now carries the position of the declaration it is about, and a document only shows the messages of its own text.
+- A mixin name is a type also in the editor: it reads as `class` at its declaration and in an `includes` clause, including the mixins of `Socordia.Base`.
+- A type named by a qualified path keeps its class color at a static call, `System.IO.BinaryReader::new(stream)`.
+
 ## 1.0.90 – 2026-12-14
 
 Language server rebuilt from the compiler at `4dccfce7`.

@@ -100,15 +100,18 @@ internal class TextDocumentSyncHandler(
     // Sends the parser and macro messages of a document to the editor as diagnostics.
     private void PublishDiagnostics(DocumentUri uri, CompilationUnit cu)
     {
-        var diagnostics = cu.Messages.Select(msg => new Diagnostic
-        {
-            Message = msg.Text,
-            Source = "Socordia",
-            Range = ToRange(msg),
-            Severity = msg.Severity == MessageSeverity.Warning
-                ? DiagnosticSeverity.Warning
-                : DiagnosticSeverity.Error
-        }).ToList();
+        // A parse collects the macros of the project's other documents as well, so a message can carry the position of
+        // another file. Its range would then be drawn at those coordinates here, in a document that does not hold the
+        // problem: a macro declared twice would be reported in every open file.
+        var diagnostics = DiagnosticsFilter.OfDocument(cu).Select(msg => new Diagnostic
+            {
+                Message = msg.Text,
+                Source = "Socordia",
+                Range = ToRange(msg),
+                Severity = msg.Severity == MessageSeverity.Warning
+                    ? DiagnosticSeverity.Warning
+                    : DiagnosticSeverity.Error
+            }).ToList();
 
         // Analyzer findings carry their rule id in Code, which is how the editor links them to their quick fixes.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();

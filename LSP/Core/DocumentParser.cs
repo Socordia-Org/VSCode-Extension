@@ -21,10 +21,10 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
             if (string.Equals(unit.Document.Name, documentPath, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            expander.Collect(unit.Declarations);
+            expander.Collect(unit.Declarations, document: unit.Document);
         }
 
-        expander.Collect(cu.Declarations);
+        expander.Collect(cu.Declarations, document: cu.Document);
 
         // Mixins are read from every document first, then applied to this one, so a type can include a mixin of
         // another file. The declarations stay in the tree, so the editor can show where a member came from.
@@ -52,7 +52,7 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
 
         foreach (var library in libraries)
         {
-            expander.Collect(library.Declarations, fromReference: true);
+            expander.Collect(library.Declarations, fromReference: true, document: library.Document);
         }
 
         // Passing the document gives every message a position, so the editor shows it where the problem is.

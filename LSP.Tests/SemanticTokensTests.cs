@@ -305,6 +305,34 @@ public class SemanticTokensTests : IDisposable
         Assert.All(tokens, token => Assert.Equal("class", token.Type));
     }
 
+    // A mixin is a type: its name reads as `class`, both where it is declared and where an `includes` clause names it.
+    [Fact]
+    public void MixinName_IsPaintedInIncludes()
+    {
+        const string source = """
+            public mixin Shout
+            {
+                implement SELF
+                {
+                    func Shout() -> string
+                    {
+                        return "hi";
+                    }
+                }
+            }
+
+            public struct Point includes Shout
+            {
+                let X: i32;
+            }
+            """;
+
+        var tokens = Named(source, "Shout");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("class", token.Type));
+    }
+
     // A mixin of a library is a type of that library, so the name in an `includes` clause is painted like one.
     [Fact]
     public void MixinOfALibrary_IsPaintedAtTheIncludesClause()

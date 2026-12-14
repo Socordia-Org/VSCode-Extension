@@ -147,10 +147,10 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             if (call.Callee.Name == "new")
                 return;
 
-            // `Type::Method(...)` calls a static member of a type of the library.
-            if (access.Operator == "::" && access.Left is Identifier type
-                && !locallyDeclared.ContainsKey(type.Name)
-                && Utils.MembersOf(type.Name, assemblies) is { } statics
+            // `Type::Method(...)` calls a static member of a type of the library, which may be named by a qualified path.
+            if (access.Operator == "::" && TypeNameOf(access.Left) is { } type
+                && !locallyDeclared.ContainsKey(type)
+                && Utils.MembersOf(type, assemblies) is { } statics
                 && statics.StaticMethods.Contains(call.Callee.Name))
             {
                 libraryMembers.Add(call.Callee.Name);
@@ -171,9 +171,9 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         // `receiver.Value` and `Type::Value` read a property or a field of a library type.
         void PaintLibraryValue(BinaryOperatorExpression access, Identifier value)
         {
-            if (access.Operator == "::" && access.Left is Identifier type
-                && !locallyDeclared.ContainsKey(type.Name)
-                && Utils.MembersOf(type.Name, assemblies) is { } statics
+            if (access.Operator == "::" && TypeNameOf(access.Left) is { } type
+                && !locallyDeclared.ContainsKey(type)
+                && Utils.MembersOf(type, assemblies) is { } statics
                 && statics.StaticValues.Contains(value.Name))
             {
                 libraryValues.Add(value.Name);
@@ -197,11 +197,9 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             // a mixin of a library is reached through the declaration that includes it.
             var names = node switch
             {
-                SimpleTypeName simple => [simple.Name],
-                BinaryOperatorExpression { Operator: "::" } access when TypeNameOf(access.Left) is { } type => [type],
-                ClassDeclaration type => type.Includes.Select(reference => reference.Name).ToList(),
-                ImplementationDeclaration implementation =>
-                    implementation.Includes.Select(reference => reference.Name).ToList(),
+                SimpleTypeName simple => new[] { simple.Name },
+                BinaryOperatorExpression { Operator: "::" } access when TypeNameOf(access.Left) is { } type =>
+                    [type],
                 _ => []
             };
 
@@ -216,6 +214,14 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
                 libraryTypes.Add(name);
             }
+        }
+
+        // A mixin that an `includes` clause names is a type whether it stands in this document or in a library, which
+        // the type index need not know: the standard mixins come from a library the project does not list as its own.
+        foreach (var name in IncludedMixinNames(buffer))
+        {
+            if (!LanguageTypes.Contains(name))
+                libraryTypes.Add(name);
         }
 
         foreach (var access in Descendants(buffer.Declarations).OfType<BinaryOperatorExpression>())
@@ -293,6 +299,18 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
     // The type a `::` names, as the last segment of a possibly qualified path: `System.IO.BinaryReader` is the library
     // type `BinaryReader`.
+    // The mixins the `includes` clauses of the document name. They hang off the declaration in a list of their own, so
+    // the walk over the children does not reach them.
+    private static IEnumerable<string> IncludedMixinNames(CompilationUnit unit) =>
+        Descendants(unit.Declarations)
+            .SelectMany(node => node switch
+            {
+                ClassDeclaration type => type.Includes.Select(reference => reference.Name),
+                ImplementationDeclaration implementation =>
+                    implementation.Includes.Select(reference => reference.Name),
+                _ => []
+            });
+
     private static string? TypeNameOf(AstNode left)
     {
         var path = ModuleNames.PathOf(left);
@@ -324,7 +342,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         FunctionDefinition => FunctionToken,
         MacroDeclaration => MacroToken,
         ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
-            or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration => ClassToken,
+            or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration => ClassToken,
         _ => null
     };
 
