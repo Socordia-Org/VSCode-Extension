@@ -28,7 +28,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     private static readonly HashSet<string> LanguageTypes = new(StringComparer.Ordinal)
     {
         "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f16", "f32", "f64", "char", "string", "bool", "obj",
-        "none", "SELF"
+        "none", "decimal", "SELF"
     };
 
     // The runtime type a primitive stands for, so `text.ToUpper()` finds the members of `System.String`.
