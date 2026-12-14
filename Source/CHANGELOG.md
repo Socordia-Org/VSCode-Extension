@@ -4,6 +4,12 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.90 – 2026-12-14
+
+Language server rebuilt from the compiler at `4dccfce7`.
+
+### Changed
+- The mixins of `Socordia.Base` render `$fields` on its own line, which is what the template carries; the parser reads the same code as before.
 ## 1.0.89 – 2026-12-14
 
 ### Fixed
