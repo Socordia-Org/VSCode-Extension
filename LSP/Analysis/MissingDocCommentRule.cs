@@ -40,7 +40,7 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
     public IEnumerable<CodeFix> Fix(Finding finding, string documentText)
     {
         var start = AboveAnnotations(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
-        var indent = new string(documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t').ToArray());
+        var indent = new string([.. documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t')]);
         var nl = Environment.NewLine;
 
         // Escape the text so the inserted comment stays valid XML for the DocComment parser. Note that the parser

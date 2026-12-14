@@ -17,13 +17,15 @@ public class ReferencesHandler(BufferManager bufferManager, Workspace workspace)
         if (buffer is null || identifier is null)
             return Task.FromResult<LocationContainer?>(null);
 
-        var locations = workspace.FindReferencesTo(identifier)
-            .Select(match => new Location
-            {
-                Uri = DocumentUri.FromFileSystemPath(match.Document),
-                Range = workspace.RangeOf(match.Document, match.Span)
-            })
-            .ToArray();
+        Location[] locations =
+        [
+            .. workspace.FindReferencesTo(identifier)
+                .Select(match => new Location
+                {
+                    Uri = DocumentUri.FromFileSystemPath(match.Document),
+                    Range = workspace.RangeOf(match.Document, match.Span)
+                })
+        ];
 
         return Task.FromResult<LocationContainer?>(new LocationContainer(locations));
     }

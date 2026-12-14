@@ -182,7 +182,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             Legend = new SemanticTokensLegend
             {
-                TokenTypes = TokenTypes.Select(t => new SemanticTokenType(t)).ToArray(),
+                TokenTypes = new Container<SemanticTokenType>([.. TokenTypes.Select(t => new SemanticTokenType(t))]),
                 TokenModifiers = []
             },
             Full = true

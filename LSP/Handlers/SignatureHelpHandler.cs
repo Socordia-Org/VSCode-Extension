@@ -1,4 +1,4 @@
-﻿using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
@@ -51,9 +51,8 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var signatures = overloads.Select(signature => new SignatureInformation
         {
             Label = signature.Declaration,
-            Parameters = signature.Parameters
-                .Select(label => new ParameterInformation { Label = label })
-                .ToArray(),
+            Parameters = new Container<ParameterInformation>(
+                [.. signature.Parameters.Select(label => new ParameterInformation { Label = label })]),
             Documentation = FunctionCatalog.DocumentationFor(signature.Declaration, signature.Module)
         }).ToList();
 

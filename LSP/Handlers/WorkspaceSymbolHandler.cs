@@ -16,23 +16,25 @@ public class WorkspaceSymbolHandler(BufferManager bufferManager, Workspace works
     {
         var query = request.Query ?? string.Empty;
 
-        var symbols = bufferManager.GetBuffers()
-            .SelectMany(unit => unit.Declarations.Children
-                .OfType<Declaration>()
-                .Where(declaration => declaration.Span is not null)
-                .Select(declaration => (Unit: unit, Declaration: declaration, Name: Workspace.NameOf(declaration))))
-            .Where(entry => entry.Name is not null && entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Select(entry => new WorkspaceSymbol
-            {
-                Name = entry.Name!,
-                Kind = entry.Declaration is FunctionDefinition ? SymbolKind.Function : SymbolKind.Class,
-                Location = new Location
+        WorkspaceSymbol[] symbols =
+        [
+            .. bufferManager.GetBuffers()
+                .SelectMany(unit => unit.Declarations.Children
+                    .OfType<Declaration>()
+                    .Where(declaration => declaration.Span is not null)
+                    .Select(declaration => (Unit: unit, Declaration: declaration, Name: Workspace.NameOf(declaration))))
+                .Where(entry => entry.Name is not null && entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .Select(entry => new WorkspaceSymbol
                 {
-                    Uri = DocumentUri.FromFileSystemPath(entry.Unit.Document.Name),
-                    Range = workspace.RangeOf(entry.Unit.Document.Name, entry.Declaration.Span!.Value)
-                }
-            })
-            .ToArray();
+                    Name = entry.Name!,
+                    Kind = entry.Declaration is FunctionDefinition ? SymbolKind.Function : SymbolKind.Class,
+                    Location = new Location
+                    {
+                        Uri = DocumentUri.FromFileSystemPath(entry.Unit.Document.Name),
+                        Range = workspace.RangeOf(entry.Unit.Document.Name, entry.Declaration.Span!.Value)
+                    }
+                })
+        ];
 
         return Task.FromResult<Container<WorkspaceSymbol>?>(new Container<WorkspaceSymbol>(symbols));
     }

@@ -40,9 +40,8 @@ var server = await DebugAdapterServer.From(options => options
     }))
     .OnRequest("variables", (VariablesArguments _) => Task.FromResult(new VariablesResponse
     {
-        Variables = (Session.Runtime?.Variables() ?? new Dictionary<string, string>())
-            .Select(v => new Variable { Name = v.Key, Value = v.Value, VariablesReference = 0 })
-            .ToArray()
+        Variables = new Container<Variable>([.. (Session.Runtime?.Variables() ?? new Dictionary<string, string>())
+            .Select(v => new Variable { Name = v.Key, Value = v.Value, VariablesReference = 0 })])
     }))
     .OnRequest("next", (NextArguments _) => { Step(); return Task.FromResult(new NextResponse()); })
     .OnRequest("continue", (ContinueArguments _) => { Resume(); return Task.FromResult(new ContinueResponse()); })
