@@ -27,11 +27,12 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
         if (symbol is null)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
-        // A generated member stands nowhere in the text, so its tag names the node of the mixin it was written as.
+        // A generated member stands nowhere in the text of its own document; its tag names the node of the mixin it
+        // was written as, which is where the editor should jump.
         var node = symbol.Node;
         var unit = symbol.Unit;
 
-        if (node.Span is null && node.Tag is AstNode origin && workspace.UnitOf(origin) is { } originUnit)
+        if (node.Tag is AstNode origin && workspace.UnitOf(origin) is { } originUnit)
         {
             node = origin;
             unit = originUnit;

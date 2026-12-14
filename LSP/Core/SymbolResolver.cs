@@ -84,6 +84,18 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
     private ResolvedSymbol? TryResolveMember(CompilationUnit unit, AstNode? cursorNode, string name)
     {
+        // The innermost node on `receiver.Method()` can be the call itself or, since every node carries its position,
+        // the name of the member. The receiver is what the access on top of them gives.
+        if (cursorNode is Identifier memberName)
+        {
+            cursorNode = memberName.Parent switch
+            {
+                CallExpression enclosing when ReferenceEquals(enclosing.Callee, memberName) => enclosing,
+                BinaryOperatorExpression owner when ReferenceEquals(owner.Right, memberName) => owner,
+                _ => cursorNode
+            };
+        }
+
         // The innermost node on a member call such as `receiver.Method()` is the call itself, so the access that
         // gives the receiver is its parent. Arguments are left to ordinary scope resolution.
         if (cursorNode is CallExpression call
