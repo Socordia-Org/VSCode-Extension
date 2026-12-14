@@ -192,6 +192,29 @@ public class EditorConfigSeverityTests
         Assert.Equal(defaults.SpaceAroundOperators.ToString().ToLowerInvariant(), example[EditorFormattingOptions.OperatorSpaceKey]);
     }
 
+    // Every formatting key of the options must be in the example, so a new option cannot be added without its entry.
+    [Fact]
+    public void ExampleEditorConfig_ListsEveryFormattingKey()
+    {
+        var example = ReadExample();
+
+        string[] keys =
+        [
+            "indent_style", "indent_size", "tab_width", "end_of_line", "trim_trailing_whitespace",
+            "insert_final_newline", EditorFormattingOptions.BraceKey, EditorFormattingOptions.OperatorSpaceKey,
+            EditorFormattingOptions.MaxEmptyLinesKey, EditorFormattingOptions.SpaceAfterCommaKey,
+            EditorFormattingOptions.SpaceInsideParensKey, EditorFormattingOptions.SpaceAfterKeywordKey,
+            EditorFormattingOptions.SpaceBeforeCallParenKey, EditorFormattingOptions.CollapseSpacesKey,
+            EditorFormattingOptions.BlankLineBetweenDeclarationsKey, EditorFormattingOptions.BlankLineAfterBlockHeaderKey,
+            EditorFormattingOptions.SingleLineBlocksKey, EditorFormattingOptions.IndentCaseLabelsKey,
+            EditorFormattingOptions.SpaceAroundColonKey, EditorFormattingOptions.MaxLineLengthKey,
+            EditorFormattingOptions.AlignAssignmentsKey, EditorFormattingOptions.SortImportsOnSaveKey
+        ];
+
+        foreach (var key in keys)
+            Assert.True(example.ContainsKey(key), $"{key} fehlt in Source/docs/example.editorconfig");
+    }
+
     private static string NormalizeSeverity(string value) => value.Trim().ToLowerInvariant();
 
     // Reads the key/value lines of the example, skipping comments, blank lines and section headers.

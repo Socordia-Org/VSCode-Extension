@@ -71,3 +71,45 @@ socordia_diagnostic.SOC008.severity = warning
 
 # Applies to every diagnostic of a category. No rule has a category yet.
 # socordia_analyzer_diagnostic.category-Style.severity = suggestion
+
+# Empty lines: keep at most this many in a row. "unlimited" keeps every empty line. Default: unlimited.
+socordia_max_empty_lines = unlimited
+
+# Spaces after commas: insert, remove, or ignore (keep as written). Default: ignore.
+socordia_space_after_comma = ignore
+
+# Spaces just inside round brackets: insert, remove, or ignore. An empty pair "()" is never changed. Default: ignore.
+socordia_space_inside_parens = ignore
+
+# Space between a keyword (if, while, for, match, catch, switch) and its opening bracket. Default: ignore.
+socordia_space_after_keyword = ignore
+
+# Space between a function name and its opening bracket, e.g. "Run (x)" versus "Run(x)". Default: ignore.
+socordia_space_before_call_paren = ignore
+
+# Reduce runs of spaces between tokens to one space. Default: false.
+socordia_collapse_spaces = false
+
+# A blank line before each top-level type or function declaration. Default: false.
+socordia_blank_line_between_declarations = false
+
+# Remove blank lines directly after an opening brace and directly before a closing brace. Default: false.
+socordia_blank_line_after_block_header = false
+
+# A block written on one line: expand it over three lines, collapse a short block onto one line, or ignore it. Default: ignore.
+socordia_single_line_blocks = ignore
+
+# Indent case labels one level inside a match block. Default: false.
+socordia_indent_case_labels = false
+
+# Spaces around the colon of a type annotation: insert ("X : i32"), remove ("X:i32"), or ignore. Default: ignore.
+socordia_space_around_colon = ignore
+
+# Break lines longer than this at a comma inside brackets. "unlimited" never breaks a line. Default: unlimited.
+socordia_max_line_length = unlimited
+
+# Align the "=" of consecutive let lines. Default: false.
+socordia_align_assignments = false
+
+# Sort consecutive import lines alphabetically when formatting. Default: false.
+socordia_sort_imports_on_save = false

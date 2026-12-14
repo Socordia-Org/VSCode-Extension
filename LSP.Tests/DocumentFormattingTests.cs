@@ -100,8 +100,8 @@ public class DocumentFormattingTests
             DocumentFormattingHandler.Format("let X: i32;\nlet Y: i32;", options));
     }
 
-    private static EditorFormattingOptions BraceStyle(string value) => new(
-        "    ", true, "\n", false, EditorFormattingOptions.ParseBraceLines(value));
+    private static EditorFormattingOptions BraceStyle(string value) =>
+        EditorFormattingOptions.Default with { NewLineBeforeOpenBrace = EditorFormattingOptions.ParseBraceLines(value) };
 
     // The Allman style: the brace of a type goes on the line below its name, at the same indentation.
     [Fact]
@@ -166,8 +166,8 @@ public class DocumentFormattingTests
         Assert.Equal(expected, EditorFormattingOptions.ParseBraceLines(value));
     }
 
-    private static EditorFormattingOptions OperatorSpacing() => new(
-        "    ", true, "\n", false, BraceLines.None, SpaceAroundOperators: true);
+    private static EditorFormattingOptions OperatorSpacing() =>
+        EditorFormattingOptions.Default with { SpaceAroundOperators = true };
 
     [Fact]
     public void SpaceAroundOperators_SpacesBinaryOperators()
@@ -211,6 +211,175 @@ public class DocumentFormattingTests
         });
 
         Assert.True(options.SpaceAroundOperators);
+    }
+
+    [Fact]
+    public void MaxEmptyLines_CapsARunOfBlankLines()
+    {
+        var options = EditorFormattingOptions.Default with { MaxEmptyLines = 1 };
+
+        Assert.Equal("let X: i32;\n\nlet Y: i32;", DocumentFormattingHandler.Format("let X: i32;\n\n\n\nlet Y: i32;", options));
+    }
+
+    [Fact]
+    public void SpaceAfterComma_Insert_AddsASpace()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAfterComma = SpacingMode.Insert };
+
+        Assert.Equal("f(a, b, c);", DocumentFormattingHandler.Format("f(a,b,c);", options));
+    }
+
+    [Fact]
+    public void SpaceAfterComma_Remove_DropsTheSpace()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAfterComma = SpacingMode.Remove };
+
+        Assert.Equal("f(a,b,c);", DocumentFormattingHandler.Format("f(a, b, c);", options));
+    }
+
+    [Fact]
+    public void SpaceInsideParens_Insert_PadsNonEmptyParens()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceInsideParens = SpacingMode.Insert };
+
+        Assert.Equal("f( a ) + g();", DocumentFormattingHandler.Format("f(a) + g();", options));
+    }
+
+    [Fact]
+    public void SpaceAfterKeyword_Insert_SpacesTheParen()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAfterKeyword = SpacingMode.Insert };
+
+        Assert.Equal("if (x) {", DocumentFormattingHandler.Format("if(x) {", options));
+    }
+
+    [Fact]
+    public void SpaceBeforeCallParen_Remove_JoinsTheCall()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceBeforeCallParen = SpacingMode.Remove };
+
+        Assert.Equal("Run(x);", DocumentFormattingHandler.Format("Run (x);", options));
+    }
+
+    [Fact]
+    public void CollapseSpaces_ReducesRunsToOneSpace()
+    {
+        var options = EditorFormattingOptions.Default with { CollapseSpaces = true };
+
+        Assert.Equal("let x = 1;", DocumentFormattingHandler.Format("let  x  =  1;", options));
+    }
+
+    [Fact]
+    public void BlankLineBetweenDeclarations_AddsOneBeforeEachTypeOrFunction()
+    {
+        var options = EditorFormattingOptions.Default with { BlankLineBetweenDeclarations = true };
+
+        Assert.Equal("public class A {\n}\n\npublic class B {\n}",
+            DocumentFormattingHandler.Format("public class A {\n}\npublic class B {\n}", options));
+    }
+
+    [Fact]
+    public void BlankLineAfterBlockHeader_RemovesTheBlankLineAfterTheOpeningBrace()
+    {
+        var options = EditorFormattingOptions.Default with { BlankLineAfterBlockHeader = true };
+
+        Assert.Equal("public class A {\n    let X: i32;\n}",
+            DocumentFormattingHandler.Format("public class A {\n\n    let X: i32;\n}", options));
+    }
+
+    [Fact]
+    public void SingleLineBlocks_Expand_SplitsTheBody()
+    {
+        var options = EditorFormattingOptions.Default with { SingleLineBlocks = SingleLineBlockMode.Expand };
+
+        Assert.Equal("func Run() {\n    return 1;\n}",
+            DocumentFormattingHandler.Format("func Run() { return 1; }", options));
+    }
+
+    [Fact]
+    public void SingleLineBlocks_Collapse_JoinsTheBody()
+    {
+        var options = EditorFormattingOptions.Default with { SingleLineBlocks = SingleLineBlockMode.Collapse };
+
+        Assert.Equal("func Run() { return 1; }",
+            DocumentFormattingHandler.Format("func Run() {\nreturn 1;\n}", options));
+    }
+
+    [Fact]
+    public void IndentCaseLabels_On_IndentsTheLabelInsideTheMatch()
+    {
+        var options = EditorFormattingOptions.Default with { IndentCaseLabels = true };
+
+        Assert.Equal("match x {\n    case 1:\n        y();\n}",
+            DocumentFormattingHandler.Format("match x {\ncase 1:\ny();\n}", options));
+    }
+
+    [Fact]
+    public void IndentCaseLabels_Off_KeepsTheLabelAtTheBodyLevel()
+    {
+        Assert.Equal("match x {\ncase 1:\n    y();\n}",
+            DocumentFormattingHandler.Format("match x {\n    case 1:\n        y();\n}"));
+    }
+
+    [Fact]
+    public void SpaceAroundColon_Insert_PadsTheAnnotation()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAroundColon = SpacingMode.Insert };
+
+        Assert.Equal("let X : i32;", DocumentFormattingHandler.Format("let X: i32;", options));
+    }
+
+    [Fact]
+    public void SpaceAroundColon_Remove_JoinsTheAnnotation()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAroundColon = SpacingMode.Remove };
+
+        Assert.Equal("let X:i32;", DocumentFormattingHandler.Format("let X : i32;", options));
+    }
+
+    [Fact]
+    public void MaxLineLength_BreaksAfterACommaInsideParens()
+    {
+        var options = EditorFormattingOptions.Default with { MaxLineLength = 20 };
+
+        Assert.Equal("f(alpha, beta,\n    gamma);", DocumentFormattingHandler.Format("f(alpha, beta, gamma);", options));
+    }
+
+    [Fact]
+    public void AlignAssignments_PadsTheNamesToOneColumn()
+    {
+        var options = EditorFormattingOptions.Default with { AlignAssignments = true };
+
+        Assert.Equal("let a    = 1;\nlet bbbb = 2;", DocumentFormattingHandler.Format("let a = 1;\nlet bbbb = 2;", options));
+    }
+
+    [Fact]
+    public void SortImportsOnSave_SortsARunOfImports()
+    {
+        var options = EditorFormattingOptions.Default with { SortImportsOnSave = true };
+
+        Assert.Equal("import Alpha;\nimport Beta;\nlet x = 1;",
+            DocumentFormattingHandler.Format("import Beta;\nimport Alpha;\nlet x = 1;", options));
+    }
+
+    // The formatter may change spacing, but a change of the tokens themselves would change the code. The check passes
+    // spacing-only changes and rejects a changed string or a dropped token.
+    [Fact]
+    public void PreservesTokens_AcceptsSpacingOnly()
+    {
+        Assert.True(DocumentFormattingHandler.PreservesTokens("let x=1+3;", "let x = 1 + 3;"));
+    }
+
+    [Fact]
+    public void PreservesTokens_RejectsAChangedString()
+    {
+        Assert.False(DocumentFormattingHandler.PreservesTokens("let s = \"a b\";", "let s = \"a  b\";"));
+    }
+
+    [Fact]
+    public void PreservesTokens_RejectsADroppedToken()
+    {
+        Assert.False(DocumentFormattingHandler.PreservesTokens("f(a, b);", "f(a, );"));
     }
 
     // Without an .editorconfig the output is the same as before the options existed.
