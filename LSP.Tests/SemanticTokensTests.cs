@@ -268,4 +268,44 @@ public class SemanticTokensTests : IDisposable
 
         Assert.Empty(Named(source, "NotAMemberOfString"));
     }
+
+    // A property of a library type is a value, not a call: `text.Length` is `System.String.Length`.
+    [Fact]
+    public void LibraryValue_IsPaintedAsProperty()
+    {
+        const string source = """
+            func main()
+            {
+                let text = "abc";
+
+                println(text.Length);
+            }
+            """;
+
+        var tokens = Named(source, "Length");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("property", token.Type));
+    }
+
+    // The free functions of a module stand in its `Globals` type in the library, so the call of one is a function.
+    [Fact]
+    public void LibraryFreeFunction_IsPaintedAtTheCall()
+    {
+        const string source = """
+            import Socordia.LSP.Tests.Library;
+
+            func main()
+            {
+                Answer();
+            }
+            """;
+
+        var document = InProject(source, typeof(Library.Globals).Assembly.Location);
+
+        var tokens = Named(document, source, "Answer");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("function", token.Type));
+    }
 }

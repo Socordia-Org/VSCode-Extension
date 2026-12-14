@@ -34,5 +34,7 @@ The colors come from the theme: `class` is the color of a type, `function` the o
 a field keep what the editor's own grammar gives them.
 
 Types and members of the referenced libraries take the same colors: `JsonConvert::SerializeObject(...)` paints the
-type and its static member, and `text.ToUpper()` finds `System.String` behind the receiver. A name the library does
-not declare keeps the color of the grammar, so a typo does not turn green.
+type and its static member, `text.ToUpper()` finds `System.String` behind the receiver, and `text.Length` paints the
+property as a value. The free function of an imported module stands in the `Globals` type of that module in the
+library, so a call of it is a function too. A name the library does not declare keeps the color of the grammar, so a
+typo does not turn green.

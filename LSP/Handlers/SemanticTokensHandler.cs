@@ -14,13 +14,14 @@ namespace Socordia.LSP.Handlers;
 public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace, SymbolResolver resolver) : SemanticTokensFullHandlerBase
 {
     // The token types the server reports. Their order is part of the legend, so the indexes below must match it.
-    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword"];
+    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property"];
 
     private const int FunctionToken = 0;
     private const int ClassToken = 1;
     private const int MacroToken = 2;
     private const int TypeToken = 3;
     private const int KeywordToken = 4;
+    private const int PropertyToken = 5;
 
     // The primitive types of the language. The grammar already gives them their color, so a library type of the same
     // name must not take it away.
@@ -136,14 +137,12 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         // An identifier inside an expression often carries no span of its own, so a member is painted where its name
         // stands in the text, the same way a name of the document is. Only names the library really declares reach
-        // this set, so an unknown name keeps the color of the grammar.
+        // these sets, so an unknown name keeps the color of the grammar.
         HashSet<string> libraryMembers = new(StringComparer.Ordinal);
+        HashSet<string> libraryValues = new(StringComparer.Ordinal);
 
-        void PaintLibraryCall(CallExpression call)
+        void PaintLibraryCall(BinaryOperatorExpression access, CallExpression call)
         {
-            if (call.Parent is not BinaryOperatorExpression access || !ReferenceEquals(access.Right, call))
-                return;
-
             // `new` is a keyword of the language, not a name of the library.
             if (call.Callee.Name == "new")
                 return;
@@ -152,7 +151,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             if (access.Operator == "::" && access.Left is Identifier type
                 && !locallyDeclared.ContainsKey(type.Name)
                 && Utils.MembersOf(type.Name, assemblies) is { } statics
-                && statics.Static.Contains(call.Callee.Name))
+                && statics.StaticMethods.Contains(call.Callee.Name))
             {
                 libraryMembers.Add(call.Callee.Name);
                 return;
@@ -163,9 +162,30 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             if (access.Operator == "." && resolver.TypeOf(access.Left, buffer) is { } receiver
                 && !locallyDeclared.ContainsKey(receiver)
                 && Utils.MembersOf(RuntimeTypeNames.GetValueOrDefault(receiver, receiver), assemblies) is { } members
-                && members.Instance.Contains(call.Callee.Name))
+                && members.InstanceMethods.Contains(call.Callee.Name))
             {
                 libraryMembers.Add(call.Callee.Name);
+            }
+        }
+
+        // `receiver.Value` and `Type::Value` read a property or a field of a library type.
+        void PaintLibraryValue(BinaryOperatorExpression access, Identifier value)
+        {
+            if (access.Operator == "::" && access.Left is Identifier type
+                && !locallyDeclared.ContainsKey(type.Name)
+                && Utils.MembersOf(type.Name, assemblies) is { } statics
+                && statics.StaticValues.Contains(value.Name))
+            {
+                libraryValues.Add(value.Name);
+                return;
+            }
+
+            if (access.Operator == "." && resolver.TypeOf(access.Left, buffer) is { } receiver
+                && !locallyDeclared.ContainsKey(receiver)
+                && Utils.MembersOf(RuntimeTypeNames.GetValueOrDefault(receiver, receiver), assemblies) is { } members
+                && members.InstanceValues.Contains(value.Name))
+            {
+                libraryValues.Add(value.Name);
             }
         }
 
@@ -190,6 +210,42 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             libraryTypes.Add(name);
         }
 
+        foreach (var access in Descendants(buffer.Declarations).OfType<BinaryOperatorExpression>())
+        {
+            if (access.Operator is not ("." or "::"))
+                continue;
+
+            switch (access.Right)
+            {
+                case CallExpression call:
+                    PaintLibraryCall(access, call);
+                    break;
+                case Identifier value:
+                    PaintLibraryValue(access, value);
+                    break;
+            }
+        }
+
+        // A free function of a library stands in the `Globals` type of its module, which the document has to import.
+        var imports = ModuleNames.ImportsOf(buffer).ToList();
+        HashSet<string> freeFunctions = new(StringComparer.Ordinal);
+
+        if (imports.Count > 0 && assemblies.Count > 0)
+        {
+            foreach (var call in Descendants(buffer.Declarations).OfType<CallExpression>())
+            {
+                // A member is handled above; here only a name that stands on its own is left.
+                if (call.Parent is BinaryOperatorExpression { Operator: "." or "::" } access
+                    && ReferenceEquals(access.Right, call))
+                    continue;
+
+                if (!locallyDeclared.ContainsKey(call.Callee.Name))
+                    freeFunctions.Add(call.Callee.Name);
+            }
+
+            freeFunctions.RemoveWhere(name => !FunctionCatalog.FromAssemblies(assemblies, imports, name).Any());
+        }
+
         foreach (var name in libraryTypes)
         {
             foreach (var (start, end) in TextSearch.FindWords(text, name))
@@ -198,12 +254,15 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             }
         }
 
-        foreach (var call in Descendants(buffer.Declarations).OfType<CallExpression>())
+        foreach (var name in libraryValues)
         {
-            PaintLibraryCall(call);
+            foreach (var (start, end) in TextSearch.FindWords(text, name))
+            {
+                Add(start, end - start, PropertyToken);
+            }
         }
 
-        foreach (var name in libraryMembers)
+        foreach (var name in libraryMembers.Concat(freeFunctions))
         {
             foreach (var (start, end) in TextSearch.FindWords(text, name))
             {

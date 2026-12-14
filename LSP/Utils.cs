@@ -130,7 +130,15 @@ public static class Utils
     // the editor only asks whether the name exists and which members it has.
     private static readonly Dictionary<string, List<Type>> TypesByName = new(StringComparer.Ordinal);
 
-    private static readonly Dictionary<Type, (HashSet<string> Instance, HashSet<string> Static)> MembersByType = new();
+    private static readonly Dictionary<Type, LibraryMembers> MembersByType = new();
+
+    // The members of a library type: what a call can name on an instance and on the type itself, and the values - the
+    // properties and fields - that a source reads there.
+    public sealed record LibraryMembers(
+        IReadOnlySet<string> InstanceMethods,
+        IReadOnlySet<string> StaticMethods,
+        IReadOnlySet<string> InstanceValues,
+        IReadOnlySet<string> StaticValues);
 
     // True when the core libraries or the libraries of the project declare a public type with that simple name.
     public static bool DeclaresType(string typeName, IEnumerable<string> projectAssemblies)
@@ -143,10 +151,8 @@ public static class Utils
         }
     }
 
-    // The public members of that type: the names a call can use on an instance, and the ones it can use on the type
-    // itself. Null when no known library declares such a type.
-    public static (IReadOnlySet<string> Instance, IReadOnlySet<string> Static)? MembersOf(string typeName,
-        IEnumerable<string> projectAssemblies)
+    // The public members of that type. Null when no known library declares such a type.
+    public static LibraryMembers? MembersOf(string typeName, IEnumerable<string> projectAssemblies)
     {
         lock (IndexLock)
         {
@@ -168,13 +174,15 @@ public static class Utils
             IndexAssembly(path);
     }
 
-    private static (HashSet<string> Instance, HashSet<string> Static) MembersOfType(Type type)
+    private static LibraryMembers MembersOfType(Type type)
     {
         if (MembersByType.TryGetValue(type, out var known))
             return known;
 
-        HashSet<string> instance = new(StringComparer.Ordinal);
-        HashSet<string> statics = new(StringComparer.Ordinal);
+        HashSet<string> instanceMethods = new(StringComparer.Ordinal);
+        HashSet<string> staticMethods = new(StringComparer.Ordinal);
+        HashSet<string> instanceValues = new(StringComparer.Ordinal);
+        HashSet<string> staticValues = new(StringComparer.Ordinal);
 
         foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
         {
@@ -182,10 +190,21 @@ public static class Utils
             if (method.IsSpecialName)
                 continue;
 
-            (method.IsStatic ? statics : instance).Add(method.Name);
+            (method.IsStatic ? staticMethods : instanceMethods).Add(method.Name);
         }
 
-        MembersByType[type] = known = (instance, statics);
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+        {
+            var isStatic = property.GetMethod?.IsStatic ?? property.SetMethod?.IsStatic ?? false;
+            (isStatic ? staticValues : instanceValues).Add(property.Name);
+        }
+
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+        {
+            (field.IsStatic ? staticValues : instanceValues).Add(field.Name);
+        }
+
+        MembersByType[type] = known = new LibraryMembers(instanceMethods, staticMethods, instanceValues, staticValues);
 
         return known;
     }
