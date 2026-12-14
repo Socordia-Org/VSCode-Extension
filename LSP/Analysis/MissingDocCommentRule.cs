@@ -1,10 +1,12 @@
+using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Analysis;
 
-// SOC007: a function has no documentation comment.
+// SOC007: a function or a type has no documentation comment.
 public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 {
     public static readonly DiagnosticDescriptor Descriptor = new("SOC007", "Missing doc comment", MessageSeverity.Warning);
@@ -20,6 +22,11 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
             if (function.Span is not { } span || function.DocCommentOrDefault is not null)
                 continue;
 
+            // A constructor, a destructor and a finalizer only set up or release the instance: what they do is the
+            // type's documentation, not theirs.
+            if (function is ConstructorDefinition or DestructorDefinition or FinalizerDefinition)
+                continue;
+
             // The entry point is exempt: a main function does not need a doc comment.
             if (string.Equals(function.Signature.Name.Name, "main", StringComparison.Ordinal))
                 continue;
@@ -30,7 +37,55 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
                 data: function.Signature.Name.Name,
                 node: function);
         }
+
+        // A type is declared once and used everywhere, so its documentation matters as much as that of a function.
+        foreach (var type in TypeDeclarations(context.Unit.Declarations))
+        {
+            if (type.Span is not { } span || type.DocCommentOrDefault is not null)
+                continue;
+
+            if (DeclarationNames.Of(type) is not { Length: > 0 } name)
+                continue;
+
+            context.Report(Descriptor,
+                $"{KindOf(type)} '{name}' has no documentation comment.",
+                NameSpan(type) ?? span,
+                data: name,
+                node: type);
+        }
     }
+
+    // The declarations that introduce a type, wherever they stand: a type can also be declared inside another one.
+    private static IEnumerable<Declaration> TypeDeclarations(AstNode root) =>
+        RuleSupport.Descendants(root).OfType<Declaration>().Where(IsType);
+
+    private static bool IsType(Declaration declaration) => declaration
+        is ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+        or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration
+        or UnitDeclaration or UnitGroupDeclaration;
+
+    // The name of a declaration, or null when it is not written as a single identifier.
+    private static (int Start, int End)? NameSpan(Declaration declaration) =>
+        RuleSupport.Descendants(declaration).OfType<Identifier>()
+            .FirstOrDefault(identifier => string.Equals(identifier.Name, DeclarationNames.Of(declaration),
+                StringComparison.Ordinal))?.Span;
+
+    private static string KindOf(Declaration declaration) => declaration switch
+    {
+        StructDeclaration => "Struct",
+        InterfaceDeclaration => "Interface",
+        ClassDeclaration => "Class",
+        EnumDeclaration => "Enum",
+        UnionDeclaration => "Union",
+        DiscriminatedUnionDeclaration => "Discriminated union",
+        DelegateDeclaration => "Delegate",
+        TypeAliasDeclaration => "Type alias",
+        BitFieldDeclaration => "Bit field",
+        MixinDeclaration => "Mixin",
+        UnitDeclaration => "Unit",
+        UnitGroupDeclaration => "Unit group",
+        _ => "Type"
+    };
 }
 
 public sealed class AddDocCommentCodeFix : ICodeFixProvider
@@ -45,7 +100,7 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
 
         // Escape the text so the inserted comment stays valid XML for the DocComment parser. Note that the parser
         // consumes one leading space per line, so a space is kept in front of the text after "TODO:".
-        var name = Escape(finding.Data ?? "this function");
+        var name = Escape(finding.Data ?? "this declaration");
         var lines = new List<string>
         {
             $"{indent}/// <summary>",

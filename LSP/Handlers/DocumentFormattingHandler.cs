@@ -53,13 +53,48 @@ public class DocumentFormattingHandler(BufferManager bufferManager) : DocumentFo
             }
 
             var leading = trimmed.StartsWith('}') ? Math.Max(depth - 1, 0) : depth;
-            output.Add(string.Concat(Enumerable.Repeat(Indent, leading)) + trimmed);
+            output.Add(string.Concat(Enumerable.Repeat(Indent, leading)) + SpaceBeforeBrace(trimmed));
 
             depth = Math.Max(depth + Opens(trimmed) - Closes(trimmed), 0);
         }
 
         return string.Join('\n', output);
     }
+
+    // A declaration opens its body directly after its name, so exactly one space stands between the two:
+    // `class Point{` becomes `class Point {`. A statement keeps its own spacing, because `if (x) {` is written as is.
+    private static string SpaceBeforeBrace(string line)
+    {
+        if (!line.EndsWith('{'))
+            return line;
+
+        var head = line[..^1].TrimEnd();
+
+        if (!IsDeclarationHead(head))
+            return line;
+
+        return head + " {";
+    }
+
+    // True when the line ends with the name of a declaration and names a keyword that declares a type or a body.
+    private static bool IsDeclarationHead(string head)
+    {
+        if (head.Length == 0)
+            return false;
+
+        var last = head[^1];
+        if (!char.IsLetterOrDigit(last) && last != '_')
+            return false;
+
+        return head.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Any(word => DeclarationKeywords.Contains(word, StringComparer.Ordinal));
+    }
+
+    private static readonly string[] DeclarationKeywords =
+    [
+        "class", "struct", "interface", "enum", "union", "mixin", "bitfield", "type", "unit", "unit_group",
+        "delegate", "implement"
+    ];
 
     private static int Opens(string line) => line.Count(c => c == '{');
 

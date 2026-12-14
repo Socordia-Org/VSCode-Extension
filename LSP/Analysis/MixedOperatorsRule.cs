@@ -8,7 +8,7 @@ namespace Socordia.LSP.Analysis;
 // Reported only. Binary operands carry expression spans, so the finding is reported on the combined expression.
 public sealed class MixedOperatorsAnalyzer : IDiagnosticAnalyzer
 {
-    public static readonly DiagnosticDescriptor Descriptor = new("SOC008", "Mixed operators", MessageSeverity.Info);
+    public static readonly DiagnosticDescriptor Descriptor = new("SOC008", "Mixed operators", MessageSeverity.Warning);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 
