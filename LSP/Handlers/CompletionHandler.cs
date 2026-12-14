@@ -122,7 +122,8 @@ public class CompletionHandler : ICompletionHandler
                 ModuleNames.ImportsOf(buffer))
             .Select(FunctionCatalog.ToCompletionItem);
 
-        var items = _completionManager.GetItems(matchings, text, offset)
+        var items = _completionManager.GetItems(matchings, text, offset,
+                [.. _workspace.AssembliesFor(buffer.Document.Name)])
             .Concat(_declaredNames.GetItems(buffer, offset))
             .Concat(libraryFunctions)
             .DistinctBy(item => (item.Label, item.Detail));

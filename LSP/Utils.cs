@@ -29,11 +29,19 @@ public static class Utils
         yield return new CompletionItem { Label = "string", Kind = CompletionItemKind.TypeParameter };
     }
 
-    // The referenced assemblies do not change while the server runs, so the map is built once, on first use.
-    private static readonly Lazy<NamespaceMap> NamespaceIndex = new(() => NamespaceMap.From(
-        typeof(int).Assembly,
-        typeof(MacroLibAttribute).Assembly,
-        typeof(List<>).Assembly));
+    // The namespaces of the core libraries and of the project as a trie, so an import path can suggest its next
+    // segment. The assemblies do not change while the server runs, so the map is built once per set.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, NamespaceMap> NamespaceMaps =
+        new(StringComparer.Ordinal);
+
+    private static NamespaceMap NamespaceMapFor(IEnumerable<string> projectAssemblies)
+    {
+        var paths = projectAssemblies.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return NamespaceMaps.GetOrAdd(string.Join('|', paths), _ => NamespaceMap.From(KnownNamespaces(paths)));
+    }
 
     // Maps a simple type name to the namespaces that declare it. Built once per assembly set, then reused.
     private static readonly Dictionary<string, HashSet<string>> TypeNamespaces = new(StringComparer.Ordinal);
@@ -225,11 +233,9 @@ public static class Utils
         }
     }
 
-    public static IEnumerable<CompletionItem> SuggestNamespace(string requestedName)
-    {
-        var completions = NamespaceIndex.Value.Resolve(requestedName);
-
-        return completions
-            .Select(_ => new CompletionItem { Label = _, Kind = CompletionItemKind.Module });
-    }
+    public static IEnumerable<CompletionItem> SuggestNamespace(string requestedName,
+        IEnumerable<string> projectAssemblies) =>
+        NamespaceMapFor(projectAssemblies).Resolve(requestedName)
+            .OrderBy(segment => segment, StringComparer.Ordinal)
+            .Select(segment => new CompletionItem { Label = segment, Kind = CompletionItemKind.Module });
 }
