@@ -60,6 +60,7 @@ public static class Program
         services.AddSingleton<AnalysisRunner>();
         services.AddSingleton<UiCulture>();
         services.AddSingleton<EditorSettings>();
+        services.AddSingleton<FeatureSettings>();
         services.AddSingleton<IEditorConfigReader, EditorConfigReader>();
         services.AddSingleton<IEditorConfigOptionsProvider, EditorConfigOptionsProvider>();
         services.AddSingleton<DiagnosticSeverityResolver>();

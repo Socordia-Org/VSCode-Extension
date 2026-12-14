@@ -31,6 +31,8 @@ export function activate(context: ExtensionContext) {
             showReferences(uri, line, character, locations))
     );
 
+    watchFeatureSettings(context);
+
     client = createClient();
     client.start();
 }
@@ -62,7 +64,8 @@ function createClient(): LanguageClient {
     let clientOptions: LanguageClientOptions = {
       initializationOptions: {
         referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true),
-        variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true)
+        variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true),
+        features: featureSettings()
       },
       documentSelector: [
         {
@@ -105,6 +108,27 @@ function showReferences(uri: string, line: number, character: number,
         new Range(location.startLine, location.startCharacter, location.endLine, location.endCharacter)));
 
     commands.executeCommand("editor.action.showReferences", Uri.parse(uri), position, converted);
+}
+
+// The server offers a feature only when the editor asks for it, so the switches are read once at startup. Each switch
+// lives under socordia.features in the settings and maps to the name the server reads.
+const featureNames = [
+  "documentHighlight", "selectionRange", "rangeFormatting", "formatOnSave",
+  "typeDefinition", "onTypeFormatting", "documentLinks", "executeCommands"
+];
+
+function featureSettings(): Record<string, boolean> {
+  const config = workspace.getConfiguration("socordia.features");
+  return Object.fromEntries(featureNames.map(name => [name, config.get<boolean>(name, false)]));
+}
+
+// Feature switches are read when the server starts, so a change restarts it.
+function watchFeatureSettings(context: ExtensionContext): void {
+  context.subscriptions.push(workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration("socordia.features")) {
+      restart();
+    }
+  }));
 }
 
 function showState(state: State): void {

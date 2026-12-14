@@ -6,7 +6,7 @@ using OmniSharp.Extensions.LanguageServer.Server;
 namespace Socordia.LSP.Core;
 
 // Copies the editor's settings into the server's settings once, when the server has initialized.
-public sealed class SettingsInitializer(AnalysisSettings settings, EditorSettings editor, UiCulture ui)
+public sealed class SettingsInitializer(AnalysisSettings settings, EditorSettings editor, FeatureSettings features, UiCulture ui)
     : IOnLanguageServerInitialized
 {
     public Task OnInitialized(ILanguageServer server, InitializeParams request, InitializeResult response,
@@ -14,6 +14,8 @@ public sealed class SettingsInitializer(AnalysisSettings settings, EditorSetting
     {
         settings.ReferencesCodeLens = AnalysisSettings.FromInitializationOptions(request.InitializationOptions)
             .ReferencesCodeLens;
+
+        features.ReadFrom(request.InitializationOptions);
 
         editor.VariableTypeHints = EditorSettings.FromInitializationOptions(request.InitializationOptions)
             .VariableTypeHints;

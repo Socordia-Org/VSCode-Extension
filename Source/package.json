@@ -68,10 +68,14 @@
         "label": "Socordia Debug",
         "program": "./debugAdapter/DebugAdapter.dll",
         "runtime": "dotnet",
-        "languages": ["scs"],
+        "languages": [
+          "scs"
+        ],
         "configurationAttributes": {
           "launch": {
-            "required": ["program"],
+            "required": [
+              "program"
+            ],
             "properties": {
               "program": {
                 "type": "string",
@@ -110,6 +114,46 @@
           "type": "boolean",
           "default": true,
           "description": "Show the type of a variable that is written without one, as a hint after its name."
+        },
+        "socordia.features.documentHighlight": {
+          "default": true,
+          "description": "Highlight every use of the symbol under the cursor in the current document.",
+          "type": "boolean"
+        },
+        "socordia.features.selectionRange": {
+          "default": true,
+          "description": "Expand the selection from a word to the enclosing blocks, one step at a time.",
+          "type": "boolean"
+        },
+        "socordia.features.rangeFormatting": {
+          "default": true,
+          "description": "Format only the selected lines with the Socordia formatter.",
+          "type": "boolean"
+        },
+        "socordia.features.formatOnSave": {
+          "default": false,
+          "description": "Format a Socordia document right before it is saved. Changes the text on save.",
+          "type": "boolean"
+        },
+        "socordia.features.typeDefinition": {
+          "default": true,
+          "description": "Go to the declaration of the type of a variable or field.",
+          "type": "boolean"
+        },
+        "socordia.features.onTypeFormatting": {
+          "default": false,
+          "description": "Re-indent the current line after typing a closing brace or a semicolon.",
+          "type": "boolean"
+        },
+        "socordia.features.documentLinks": {
+          "default": true,
+          "description": "Make the module of an import clickable when its document is open in the workspace.",
+          "type": "boolean"
+        },
+        "socordia.features.executeCommands": {
+          "default": true,
+          "description": "Offer server-side commands such as sorting the imports of a document.",
+          "type": "boolean"
         }
       }
     }
@@ -137,6 +181,3 @@
     "sc": "file:"
   }
 }
-
-
-

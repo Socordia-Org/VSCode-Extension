@@ -36,7 +36,12 @@ public class DocumentFormattingHandler(BufferManager bufferManager, IEditorConfi
 
     // Formats the text in stages: whole-line rewrites first (imports, single-line blocks, braces, empty lines), then the
     // token spacing, then indentation and line breaks, and last the alignment of assignments.
-    public static string Format(string text, EditorFormattingOptions? formatting = null)
+    public static string Format(string text, EditorFormattingOptions? formatting = null) =>
+        FormatFrom(text, 0, formatting);
+
+    // Formats text that starts inside `startDepth` open blocks, so a selected part of a document keeps its indentation.
+    // The token check compares against the text itself, so a selection is only accepted when its tokens are unchanged.
+    public static string FormatFrom(string text, int startDepth, EditorFormattingOptions? formatting = null)
     {
         formatting ??= EditorFormattingOptions.Default;
 
@@ -49,7 +54,7 @@ public class DocumentFormattingHandler(BufferManager bufferManager, IEditorConfi
         lines = PlaceOpenBraces(lines, formatting);
         lines = TidyEmptyLines(lines, formatting);
 
-        var output = Layout(lines, formatting);
+        var output = Layout(lines, formatting, startDepth);
 
         if (formatting.AlignAssignments)
             output = AlignAssignments(output);
@@ -301,10 +306,10 @@ public class DocumentFormattingHandler(BufferManager bufferManager, IEditorConfi
 
     // Lays the lines out: indentation by brace depth, `case` labels, blank lines between top-level declarations, the
     // token spacing, and line breaks for lines that are too long.
-    private static List<string> Layout(List<string> lines, EditorFormattingOptions formatting)
+    private static List<string> Layout(List<string> lines, EditorFormattingOptions formatting, int startDepth)
     {
         var output = new List<string>();
-        var depth = 0;
+        var depth = startDepth;
         var blocks = new List<bool>();
         var caseOpen = false;
 
