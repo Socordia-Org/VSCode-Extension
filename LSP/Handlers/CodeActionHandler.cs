@@ -32,7 +32,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
 
             foreach (var provider in registry.FixesFor(finding.Descriptor.Id))
             {
-                foreach (var fix in provider.Fix(finding, text))
+                foreach (var fix in ProjectWide(provider, finding, text, workspace, uri.GetFileSystemPath()))
                 {
                     actions.Add(new CommandOrCodeAction(new CodeAction
                     {
@@ -41,14 +41,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
                         Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, resolved)),
                         Edit = new WorkspaceEdit
                         {
-                            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                            {
-                                [uri] = fix.Changes.Select(change => new TextEdit
-                                {
-                                    NewText = change.NewText,
-                                    Range = workspace.RangeOf(buffer, (change.Start, change.End))
-                                })
-                            }
+                            Changes = FixEdits(uri, buffer, fix)
                         }
                     }));
                 }
@@ -205,5 +198,69 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             CodeActionKinds = new Container<CodeActionKind>(CodeActionKind.QuickFix, CodeActionKind.Refactor)
         };
+    }
+
+    // The edits of a fix per document: the current document through its own changes, and every other document a fix
+    // names through its OtherDocuments, with ranges taken from that document's own text.
+    private Dictionary<DocumentUri, IEnumerable<TextEdit>> FixEdits(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer,
+        CodeFix fix)
+    {
+        var changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+        {
+            [uri] = fix.Changes.Select(change => new TextEdit
+            {
+                NewText = change.NewText,
+                Range = workspace.RangeOf(buffer, (change.Start, change.End))
+            }).ToList()
+        };
+
+        if (fix.OtherDocuments is null)
+            return changes;
+
+        foreach (var (path, edits) in fix.OtherDocuments)
+        {
+            var documentUri = DocumentUri.FromFileSystemPath(path);
+            changes[documentUri] = edits.Select(change => new TextEdit
+            {
+                NewText = change.NewText,
+                Range = workspace.RangeOf(path, (change.Start, change.End))
+            }).ToList();
+        }
+
+        return changes;
+    }
+
+    // A rename changes every reference to the declaration. The current document keeps the edits the fix gives it; every
+    // other document gets its references here, found by name as the rename request finds top-level declarations.
+    private static IEnumerable<CodeFix> ProjectWide(ICodeFixProvider provider, Finding finding, string text,
+        Workspace workspace, string currentDocument)
+    {
+        foreach (var fix in provider.Fix(finding, text))
+        {
+            yield return fix.Title.StartsWith("Rename to", StringComparison.Ordinal)
+                ? WithReferences(fix, finding, workspace, currentDocument)
+                : fix;
+        }
+    }
+
+    private static CodeFix WithReferences(CodeFix rename, Finding finding, Workspace workspace, string currentDocument)
+    {
+        var oldName = finding.Message.Split('\'')[1];
+        var others = new Dictionary<string, IReadOnlyList<TextChange>>(StringComparer.OrdinalIgnoreCase);
+
+        // Every use of the name in an open document, outside comments and literals; the declarations are left to the rename itself.
+        var declarations = workspace.FindReferencesTo(oldName).ToList();
+        foreach (var (document, span) in workspace.FindUsages(oldName, declarations))
+        {
+            if (string.Equals(document, currentDocument, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!others.TryGetValue(document, out var list))
+                others[document] = list = [];
+
+            ((List<TextChange>)list).Add(new TextChange(span.Start, span.End, finding.Data!));
+        }
+
+        return others.Count == 0 ? rename : rename with { OtherDocuments = others };
     }
 }
