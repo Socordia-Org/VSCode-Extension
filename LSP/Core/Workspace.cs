@@ -185,8 +185,8 @@ public class Workspace(BufferManager bufferManager)
         if (FindSpan(text, node, name) is { } found)
             return found;
 
-        // A member parsed inside a type body can have no span of its own, so the name is looked up in the span of
-        // the nearest enclosing declaration. The declaration comes before any use, so its name is found first.
+        // A node the parser recorded no span for is looked up in the span of the nearest enclosing declaration. The
+        // declaration comes before any use, so its name is found first.
         for (var ancestor = node.Parent; ancestor is not null; ancestor = ancestor.HasParent ? ancestor.Parent : null)
         {
             if (FindSpan(text, ancestor, name) is { } enclosing)
@@ -204,9 +204,13 @@ public class Workspace(BufferManager bufferManager)
         return TextSearch.FindWord(text, name, from ?? span.Start, span.End);
     }
 
-    // Parameters carry no span of their own, so they are matched in order inside the function's parameter list.
+    // The parser records the parameter's own text, so its name is searched only there. Input that predates that or
+    // comes from a generated node falls back to matching the parameters in order.
     private static (int Start, int End)? SpanOfParameter(CompilationUnit unit, ParameterDeclaration parameter)
     {
+        if (parameter.Span is not null && FindSpan(unit.Document.Text, parameter, parameter.Name) is { } inOwn)
+            return inOwn;
+
         if (parameter.Parent is not Signature signature)
             return FindSpan(unit.Document.Text, parameter, parameter.Name);
 
