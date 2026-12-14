@@ -11,6 +11,9 @@ public sealed class AnalysisSettings
 
     public HashSet<string> DisabledRules { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    // Whether the editor wants the reference count above every declaration. On unless the editor turns it off.
+    public bool ReferencesCodeLens { get; set; } = true;
+
     public bool IsEnabled(string ruleId) => !DisabledRules.Contains(ruleId);
 
     // Reads the "disabledRules" array from the initialization options. A missing or malformed value falls back to
@@ -23,10 +26,14 @@ public sealed class AnalysisSettings
             return WithDefaults(settings);
 
         var json = options is JsonElement element ? element : JsonSerializer.SerializeToElement(options);
-        if (json.ValueKind != JsonValueKind.Object || !json.TryGetProperty("disabledRules", out var rules))
+        if (json.ValueKind != JsonValueKind.Object)
             return WithDefaults(settings);
 
-        if (rules.ValueKind != JsonValueKind.Array)
+        if (json.TryGetProperty("referencesCodeLens", out var lens)
+            && lens.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            settings.ReferencesCodeLens = lens.GetBoolean();
+
+        if (!json.TryGetProperty("disabledRules", out var rules) || rules.ValueKind != JsonValueKind.Array)
             return WithDefaults(settings);
 
         foreach (var rule in rules.EnumerateArray())

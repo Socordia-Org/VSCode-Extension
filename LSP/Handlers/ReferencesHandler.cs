@@ -17,9 +17,12 @@ public class ReferencesHandler(BufferManager bufferManager, Workspace workspace)
         if (buffer is null || identifier is null)
             return Task.FromResult<LocationContainer?>(null);
 
+        // The definition and its uses, which is what the reference count above the declaration counts.
+        (string Document, (int Start, int End) Span)[] definitions = [.. workspace.FindReferencesTo(identifier)];
+
         Location[] locations =
         [
-            .. workspace.FindReferencesTo(identifier)
+            .. definitions.Concat(workspace.FindUsages(identifier, definitions))
                 .Select(match => new Location
                 {
                     Uri = DocumentUri.FromFileSystemPath(match.Document),

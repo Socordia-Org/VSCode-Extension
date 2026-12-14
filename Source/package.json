@@ -119,6 +119,11 @@
             "SOC007"
           ],
           "description": "Analysis rules to turn off. Each entry is a rule id, such as SOC003."
+        },
+        "socordia.referencesCodeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the number of references above every declaration, as the C# extension does."
         }
       }
     }

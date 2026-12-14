@@ -62,6 +62,93 @@ public static class TextSearch
         return null;
     }
 
+    // Every whole-word occurrence of the name that is code and not comment or text. One pass over the document, so
+    // counting the uses of a name stays linear in its length.
+    public static IEnumerable<(int Start, int End)> FindWords(string text, string name)
+    {
+        if (name.Length == 0)
+            yield break;
+
+        var state = ScanState.Code;
+        var i = 0;
+
+        while (i < text.Length)
+        {
+            var c = text[i];
+
+            switch (state)
+            {
+                case ScanState.LineComment:
+                    if (c == '\n')
+                        state = ScanState.Code;
+                    break;
+
+                case ScanState.BlockComment:
+                    if (c == '*' && i + 1 < text.Length && text[i + 1] == '/')
+                    {
+                        state = ScanState.Code;
+                        i++;
+                    }
+
+                    break;
+
+                case ScanState.String:
+                    if (c == '\\')
+                        i++;
+                    else if (c == '"')
+                        state = ScanState.Code;
+                    break;
+
+                case ScanState.Char:
+                    if (c == '\\')
+                        i++;
+                    else if (c == '\'')
+                        state = ScanState.Code;
+                    break;
+
+                default:
+                    if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+                    {
+                        state = ScanState.LineComment;
+                        i++;
+                        break;
+                    }
+
+                    if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+                    {
+                        state = ScanState.BlockComment;
+                        i++;
+                        break;
+                    }
+
+                    if (c == '"')
+                    {
+                        state = ScanState.String;
+                        break;
+                    }
+
+                    if (c == '\'')
+                    {
+                        state = ScanState.Char;
+                        break;
+                    }
+
+                    if (IsIdentifierStart(c) && (i == 0 || !IsIdentifierPart(text[i - 1]))
+                        && string.CompareOrdinal(text, i, name, 0, name.Length) == 0
+                        && IsBoundary(text, i + name.Length))
+                    {
+                        yield return (i, i + name.Length);
+                        i += name.Length;
+                        continue;
+                    }
+
+                    break;
+            }
+
+            i++;
+        }
+    }
+
     // True when the offset lies in a comment or a string/char literal, where a word is text and not a name.
     public static bool IsInTriviaOrLiteral(string text, int offset)
     {

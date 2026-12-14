@@ -135,6 +135,33 @@ public class Workspace(BufferManager bufferManager)
         }
     }
 
+    // Every whole-word use of the name in the open buffers, outside comments and literals. The places that declare
+    // the name are no uses of it, so they are filtered out here - `declarations` names them; without it the
+    // top-level declarations of that name are used.
+    // The search is lexical, so a local declaration that hides the name still counts as a use.
+    public IEnumerable<(string Document, (int Start, int End) Span)> FindUsages(string name,
+        IEnumerable<(string Document, (int Start, int End) Span)>? declarations = null)
+    {
+        if (name.Length == 0)
+            yield break;
+
+        var declared = (declarations ?? FindReferencesTo(name))
+            .GroupBy(reference => reference.Document)
+            .ToDictionary(group => group.Key, group => group.Select(reference => reference.Span).ToArray());
+
+        foreach (var unit in bufferManager.GetBuffers())
+        {
+            var text = unit.Document.Text;
+            var skip = declared.GetValueOrDefault(unit.Document.Name, []);
+
+            foreach (var found in TextSearch.FindWords(text, name))
+            {
+                if (!skip.Contains(found))
+                    yield return (unit.Document.Name, found);
+            }
+        }
+    }
+
     // The document a node belongs to, or null when it is not part of an open buffer. A generated node was moved
     // into the tree of the type, so the node it was generated from is asked instead.
     public CompilationUnit? UnitOf(AstNode node)

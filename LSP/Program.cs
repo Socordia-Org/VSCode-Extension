@@ -13,10 +13,18 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
-        var server = await LanguageServer.From(options =>
+        var server = await CreateServer(Console.OpenStandardInput(), Console.OpenStandardOutput());
+
+        await server.WasShutDown;
+    }
+
+    // The server wired to the given streams. The editor passes the console; a test drives it in memory.
+    public static Task<LanguageServer> CreateServer(Stream input, Stream output)
+    {
+        return LanguageServer.From(options =>
             options
-                .WithInput(Console.OpenStandardInput())
-                .WithOutput(Console.OpenStandardOutput())
+                .WithInput(input)
+                .WithOutput(output)
                 .WithLoggerFactory(new LoggerFactory())
                 .AddDefaultLoggingProvider()
                 .WithServices(ConfigureServices)
@@ -34,10 +42,8 @@ public static class Program
                 .WithHandler<SemanticTokensHandler>()
                 .WithHandler<SignatureHelpHandler>()
                 .WithHandler<CodeActionHandler>()
-                .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" })
-        );
-
-        await server.WasShutDown;
+                .WithHandler<CodeLensHandler>()
+                .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 
     private static void ConfigureServices(IServiceCollection services)
@@ -49,6 +55,7 @@ public static class Program
         services.AddSingleton<AnalyzerRegistry>();
         services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisRunner>();
+        services.AddSingleton<UiCulture>();
         services.AddSingleton<IOnLanguageServerInitialized, SettingsInitializer>();
     }
 }
