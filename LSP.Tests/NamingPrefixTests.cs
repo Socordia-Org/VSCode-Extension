@@ -19,11 +19,12 @@ public class NamingPrefixTests
         return context.Findings;
     }
 
-    private static IReadOnlyDictionary<string, string> Rule(string kind, string prefix, string casing = "") =>
+    private static IReadOnlyDictionary<string, string> Rule(string kind, string prefix, string casing = "", string suffix = "") =>
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [$"socordia_naming.{kind}.prefix"] = prefix,
-            [$"socordia_naming.{kind}.casing"] = casing
+            [$"socordia_naming.{kind}.casing"] = casing,
+            [$"socordia_naming.{kind}.suffix"] = suffix
         };
 
     [Fact]
@@ -126,5 +127,36 @@ public class NamingPrefixTests
         }
 
         Assert.Equal("class Point { }\nfunc make() -> Point { return 1; }\n", result);
+    }
+
+    [Fact]
+    public void Suffix_IsAddedWhenMissing()
+    {
+        var finding = Assert.Single(Run("class Point { }\n", Rule("class", "", "", "Node")));
+
+        Assert.Equal("PointNode", finding.Data);
+    }
+
+    [Fact]
+    public void Suffix_IsNotAddedTwice()
+    {
+        Assert.Empty(Run("class PointNode { }\n", Rule("class", "", "", "Node")));
+    }
+
+    // The suffix stays as written, and the casing applies to the part between the prefix and the suffix.
+    [Fact]
+    public void PrefixSuffixAndCasing_EachKeepTheirPlace()
+    {
+        var finding = Assert.Single(Run("class point { }\n", Rule("class", "C", "pascal", "Node")));
+
+        Assert.Equal("CPointNode", finding.Data);
+    }
+
+    // The suffix is not part of the casing: `myNode` already ends in its suffix, so only `my` is cased and nothing
+    // is reported. The suffix does not turn into `node_Node`.
+    [Fact]
+    public void Suffix_IsNotPartOfTheCasing()
+    {
+        Assert.Empty(Run("class myNode { }\n", Rule("class", "", "snake", "Node")));
     }
 }

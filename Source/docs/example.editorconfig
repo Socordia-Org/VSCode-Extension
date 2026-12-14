@@ -97,26 +97,36 @@ socordia_diagnostic.SOC018.severity = suggestion
 socordia_diagnostic.SOC019.severity = suggestion
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
-# prefix: the text the name starts with. casing: the casing of the rest - pascal, camel, snake or upper_snake.
+# prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
+# pascal, camel, snake or upper_snake.
 # An empty value means no rule for that setting.
 socordia_naming.class.prefix =
 socordia_naming.class.casing =
+socordia_naming.class.suffix =
 socordia_naming.struct.prefix =
 socordia_naming.struct.casing =
+socordia_naming.struct.suffix =
 socordia_naming.union.prefix =
 socordia_naming.union.casing =
+socordia_naming.union.suffix =
 socordia_naming.interface.prefix =
 socordia_naming.interface.casing =
+socordia_naming.interface.suffix =
 socordia_naming.enum.prefix =
 socordia_naming.enum.casing =
+socordia_naming.enum.suffix =
 socordia_naming.function.prefix =
 socordia_naming.function.casing =
+socordia_naming.function.suffix =
 socordia_naming.property.prefix =
 socordia_naming.property.casing =
+socordia_naming.property.suffix =
 socordia_naming.field.prefix =
 socordia_naming.field.casing =
+socordia_naming.field.suffix =
 socordia_naming.variable.prefix =
 socordia_naming.variable.casing =
+socordia_naming.variable.suffix =
 # Applies to every diagnostic without its own entry above. Commented out so the defaults apply.
 # socordia_analyzer_diagnostic.severity = warning
 
