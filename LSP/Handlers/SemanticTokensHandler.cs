@@ -193,21 +193,29 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         foreach (var node in Descendants(buffer.Declarations))
         {
-            var name = node switch
+            // The `includes` clause keeps its names in a list of its own, not among the children of the declaration, so
+            // a mixin of a library is reached through the declaration that includes it.
+            var names = node switch
             {
-                SimpleTypeName simple => simple.Name,
-                BinaryOperatorExpression { Operator: "::", Left: Identifier type } => type.Name,
-                _ => null
+                SimpleTypeName simple => [simple.Name],
+                BinaryOperatorExpression { Operator: "::" } access when TypeNameOf(access.Left) is { } type => [type],
+                ClassDeclaration type => type.Includes.Select(reference => reference.Name).ToList(),
+                ImplementationDeclaration implementation =>
+                    implementation.Includes.Select(reference => reference.Name).ToList(),
+                _ => []
             };
 
-            // A primitive takes its color from the grammar, and a name of the document from the declarations above.
-            if (name is null || LanguageTypes.Contains(name) || locallyDeclared.ContainsKey(name))
-                continue;
+            foreach (var name in names)
+            {
+                // A primitive takes its color from the grammar, and a name of the document from the declarations above.
+                if (LanguageTypes.Contains(name) || locallyDeclared.ContainsKey(name))
+                    continue;
 
-            if (!Utils.DeclaresType(name, assemblies))
-                continue;
+                if (!Utils.DeclaresType(name, assemblies))
+                    continue;
 
-            libraryTypes.Add(name);
+                libraryTypes.Add(name);
+            }
         }
 
         foreach (var access in Descendants(buffer.Declarations).OfType<BinaryOperatorExpression>())
@@ -281,6 +289,15 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         }
 
         return Task.FromResult<SemanticTokens?>(new SemanticTokens { Data = Encode(tokens).ToImmutableArray() });
+    }
+
+    // The type a `::` names, as the last segment of a possibly qualified path: `System.IO.BinaryReader` is the library
+    // type `BinaryReader`.
+    private static string? TypeNameOf(AstNode left)
+    {
+        var path = ModuleNames.PathOf(left);
+
+        return path.Length == 0 ? null : path[(path.LastIndexOf('.') + 1)..];
     }
 
     // The names the document declares and the way the editor shows them: a type reads as `class`, a function and a

@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.89 – 2026-12-14
+
+### Fixed
+- `mixin`, `includes` and `requires` are keywords of the grammar, so they no longer read as names.
+- `$rule`, `$code`, `$fields`, `$field`, `$fieldType`, `$elementType`, `$value` and `$<parameter>` stand out as placeholders.
+- A type named by a qualified path keeps its class color: `System.IO.BinaryReader::new(stream)`.
+- The name in an `includes` clause is a class also when the mixin comes from a referenced library.
 ## 1.0.88 – 2026-12-14
 
 Language server rebuilt from the compiler at `4dccfce7`.

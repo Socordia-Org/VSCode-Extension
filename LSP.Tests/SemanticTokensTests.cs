@@ -288,6 +288,42 @@ public class SemanticTokensTests : IDisposable
         Assert.All(tokens, token => Assert.Equal("property", token.Type));
     }
 
+    // A type named by a qualified path is a class: `System.IO.BinaryReader::new(stream)` reads the way it does in C#.
+    [Fact]
+    public void QualifiedRuntimeType_IsPainted()
+    {
+        const string source = """
+            func read(stream: obj)
+            {
+                let reader = System.IO.BinaryReader::new(stream);
+            }
+            """;
+
+        var tokens = Named(source, "BinaryReader");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("class", token.Type));
+    }
+
+    // A mixin of a library is a type of that library, so the name in an `includes` clause is painted like one.
+    [Fact]
+    public void MixinOfALibrary_IsPaintedAtTheIncludesClause()
+    {
+        const string source = """
+            class Pipe includes Print
+            {
+                let X: i32;
+            }
+            """;
+
+        var document = InProject(source, typeof(Library.Print).Assembly.Location);
+
+        var tokens = Named(document, source, "Print");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("class", token.Type));
+    }
+
     // The free functions of a module stand in its `Globals` type in the library, so the call of one is a function.
     [Fact]
     public void LibraryFreeFunction_IsPaintedAtTheCall()
