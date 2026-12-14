@@ -53,7 +53,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             Label = signature.Declaration,
             Parameters = new Container<ParameterInformation>(
                 [.. signature.Parameters.Select(label => new ParameterInformation { Label = label })]),
-            Documentation = FunctionCatalog.DocumentationFor(signature.Declaration, signature.Module)
+            Documentation = DocumentationOf(signature)
         }).ToList();
 
         var activeParameterInSignature = Math.Min(activeParameter,
@@ -67,6 +67,19 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         });
     }
 
+    // The documentation under the signature: its XML doc comment when there is one, and the module it comes from.
+    // The signature itself is the label above, so it is not repeated in the documentation.
+    private static StringOrMarkupContent? DocumentationOf(FunctionSignature signature)
+    {
+        var text = string.IsNullOrEmpty(signature.Documentation) ? null : signature.Documentation;
+
+        if (!string.IsNullOrEmpty(signature.Module))
+            text = text is null ? $"Module: `{signature.Module}`" : $"{text}\n\nModule: `{signature.Module}`";
+
+        return text is null
+            ? null
+            : new StringOrMarkupContent(new MarkupContent { Kind = MarkupKind.Markdown, Value = text });
+    }
     // Returns the identifier before the innermost unclosed '(' and the number of commas between that '(' and the
     // cursor. The identifier's start is returned too, so a member call can find its receiver.
     private static (string? Callee, int ActiveParameter, int CalleeStart) FindCall(string text, int offset)

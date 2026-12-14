@@ -77,8 +77,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
         if (node is not Declaration declaration)
             return null;
 
-        return declaration.DocCommentOrDefault
-            ?.Document.DocumentElement?.InnerText.Trim();
+        return DocComments.Text(declaration);
     }
 
     private ResolvedSymbol? TryResolveMember(CompilationUnit unit, AstNode? cursorNode, string name)

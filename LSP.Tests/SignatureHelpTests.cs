@@ -1,0 +1,72 @@
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Document;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Core;
+using Socordia.LSP.Handlers;
+using Xunit;
+
+namespace Socordia.LSP.Tests;
+
+// The signature help shows a function once, with its XML doc comment below it. Elements without text of their own,
+// such as `paramref`, still name what they refer to.
+public class SignatureHelpTests
+{
+    private const string Path = @"C:\project\main.scs";
+
+    private static async Task<SignatureHelp?> HelpAtCall(string text)
+    {
+        var buffers = new BufferManager();
+        var parser = new DocumentParser(buffers, _ => []);
+        var uri = DocumentUri.FromFileSystemPath(Path);
+        buffers.AddOrUpdateBuffer(uri, parser.Parse(Path, text));
+        var workspace = new Workspace(buffers);
+
+        var lines = text.Split('\n');
+        var position = new Position(lines.Length - 1, lines[^1].Length);
+
+        return await new SignatureHelpHandler(buffers, workspace).Handle(
+            new SignatureHelpParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = uri },
+                Position = position
+            }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Signature_ShowsTheDocComment_AndNotTheSignatureTwice()
+    {
+        var text = """
+            /// <summary>Says hello.</summary>
+            /// <param name="k">The count.</param>
+            func helloWorld(k: i32) -> i32 { return k; }
+            func main() { helloWorld(
+            """;
+
+        var help = await HelpAtCall(text);
+
+        Assert.NotNull(help);
+        var signature = Assert.Single(help!.Signatures!);
+        Assert.Equal("func helloWorld(k: i32): i32", signature.Label);
+
+        var documentation = (signature.Documentation?.MarkupContent.Value) ?? string.Empty;
+        Assert.Contains("Says hello.", documentation);
+        Assert.Contains("**k**: The count.", documentation);
+        Assert.DoesNotContain("func helloWorld", documentation);
+    }
+
+    [Fact]
+    public async Task ParamRef_KeepsTheNameInTheDocComment()
+    {
+        var text = """
+            /// <summary>Says hello to <paramref name="k"/>.</summary>
+            func helloWorld(k: i32) -> i32 { return k; }
+            func main() { helloWorld(
+            """;
+
+        var help = await HelpAtCall(text);
+
+        var documentation = help!.Signatures!.Single().Documentation?.MarkupContent.Value ?? string.Empty;
+        Assert.Contains("Says hello to `k`.", documentation);
+    }
+}
