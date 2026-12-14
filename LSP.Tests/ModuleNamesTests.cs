@@ -53,6 +53,7 @@ public class ModuleNamesTests
     [Fact]
     public void WildcardImport_CoversTheNamespacesOfTheLibraries()
     {
+        ModuleNamesLink.Connect();
         var use = Unit("import Socordia.LSP.Tests.Library.*;\n");
 
         var imports = ModuleNames.ImportedModules(use, [use], [typeof(Library.Deep.Globals).Assembly.Location]);

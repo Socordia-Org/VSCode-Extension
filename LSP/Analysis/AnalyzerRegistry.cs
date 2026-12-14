@@ -17,37 +17,20 @@ public sealed class AnalyzerRegistry
 
     public AnalyzerRegistry()
     {
-        _analyzers.Add(new MissingImportAnalyzer());
+        _analyzers.AddRange(BuiltIn.All);
         _fixes.Add(new MissingImportCodeFix());
-
-        _analyzers.Add(new DuplicateImportAnalyzer());
         _fixes.Add(new DuplicateImportCodeFix());
-        _analyzers.Add(new UnusedImportAnalyzer());
         _fixes.Add(new UnusedImportCodeFix());
-        _analyzers.Add(new MissingReturnTypeAnalyzer());
-        _analyzers.Add(new UnusedLocalAnalyzer());
         _fixes.Add(new UnusedLocalCodeFix());
-        _analyzers.Add(new UnreachableCodeAnalyzer());
         _fixes.Add(new UnreachableCodeCodeFix());
-        _analyzers.Add(new MissingDocCommentAnalyzer());
         _fixes.Add(new AddDocCommentCodeFix());
-        _analyzers.Add(new MixedOperatorsAnalyzer());
         _fixes.Add(new MixedOperatorsCodeFix());
-
-        _analyzers.Add(new UnusedParameterAnalyzer());
         _fixes.Add(new UnusedParameterCodeFix());
-        _analyzers.Add(new EmptyBlockAnalyzer());
-        _analyzers.Add(new ShadowedLocalAnalyzer());
-        _analyzers.Add(new MagicNumberAnalyzer());
-        _analyzers.Add(new ModuleNameAnalyzer());
-        _analyzers.Add(new UnusedFunctionAnalyzer());
-
-        _analyzers.Add(new UnsortedImportsAnalyzer());
         _fixes.Add(new UnsortedImportsCodeFix());
-        _analyzers.Add(new ExtraBlankLinesAnalyzer());
         _fixes.Add(new ExtraBlankLinesCodeFix());
-        _analyzers.Add(new TrailingWhitespaceAnalyzer());
-        _analyzers.Add(new NamingPrefixAnalyzer());
+        _fixes.Add(new TrailingWhitespaceCodeFix());
+        _fixes.Add(new NamingPrefixCodeFix());
+
         _fixes.Add(new NamingPrefixCodeFix());
         _fixes.Add(new TrailingWhitespaceCodeFix());
 

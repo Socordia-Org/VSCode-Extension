@@ -1,4 +1,4 @@
-﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.Core.CompilerService;
 using Socordia.LSP.Core;
 using System.Reflection;
@@ -68,6 +68,8 @@ public static class Utils
         }
     }
 
+    // Registers the index with the shared module rules. Done in the static constructor, so every path that reads the
+    // namespaces of a library - the server, the tests and the analyzers alike - sees the same index.
     // The namespaces the core libraries and the project's libraries declare, for import completion. The index is
     // shared with the type-name lookup, so each assembly is read only once.
     public static IEnumerable<string> KnownNamespaces(IEnumerable<string> projectAssemblies)

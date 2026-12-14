@@ -14,6 +14,7 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        ModuleNamesLink.Connect();
         var server = await CreateServer(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
         await server.WasShutDown;
