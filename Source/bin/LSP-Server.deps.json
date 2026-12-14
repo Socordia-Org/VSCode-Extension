@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v11.0": {
-      "LSP-Server/1.0.87-mixins.1": {
+      "LSP-Server/1.0.87": {
         "dependencies": {
           "Microsoft.Build": "18.13.1",
           "OmniSharp.Extensions.LanguageServer": "0.19.11",
@@ -494,7 +494,7 @@
     }
   },
   "libraries": {
-    "LSP-Server/1.0.87-mixins.1": {
+    "LSP-Server/1.0.87": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
