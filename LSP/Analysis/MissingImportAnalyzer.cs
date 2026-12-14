@@ -18,7 +18,14 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
     public void Analyze(AnalysisContext context)
     {
         var declared = DeclaredNames(context.Unit.Declarations);
-        var imported = ModuleNames.ImportsOf(context.Unit).ToHashSet(StringComparer.Ordinal);
+
+        // A wildcard import covers the namespaces below its path, so the namespace that provides the type may not be
+        // spelled out itself.
+        var imports = context.Unit.Declarations.Children.OfType<ImportStatement>()
+            .Select(import => (Path: ModuleNames.PathOf(import.Expression), import.Wildcard))
+            .Where(import => import.Path.Length > 0)
+            .Append((ModuleNames.ImplicitSystem, false))
+            .ToList();
 
         foreach (var typeName in UsedSimpleTypeNames(context.Unit.Declarations))
         {
@@ -27,7 +34,7 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
 
             // The name is already reachable through an import, so there is nothing to report.
             var providers = context.NamespacesOf(typeName.Name).ToList();
-            if (providers.Count == 0 || providers.Any(imported.Contains))
+            if (providers.Count == 0 || providers.Any(provider => imports.Any(import => Covers(import, provider))))
                 continue;
 
             // Type names carry no span of their own, so the span of the statement that uses them is searched for the name.
@@ -40,6 +47,12 @@ public sealed class MissingImportAnalyzer : IDiagnosticAnalyzer
                 data: providers[0]);
         }
     }
+
+    // A wildcard import covers the namespace itself and the ones below it, a plain one only its own.
+    private static bool Covers((string Path, bool Wildcard) import, string @namespace) =>
+        import.Wildcard
+            ? @namespace == import.Path || @namespace.StartsWith(import.Path + ".", StringComparison.Ordinal)
+            : @namespace == import.Path;
 
     // The span of the nearest ancestor that has one, narrowed to the occurrence of the name inside that text.
     private static (int Start, int End)? SpanOf(AnalysisContext context, AstNode node)

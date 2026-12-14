@@ -308,4 +308,43 @@ public class SemanticTokensTests : IDisposable
         Assert.NotEmpty(tokens);
         Assert.All(tokens, token => Assert.Equal("function", token.Type));
     }
+
+    // A wildcard import reaches the namespaces below its path, so a function of a sub-module is a function too.
+    [Fact]
+    public void WildcardImport_ReachesTheSubModules()
+    {
+        const string source = """
+            import Socordia.LSP.Tests.Library.*;
+
+            func main()
+            {
+                DeepAnswer();
+            }
+            """;
+
+        var document = InProject(source, typeof(Library.Deep.Globals).Assembly.Location);
+
+        var tokens = Named(document, source, "DeepAnswer");
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.Equal("function", token.Type));
+    }
+
+    // Without the star the sub-module stays out of reach, so the name keeps the color of the grammar.
+    [Fact]
+    public void PlainImport_DoesNotReachTheSubModules()
+    {
+        const string source = """
+            import Socordia.LSP.Tests.Library;
+
+            func main()
+            {
+                DeepAnswer();
+            }
+            """;
+
+        var document = InProject(source, typeof(Library.Deep.Globals).Assembly.Location);
+
+        Assert.Empty(Named(document, source, "DeepAnswer"));
+    }
 }

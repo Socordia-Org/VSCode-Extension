@@ -37,7 +37,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
             // A free function of an imported module can live in a referenced library, which has no source
             // declaration in the editor, so its signature is read from the assembly metadata.
             var library = FunctionCatalog.FromAssemblies(
-                    workspace.AssembliesFor(buffer.Document.Name), ModuleNames.ImportsOf(buffer), identifier)
+                    workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), identifier)
                 .ToList();
 
             return Task.FromResult(library.Count == 0

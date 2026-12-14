@@ -20,6 +20,28 @@ public static class ModuleNames
             .Append(ImplicitSystem)
             .Distinct(StringComparer.Ordinal);
 
+    // The namespaces the document can name a type or a function from. A wildcard import stands for the namespaces
+    // below its path, which only the referenced libraries can tell.
+    public static IEnumerable<string> NamespacesOf(CompilationUnit unit, IEnumerable<string> assemblies) =>
+        unit.Declarations.Children.OfType<ImportStatement>()
+            .SelectMany(statement => Expand(PathOf(statement.Expression), statement.Wildcard, assemblies))
+            .Append(ImplicitSystem)
+            .Distinct(StringComparer.Ordinal);
+
+    private static IEnumerable<string> Expand(string path, bool wildcard, IEnumerable<string> assemblies)
+    {
+        if (path.Length == 0)
+            return [];
+
+        if (!wildcard)
+            return [path];
+
+        var below = Utils.KnownNamespaces(assemblies)
+            .Where(ns => ns.StartsWith(path + ".", StringComparison.Ordinal));
+
+        return [path, .. below];
+    }
+
     public const string ImplicitSystem = "System";
 
     // Flattens the chain of identifiers the parser builds for a dotted name such as `Socordia.Base.Units`.

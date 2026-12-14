@@ -26,7 +26,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         // libraries. A member call resolves the overloads through the type of its receiver.
         var freeOverloads = FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), callee)
             .Concat(FunctionCatalog.FromAssemblies(
-                workspace.AssembliesFor(buffer.Document.Name), ModuleNames.ImportsOf(buffer), callee))
+                workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), callee))
             .DistinctBy(signature => (signature.Detail, signature.Module))
             .ToList();
 

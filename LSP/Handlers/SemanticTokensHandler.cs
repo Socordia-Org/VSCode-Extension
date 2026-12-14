@@ -227,7 +227,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         }
 
         // A free function of a library stands in the `Globals` type of its module, which the document has to import.
-        var imports = ModuleNames.ImportsOf(buffer).ToList();
+        var imports = ModuleNames.NamespacesOf(buffer, assemblies).ToList();
         HashSet<string> freeFunctions = new(StringComparer.Ordinal);
 
         if (imports.Count > 0 && assemblies.Count > 0)
