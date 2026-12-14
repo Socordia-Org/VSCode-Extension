@@ -1,6 +1,7 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Core.CompilerService;
 
 namespace Socordia.LSP.Core;
 
@@ -27,26 +28,66 @@ public static class MixinCompletion
         return rest.All(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) || "_,().:$\"'[]".Contains(c));
     }
 
-    public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, IEnumerable<AstNode> enclosing)
+    // The mixins the open documents declare, and those the project's libraries carry a type for. A mixin of the
+    // documents wins over one of a library with the same name, because the compiler expands that one.
+    public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, IEnumerable<AstNode> enclosing,
+        IEnumerable<string> assemblies)
     {
         var kind = KindOf(enclosing);
         var items = new Dictionary<string, CompletionItem>(StringComparer.Ordinal);
 
         foreach (var mixin in units.SelectMany(unit => unit.Declarations.Children.OfType<MixinDeclaration>()))
         {
-            if (kind is not null && mixin.TargetKinds.Count > 0 && !mixin.TargetKinds.Contains(kind))
-                continue;
+            var kinds = KindsOf(mixin.TargetKinds);
+            if (Fits(kinds, kind))
+                items[mixin.Name] = ToItem(mixin.Name, kinds, null);
+        }
 
-            items[mixin.Name] = new CompletionItem
-            {
-                Label = mixin.Name,
-                Kind = CompletionItemKind.Class,
-                Detail = mixin.TargetKinds.Count > 0 ? string.Join(", ", mixin.TargetKinds) : "every kind",
-                LabelDetails = new CompletionItemLabelDetails { Detail = "mixin" }
-            };
+        foreach (var mixin in MixinCatalog.FromAssemblies(assemblies))
+        {
+            if (!items.ContainsKey(mixin.Name) && Fits(mixin.Kinds, kind))
+                items[mixin.Name] = ToItem(mixin.Name, mixin.Kinds, mixin.Namespace);
         }
 
         return items.Values.OrderBy(item => item.Label, StringComparer.Ordinal);
+    }
+
+    // A declaration names its kinds as keywords; without a `for` clause it fits every kind.
+    private static MixinKinds KindsOf(IReadOnlyList<string> kinds)
+    {
+        var value = MixinKinds.None;
+        foreach (var kind in kinds)
+        {
+            value |= MixinKindNames.Parse(kind);
+        }
+
+        return value;
+    }
+
+    private static bool Fits(MixinKinds kinds, string? target) =>
+        target is null || kinds is MixinKinds.None or MixinKinds.Any
+        || kinds.HasFlag(MixinKindNames.Parse(target));
+
+    private static CompletionItem ToItem(string name, MixinKinds kinds, string? ns)
+    {
+        var value = $"```scs\nclass Type includes {name};\n```";
+        if (!string.IsNullOrEmpty(ns))
+            value += $"\n\nNamespace: `{ns}`";
+
+        return new CompletionItem
+        {
+            Label = name,
+            Kind = CompletionItemKind.Class,
+            Detail = kinds is MixinKinds.None or MixinKinds.Any
+                ? "every kind"
+                : string.Join(", ", MixinKindNames.Of(kinds)),
+            LabelDetails = new CompletionItemLabelDetails { Detail = "mixin", Description = ns },
+            Documentation = new StringOrMarkupContent(new MarkupContent
+            {
+                Kind = MarkupKind.Markdown,
+                Value = value
+            })
+        };
     }
 
     // The kind of type the clause belongs to. `implement X includes …` names its type elsewhere, so nothing is

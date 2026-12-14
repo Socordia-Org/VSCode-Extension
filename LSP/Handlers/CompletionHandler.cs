@@ -102,7 +102,8 @@ public class CompletionHandler : ICompletionHandler
         if (MixinCompletion.IsMixinReference(text, request.Position))
         {
             return Task.FromResult(
-                new CompletionList(MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings)));
+                new CompletionList(MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings,
+                    _workspace.AssembliesFor(buffer.Document.Name))));
         }
 
         // `receiver.` offers the members of the receiver's type.
