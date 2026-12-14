@@ -27,6 +27,11 @@ public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
             if (function is ConstructorDefinition or DestructorDefinition or FinalizerDefinition)
                 continue;
 
+            // An operator is named after the symbol it stands for, and the declaration says what it does by its
+            // signature: `operator func add(lhs, rhs) -> Point` needs no sentence beside it.
+            if (function.HasModifier(Modifier.Operator))
+                continue;
+
             // The entry point is exempt: a main function does not need a doc comment.
             if (string.Equals(function.Signature.Name.Name, "main", StringComparison.Ordinal))
                 continue;

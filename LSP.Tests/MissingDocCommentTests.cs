@@ -114,6 +114,34 @@ public class MissingDocCommentTests
         Assert.Empty(Analyze(text).Findings);
     }
 
+    // An operator carries its meaning in the symbol it stands for, so it needs no sentence of its own.
+    [Fact]
+    public void Operator_IsNotReported()
+    {
+        const string text = """
+            /// <summary>A pipe.</summary>
+            public class Pipe
+            {
+                let X: i32;
+            }
+
+            implement Pipe
+            {
+                operator func add(lhs: Pipe, rhs: Pipe) -> Pipe
+                {
+                    return lhs;
+                }
+
+                operator func equality(lhs: Pipe, rhs: Pipe) -> bool
+                {
+                    return true;
+                }
+            }
+            """;
+
+        Assert.Empty(Analyze(text).Findings);
+    }
+
     // The fix writes the comment above the annotations, because the parser reads the doc comment before them.
     [Fact]
     public void Fix_AddsTheCommentAboveTheAnnotations()
