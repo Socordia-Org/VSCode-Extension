@@ -4,6 +4,19 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.92 – 2026-12-14
+
+Language server rebuilt from the compiler at `0917f282`.
+
+### Fixed
+- An incomplete file froze the server: the parser kept reading past the end of the document, so a `type Shape = ` while typing, an open brace or an unfinished generic type never ended the parse and the process grew until the editor was unusable. The parse now stops at the last token, and a broken discriminated union, generic type, initializer list, `rules` block or class body recovers instead of looping.
+- Clicking the reference count above a declaration failed with `argument does not match one of these constraints`: the server sent the plain editor command, which only accepts the editor's own types. It sends `socordia.showReferences` now and the extension builds the arguments.
+- Mixed `+` and `*` in one expression was reported as an error; it is a warning now. The severity of a message is passed on as it is, so an info or a hint no longer turns into an error.
+- The formatter put no space before the brace of a declaration; `class Point{` is now `class Point {`.
+
+### Added
+- The missing documentation comment (SOC007) also covers type declarations: a class, struct, interface, enum, union, mixin or bit field without `/// <summary>` is reported, under the keyword that declares it. A constructor, destructor and finalizer stay quiet, because what they do belongs to the comment of the type.
+
 ## 1.0.91 – 2026-12-14
 
 Language server rebuilt from the compiler at `fc1bd53a`.
