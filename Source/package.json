@@ -42,7 +42,8 @@
       {
         "language": "scs",
         "scopeName": "source.sc",
-        "path": "./syntaxes/sc.tmLanguage.json"
+        "path": "./syntaxes/sc.tmLanguage.json",
+        "semanticHighlighting": true
       }
     ],
     "snippets": [

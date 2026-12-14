@@ -22,3 +22,13 @@ that is not known, for example - there is no hint instead of a wrong one.
 
 `socordia.inlayHints.variableTypes` (default `true`) turns it off; `editor.inlayHints.enabled` turns off all the
 hints of the editor, as usual.
+
+## Colors for type and function names
+
+The server answers `textDocument/semanticTokens/full`, so the names the file declares are painted the way the C#
+extension paints them: a type reads as a class, a function or a method as a function, a macro as a macro. The color
+follows the name to the places that use it, which is what makes `Point::new(3, 4)` and `point.Deconstruct(x, y)`
+readable. Comments and string literals are not code, so the same word inside them stays plain.
+
+The colors come from the theme: `class` is the color of a type, `function` the one of a method. A local variable and
+a field keep what the editor's own grammar gives them.

@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
 
@@ -31,9 +32,15 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         var text = buffer.Document.Text;
         var tokens = new List<(int Line, int Character, int Length, int Type)>();
 
+        // The same name can be reached twice, for example through a macro that expands its own template.
+        var painted = new HashSet<(int Offset, int Length)>();
+
         void Add(int offset, int length, int type)
         {
             if (offset < 0 || length <= 0 || offset + length > text.Length)
+                return;
+
+            if (!painted.Add((offset, length)))
                 return;
 
             var start = workspace.RangeOf(buffer, (offset, offset + length)).Start;
@@ -78,15 +85,17 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
                     AddKeyword(span.Start, "unit_group", KeywordToken);
                     AddName(span.Start + "unit_group".Length, span.End, group.Name, TypeToken);
                     break;
+            }
+        }
 
-                default:
-                    var name = Workspace.NameOf(declaration);
-                    if (name is null)
-                        break;
-
-                    // The declaration's span starts at its keyword, so the name is searched in the declaration text.
-                    AddName(span.Start, span.End, name, TypeIndexOf(declaration));
-                    break;
+        // A type or a function is painted where its name is written, not only at the declaration, so a call like
+        // `Point::new(...)` or `point.Deconstruct(...)` reads the way it does in C#. Comments and literals are not
+        // code, so their text stays plain.
+        foreach (var (name, type) in DeclaredNames(buffer))
+        {
+            foreach (var (start, end) in TextSearch.FindWords(text, name))
+            {
+                Add(start, end - start, type);
             }
         }
 
@@ -103,11 +112,32 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         return Task.FromResult<SemanticTokens?>(new SemanticTokens { Data = Encode(tokens).ToImmutableArray() });
     }
 
-    private static int TypeIndexOf(Declaration declaration) => declaration switch
+    // The names the document declares and the way the editor shows them: a type reads as `class`, a function and a
+    // method as `function`, a macro as `macro`. A local and a field keep the color of the editor's own grammar, and a
+    // unit is painted at its declaration, where its `unit` keyword is known too.
+    private static Dictionary<string, int> DeclaredNames(CompilationUnit unit)
+    {
+        var names = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var declaration in unit.Declarations.ThisAndDescendents.OfType<Declaration>())
+        {
+            if (TokenIndexOf(declaration) is not { } type)
+                continue;
+
+            if (Workspace.NameOf(declaration) is { Length: > 0 } name)
+                names.TryAdd(name, type);
+        }
+
+        return names;
+    }
+
+    private static int? TokenIndexOf(Declaration declaration) => declaration switch
     {
         FunctionDefinition => FunctionToken,
         MacroDeclaration => MacroToken,
-        _ => ClassToken
+        ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+            or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration => ClassToken,
+        _ => null
     };
 
     private static IEnumerable<AstNode> Descendants(AstNode node)
