@@ -1,14 +1,17 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using Socordia.Core.CompilerService;
+using Socordia.Core.CompilerService.Templates;
 
 namespace Socordia.LSP.Core;
 
 // A mixin a referenced library declares. The compiler gives every mixin declaration a type of its own and marks it
-// with MixinAttribute, so the mixin is found without the declaration's source, which the expansion removed.
-public sealed record LibraryMixin(string Name, string? Namespace, MixinKinds Kinds);
+// with MixinAttribute, so the mixin is found without the declaration's source, which the expansion removed. The type's
+// `Describe` method returns the template the editor shows and applies.
+public sealed record LibraryMixin(string Name, string? Namespace, MixinKinds Kinds, MixinTemplate? Template);
 
-// Reads the mixins of the project's libraries. Only metadata is read, so no code from a library runs.
+// Reads the mixins of the project's libraries. The template is read by calling the method the compiler wrote, so a
+// library's mixin is known to the editor exactly as the build knows it.
 public static class MixinCatalog
 {
     private const string AttributeName = "Socordia.Core.CompilerService.MixinAttribute";
@@ -46,7 +49,9 @@ public static class MixinCatalog
         var items = new List<LibraryMixin>();
         try
         {
-            foreach (var type in ExportedTypes(Assembly.LoadFrom(path)))
+            var assembly = Assembly.LoadFrom(path);
+
+            foreach (var type in ExportedTypes(assembly))
             {
                 var attribute = type.GetCustomAttributesData()
                     .FirstOrDefault(data => data.AttributeType.FullName == AttributeName);
@@ -54,14 +59,12 @@ public static class MixinCatalog
                 if (attribute is null)
                     continue;
 
-                // The argument is the flags value as an integer, because reading the attribute runs no code of the
-                // library. A mixin without a `for` clause fits every kind and carries the value of Any.
                 var kinds = attribute.ConstructorArguments.Count > 0 &&
                             attribute.ConstructorArguments[0].Value is int value
                     ? (MixinKinds)value
                     : MixinKinds.Any;
 
-                items.Add(new LibraryMixin(type.Name, type.Namespace, kinds));
+                items.Add(new LibraryMixin(type.Name, type.Namespace, kinds, TemplateOf(type)));
             }
         }
         catch (Exception)
@@ -72,6 +75,21 @@ public static class MixinCatalog
         Cache[path] = (stamp, items);
 
         return items;
+    }
+
+    // The template a mixin's type carries. A library built by an older compiler has none, and one whose template cannot
+    // be read leaves the mixin without it.
+    private static MixinTemplate? TemplateOf(Type type)
+    {
+        try
+        {
+            return type.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)
+                ?.Invoke(null, null) as MixinTemplate;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static IEnumerable<Type> ExportedTypes(Assembly assembly)
@@ -85,5 +103,4 @@ public static class MixinCatalog
             return exception.Types.OfType<Type>();
         }
     }
-
 }
