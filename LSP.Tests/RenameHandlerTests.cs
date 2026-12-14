@@ -34,4 +34,37 @@ public class RenameHandlerTests
         Assert.True(edit.Changes.ContainsKey(DocumentUri.FromFileSystemPath(UsingPath)), "use not renamed");
         Assert.All(edit.Changes.Values, edits => Assert.Single(edits));
     }
+
+    // A use in a file the editor has not opened is renamed too: the project is loaded before the search.
+    [Fact]
+    public async Task Rename_ReachesAUseInAFileThatIsNotOpen()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rename_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var declaringPath = Path.Combine(folder, "shapes.scs");
+            var usingPath = Path.Combine(folder, "use.scs");
+            File.WriteAllText(usingPath, "func make() -> point { return 1; }\n");
+
+            var buffers = new BufferManager();
+            var parser = new DocumentParser(buffers, _ => []);
+            buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(declaringPath), parser.Parse(declaringPath, "class point { }\n"));
+            var workspace = new Workspace(buffers);
+
+            var edit = await new RenameHandler(buffers, workspace).Handle(new RenameParams
+            {
+                TextDocument = new TextDocumentIdentifier(DocumentUri.FromFileSystemPath(declaringPath)),
+                Position = new Position(0, 6),
+                NewName = "Point"
+            }, CancellationToken.None);
+
+            Assert.NotNull(edit?.Changes);
+            Assert.True(edit!.Changes!.ContainsKey(DocumentUri.FromFileSystemPath(usingPath)), "unopened use not renamed");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }
