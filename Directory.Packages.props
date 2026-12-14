@@ -10,6 +10,7 @@
 
     <ItemGroup Label="Build">
         <PackageVersion Include="GitVersion.MsBuild" Version="7.0.1"/>
+        <PackageVersion Include="editorconfig" Version="0.18.0"/>
     </ItemGroup>
 
     <ItemGroup Label="Language server and debug adapter">

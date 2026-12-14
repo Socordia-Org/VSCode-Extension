@@ -61,7 +61,6 @@ function createClient(): LanguageClient {
     // Options to control the language client
     let clientOptions: LanguageClientOptions = {
       initializationOptions: {
-        disabledRules: workspace.getConfiguration("socordia").get<string[]>("analysis.disabledRules", ["SOC007"]),
         referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true),
         variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true)
       },
@@ -73,7 +72,11 @@ function createClient(): LanguageClient {
 
       synchronize: {
         configurationSection: "SocordiaLanguageServer",
-        fileEvents: workspace.createFileSystemWatcher("**/*.scs"),
+        // .editorconfig changes are sent too, so the server reloads the severities without a restart.
+        fileEvents: [
+          workspace.createFileSystemWatcher("**/*.scs"),
+          workspace.createFileSystemWatcher("**/.editorconfig"),
+        ],
       },
       outputChannel: output,
     };

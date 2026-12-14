@@ -1,6 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Analysis;
@@ -8,7 +9,8 @@ namespace Socordia.LSP.Analysis;
 // SOC007: a function or a type has no documentation comment.
 public sealed class MissingDocCommentAnalyzer : IDiagnosticAnalyzer
 {
-    public static readonly DiagnosticDescriptor Descriptor = new("SOC007", "Missing doc comment", MessageSeverity.Warning);
+    public static readonly DiagnosticDescriptor Descriptor =
+        new("SOC007", "Missing doc comment", MessageSeverity.Warning, DefaultLevel: ConfiguredSeverity.None);
 
     public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Descriptor];
 

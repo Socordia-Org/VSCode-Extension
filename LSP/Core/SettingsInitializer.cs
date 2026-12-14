@@ -12,11 +12,8 @@ public sealed class SettingsInitializer(AnalysisSettings settings, EditorSetting
     public Task OnInitialized(ILanguageServer server, InitializeParams request, InitializeResult response,
         CancellationToken cancellationToken)
     {
-        var read = AnalysisSettings.FromInitializationOptions(request.InitializationOptions);
-
-        settings.DisabledRules.Clear();
-        foreach (var rule in read.DisabledRules)
-            settings.DisabledRules.Add(rule);
+        settings.ReferencesCodeLens = AnalysisSettings.FromInitializationOptions(request.InitializationOptions)
+            .ReferencesCodeLens;
 
         editor.VariableTypeHints = EditorSettings.FromInitializationOptions(request.InitializationOptions)
             .VariableTypeHints;

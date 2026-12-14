@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Analysis;
+using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -24,8 +25,10 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         var text = buffer.Document.Text;
         var actions = new List<CommandOrCodeAction>();
 
-        foreach (var finding in FindingsIn(buffer, request.Range))
+        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
         {
+            var finding = resolved.Finding;
+
             foreach (var provider in registry.FixesFor(finding.Descriptor.Id))
             {
                 foreach (var fix in provider.Fix(finding, text))
@@ -34,7 +37,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
                     {
                         Title = fix.Title,
                         Kind = CodeActionKind.QuickFix,
-                        Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, finding)),
+                        Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, resolved)),
                         Edit = new WorkspaceEdit
                         {
                             Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
@@ -84,26 +87,29 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return Task.FromResult(request);
     }
 
-    // Findings are computed on demand, so a fix always matches the document the editor shows.
-    private IEnumerable<Finding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Range requested)
+    // Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
+    // no fixes; a silent one keeps its fixes even though it is not in the problems.
+    private IEnumerable<ResolvedFinding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, string filePath,
+        Range requested)
     {
         var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
+        return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
                 module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module))
-            .Where(finding => Overlaps(workspace.RangeOf(buffer, finding.Span), requested));
+            .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
+            .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }
 
-    private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Finding finding)
+    // The diagnostic a fix belongs to. A silent finding is not in the problems, but the editor still needs the
+    // diagnostic on the action, so it is sent as a hint.
+    private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, ResolvedFinding resolved)
     {
         return new Diagnostic
         {
-            Code = finding.Descriptor.Id,
-            Message = finding.Message,
+            Code = resolved.Finding.Descriptor.Id,
+            Message = resolved.Finding.Message,
             Source = "Socordia",
-            Range = workspace.RangeOf(buffer, finding.Span),
-            Severity = finding.Descriptor.Severity == MessageSeverity.Warning
-                ? DiagnosticSeverity.Warning
-                : DiagnosticSeverity.Error
+            Range = workspace.RangeOf(buffer, resolved.Finding.Span),
+            Severity = SeverityMap.Of(resolved.Severity) ?? DiagnosticSeverity.Hint
         };
     }
 

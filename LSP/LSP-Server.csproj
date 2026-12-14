@@ -21,6 +21,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="editorconfig" />
         <PackageReference Include="Microsoft.Build" />
         <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
     </ItemGroup>

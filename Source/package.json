@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.0.93",
+  "version": "1.0.94",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -101,30 +101,10 @@
     "configuration": {
       "title": "Socordia",
       "properties": {
-        "socordia.analysis.disabledRules": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "SOC001",
-              "SOC002",
-              "SOC003",
-              "SOC004",
-              "SOC005",
-              "SOC006",
-              "SOC007",
-              "SOC008"
-            ]
-          },
-          "default": [
-            "SOC007"
-          ],
-          "description": "Analysis rules to turn off. Each entry is a rule id, such as SOC003."
-        },
         "socordia.referencesCodeLens.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show the number of references above every declaration, as the C# extension does."
+          "description": "Show the number of references above every declaration"
         },
         "socordia.inlayHints.variableTypes": {
           "type": "boolean",

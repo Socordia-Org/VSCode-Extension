@@ -1,0 +1,183 @@
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Analysis;
+using Socordia.LSP.Configuration;
+using Xunit;
+
+namespace Socordia.LSP.Tests;
+
+// The severity of a rule in a file follows the .editorconfig: the rule's own key first, then its category, then the
+// global key, then the default of the rule. Silent keeps a finding out of the problems but not out of its fixes.
+public class EditorConfigSeverityTests
+{
+    private const string FilePath = @"C:\project\main.scs";
+
+    private static readonly DiagnosticDescriptor Rule =
+        new("SOC010", "Sample rule", MessageSeverity.Warning, "Style");
+
+    private static DiagnosticSeverityResolver ResolverWith(params (string Key, string Value)[] options) =>
+        new(new FakeOptions(options));
+
+    [Fact]
+    public void RuleKey_WinsOverCategoryAndGlobal()
+    {
+        var resolver = ResolverWith(
+            ("socordia_diagnostic.SOC010.severity", "error"),
+            ("socordia_analyzer_diagnostic.category-Style.severity", "silent"),
+            ("socordia_analyzer_diagnostic.severity", "none"));
+
+        Assert.Equal(ConfiguredSeverity.Error, resolver.Resolve(Rule, FilePath));
+    }
+
+    [Fact]
+    public void CategoryKey_WinsOverGlobal()
+    {
+        var resolver = ResolverWith(
+            ("socordia_analyzer_diagnostic.category-Style.severity", "suggestion"),
+            ("socordia_analyzer_diagnostic.severity", "none"));
+
+        Assert.Equal(ConfiguredSeverity.Suggestion, resolver.Resolve(Rule, FilePath));
+    }
+
+    [Fact]
+    public void GlobalKey_WinsOverDefault()
+    {
+        var resolver = ResolverWith(("socordia_analyzer_diagnostic.severity", "error"));
+
+        Assert.Equal(ConfiguredSeverity.Error, resolver.Resolve(Rule, FilePath));
+    }
+
+    [Fact]
+    public void NoKey_FallsBackToTheDescriptorDefault()
+    {
+        var resolver = ResolverWith();
+
+        Assert.Equal(ConfiguredSeverity.Warning, resolver.Resolve(Rule, FilePath));
+    }
+
+    // An unknown value is skipped rather than rejected, so the next key in the chain still applies.
+    [Fact]
+    public void InvalidRuleValue_FallsThroughToCategory()
+    {
+        var resolver = ResolverWith(
+            ("socordia_diagnostic.SOC010.severity", "loud"),
+            ("socordia_analyzer_diagnostic.category-Style.severity", "silent"));
+
+        Assert.Equal(ConfiguredSeverity.Silent, resolver.Resolve(Rule, FilePath));
+    }
+
+    [Fact]
+    public void KeysAndValues_AreCaseInsensitive()
+    {
+        var resolver = ResolverWith(("SOCORDIA_DIAGNOSTIC.soc010.SEVERITY", " Silent "));
+
+        Assert.Equal(ConfiguredSeverity.Silent, resolver.Resolve(Rule, FilePath));
+    }
+
+    // Missing doc comments are off unless an .editorconfig asks for them.
+    [Fact]
+    public void MissingDocComment_DefaultsToNone()
+    {
+        var resolver = ResolverWith();
+
+        Assert.Equal(ConfiguredSeverity.None, resolver.Resolve(MissingDocCommentAnalyzer.Descriptor, FilePath));
+    }
+
+    [Fact]
+    public void MissingDocComment_CanBeSwitchedOnByEditorConfig()
+    {
+        var resolver = ResolverWith(("socordia_diagnostic.SOC007.severity", "warning"));
+
+        Assert.Equal(ConfiguredSeverity.Warning, resolver.Resolve(MissingDocCommentAnalyzer.Descriptor, FilePath));
+    }
+
+    [Fact]
+    public void Silent_IsNotPublished_ButNone_IsNotPublishedEither()
+    {
+        Assert.Null(SeverityMap.Of(ConfiguredSeverity.Silent));
+        Assert.Null(SeverityMap.Of(ConfiguredSeverity.None));
+    }
+
+    [Theory]
+    [InlineData(ConfiguredSeverity.Suggestion, DiagnosticSeverity.Hint)]
+    [InlineData(ConfiguredSeverity.Warning, DiagnosticSeverity.Warning)]
+    [InlineData(ConfiguredSeverity.Error, DiagnosticSeverity.Error)]
+    public void VisibleLevels_MapToTheLspSeverity(ConfiguredSeverity level, DiagnosticSeverity expected)
+    {
+        Assert.Equal(expected, SeverityMap.Of(level));
+    }
+
+    // The provider caches the settings of a file. Without an invalidation a changed .editorconfig would be ignored.
+    [Fact]
+    public void Provider_CachesUntilInvalidated()
+    {
+        var reader = new CountingReader();
+        var provider = new EditorConfigOptionsProvider(reader);
+
+        provider.GetOptions(FilePath);
+        provider.GetOptions(FilePath);
+        Assert.Equal(1, reader.Reads);
+
+        provider.Invalidate();
+        provider.GetOptions(FilePath);
+
+        Assert.Equal(2, reader.Reads);
+        Assert.Equal(1, reader.Resets);
+    }
+
+    // Real file on disk: the library reads the .editorconfig, and after a change plus an invalidation the new value wins.
+    [Fact]
+    public void EditorConfigOnDisk_IsReadAgainAfterInvalidation()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "socordia-editorconfig-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            var source = Path.Combine(directory, "main.scs");
+            var config = Path.Combine(directory, ".editorconfig");
+            File.WriteAllText(source, "");
+            File.WriteAllText(config, "root = true\n[*.scs]\nsocordia_analyzer_diagnostic.severity = none\n");
+
+            var provider = new EditorConfigOptionsProvider(new EditorConfigReader());
+            var resolver = new DiagnosticSeverityResolver(provider);
+
+            Assert.Equal(ConfiguredSeverity.None, resolver.Resolve(Rule, source));
+
+            File.WriteAllText(config, "root = true\n[*.scs]\nsocordia_analyzer_diagnostic.severity = error\n");
+            provider.Invalidate();
+
+            Assert.Equal(ConfiguredSeverity.Error, resolver.Resolve(Rule, source));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class FakeOptions(params (string Key, string Value)[] options) : IEditorConfigOptionsProvider
+    {
+        private readonly Dictionary<string, string> _values = options.ToDictionary(
+            option => option.Key, option => option.Value, StringComparer.OrdinalIgnoreCase);
+
+        public IReadOnlyDictionary<string, string> GetOptions(string filePath) => _values;
+
+        public void Invalidate()
+        {
+        }
+    }
+
+    private sealed class CountingReader : IEditorConfigReader
+    {
+        public int Reads { get; private set; }
+        public int Resets { get; private set; }
+
+        public IReadOnlyDictionary<string, string> Read(string filePath)
+        {
+            Reads++;
+            return new Dictionary<string, string>();
+        }
+
+        public void Reset() => Resets++;
+    }
+}
