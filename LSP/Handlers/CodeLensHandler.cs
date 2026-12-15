@@ -19,18 +19,42 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // own types before it runs `editor.action.showReferences`.
     private const string ShowReferences = "socordia.showReferences";
 
+    // The extension forwards this command to `socordia.lsp.runTest` on the server, which runs `dotnet test`.
+    private const string RunTest = "socordia.runTest";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
         var buffer = bufferManager.GetBuffer(uri);
 
-        // The editor switches the count off in its settings; then the document gets no lens at all.
-        if (buffer is null || !settings.ReferencesCodeLens)
+        // Both lens kinds are switches of the editor; when both are off the document gets no lens at all.
+        if (buffer is null || (!settings.ReferencesCodeLens && !settings.TestsCodeLens))
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
 
-        CodeLens[] lenses =
-        [
-            .. Declarations(buffer)
+        List<CodeLens> lenses = [];
+
+        if (settings.TestsCodeLens)
+        {
+            lenses.AddRange(Declarations(buffer)
+                .Where(IsTestDeclaration)
+                .Select(declaration => new { Declaration = declaration, Filter = TestFilterOf(declaration) })
+                .Where(entry => entry.Filter is not null && entry.Declaration.Span is not null)
+                .Select(entry => new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, entry.Declaration.Span!.Value),
+                    Data = new JObject
+                    {
+                        ["kind"] = entry.Declaration is ClassDeclaration ? "test-class" : "test-method",
+                        ["name"] = entry.Filter,
+                        ["uri"] = uri.ToString(),
+                        ["span"] = entry.Declaration.Span!.Value.Start
+                    }
+                }));
+        }
+
+        if (settings.ReferencesCodeLens)
+        {
+            lenses.AddRange(Declarations(buffer)
                 .Select(declaration => new { Declaration = declaration, Name = Workspace.NameOf(declaration) })
                 .Where(entry => entry.Name is not null && entry.Declaration.Span is not null)
                 .Select(entry => new CodeLens
@@ -43,15 +67,39 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                         // Offsets instead of a range, so resolving does not have to look the declaration up again.
                         ["span"] = entry.Declaration.Span!.Value.Start
                     }
-                })
-        ];
+                }));
+        }
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lenses));
     }
 
     public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken)
     {
-        var (uri, name, start) = Read(request.Data);
+        var (kind, uri, name, start) = Read(request.Data);
+
+        if (kind is "test-class" or "test-method")
+        {
+            if (uri is null || name is null)
+                return Task.FromResult(request);
+
+            var testLens = new CodeLens
+            {
+                Range = request.Range,
+                Data = request.Data,
+                Command = new Command
+                {
+                    Title = ui.RunTest(kind == "test-class"),
+                    Name = RunTest,
+                    Arguments = new JArray
+                    {
+                        uri.ToString(),
+                        name
+                    }
+                }
+            };
+
+            return Task.FromResult(testLens);
+        }
 
         if (name is null || uri is null || bufferManager.GetBuffer(uri) is not { } buffer)
             return Task.FromResult(request);
@@ -108,14 +156,44 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         return Task.FromResult(resolved);
     }
 
-    private static (DocumentUri? Uri, string? Name, int Start) Read(JToken? data)
+    private static (string Kind, DocumentUri? Uri, string? Name, int Start) Read(JToken? data)
     {
         if (data is not JObject json)
-            return (null, null, -1);
+            return ("references", null, null, -1);
 
         var uri = json.Value<string>("uri") is { Length: > 0 } text ? DocumentUri.From(text) : null;
 
-        return (uri, json.Value<string>("name"), json.Value<int?>("span") ?? -1);
+        return (json.Value<string>("kind") ?? "references", uri, json.Value<string>("name"),
+            json.Value<int?>("span") ?? -1);
+    }
+
+    // MSTest marks the class with `@TestClass` and every test with `@TestMethod` (or the older `@DataTestMethod`).
+    private static bool IsTestDeclaration(Declaration declaration) =>
+        declaration.Annotations.Any(annotation =>
+            annotation.Is("TestClass") || annotation.Is("TestMethod") || annotation.Is("DataTestMethod"));
+
+    // The filter reaches `dotnet test --filter FullyQualifiedName~...`; a method carries its class so a name shared
+    // by two test classes does not select the wrong test. A Socordia class gets its methods from an `implement` block,
+    // so the owning class is read from there when the method is not written in the class body.
+    private static string? TestFilterOf(Declaration declaration)
+    {
+        if (Workspace.NameOf(declaration) is not { Length: > 0 } name)
+            return null;
+
+        if (declaration is FunctionDefinition)
+        {
+            var owner = declaration.Parent switch
+            {
+                ClassDeclaration parent => Workspace.NameOf(parent),
+                ImplementationDeclaration implementation => implementation.Target.ToString(),
+                _ => null
+            };
+
+            if (owner is { Length: > 0 })
+                return $"{owner}.{name}";
+        }
+
+        return name;
     }
 
     // Every declaration of the document, members included, in the order they stand in the text.

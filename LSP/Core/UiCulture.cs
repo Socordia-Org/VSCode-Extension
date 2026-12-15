@@ -11,4 +11,9 @@ public sealed class UiCulture
     public string References(int count) => IsGerman
         ? count == 1 ? "1 Verweis" : $"{count} Verweise"
         : count == 1 ? "1 reference" : $"{count} references";
+
+    // A test method gets "Run test", a test class "Run tests"; the German wording follows the editor's locale.
+    public string RunTest(bool wholeClass) => IsGerman
+        ? wholeClass ? "Tests ausführen" : "Test ausführen"
+        : wholeClass ? "Run tests" : "Run test";
 }

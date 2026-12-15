@@ -15,7 +15,11 @@ public class CodeLensTests
     private const string Path = @"C:\project\use.scs";
 
     private static (CodeLens[] Lenses, CodeLensHandler Handler) Lenses(string source, string locale = "en",
-        bool enabled = true, params (string Path, string Text)[] others)
+        bool enabled = true, params (string Path, string Text)[] others) =>
+        Lenses(source, locale, enabled, true, others);
+
+    private static (CodeLens[] Lenses, CodeLensHandler Handler) Lenses(string source, string locale,
+        bool referencesEnabled, bool testsEnabled, params (string Path, string Text)[] others)
     {
         var buffers = new BufferManager();
         var parser = new DocumentParser(buffers, _ => []);
@@ -27,7 +31,7 @@ public class CodeLensTests
 
         var workspace = new Workspace(buffers);
         var handler = new CodeLensHandler(buffers, workspace, new UiCulture { Locale = locale },
-            new AnalysisSettings { ReferencesCodeLens = enabled });
+            new AnalysisSettings { ReferencesCodeLens = referencesEnabled, TestsCodeLens = testsEnabled });
 
         var container = handler.Handle(
             new CodeLensParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Path) } },
@@ -191,5 +195,103 @@ public class CodeLensTests
         var (lenses, _) = Lenses("func triple(v: i32) -> i32 { return v * 3; }", "en", false);
 
         Assert.Empty(lenses);
+    }
+
+    // MSTest marks the test class with @TestClass and the test methods with @TestMethod; the method lens runs exactly
+    // that test, and its filter carries the class name so a method name shared by two classes does not collide.
+    [Fact]
+    public void TestLens_RunsTheTestMethodThroughMSTest()
+    {
+        const string source = """
+            @TestClass
+            class MathTests
+            {
+            }
+
+            implement MathTests
+            {
+                @TestMethod
+                func Adds() { }
+            }
+            """;
+
+        var (lenses, handler) = Lenses(source);
+        var testLens = Assert.Single(lenses, lens => lens.Data?["kind"]?.Value<string>() == "test-method");
+        var resolved = handler.Handle(testLens, CancellationToken.None).Result;
+
+        Assert.Equal("Run test", resolved.Command!.Title);
+        Assert.Equal("socordia.runTest", resolved.Command.Name);
+
+        var arguments = (JArray)resolved.Command.Arguments!;
+        Assert.Equal("MathTests.Adds", arguments[1].Value<string>());
+    }
+
+    // The class lens runs every test of the class, so its filter is the class name.
+    [Fact]
+    public void TestLens_RunsAllTestsOfTheClass()
+    {
+        const string source = """
+            @TestClass
+            class MathTests
+            {
+            }
+
+            implement MathTests
+            {
+                @TestMethod
+                func Adds() { }
+            }
+            """;
+
+        var (lenses, handler) = Lenses(source);
+        var classLens = Assert.Single(lenses, lens => lens.Data?["kind"]?.Value<string>() == "test-class");
+        var resolved = handler.Handle(classLens, CancellationToken.None).Result;
+
+        Assert.Equal("Run tests", resolved.Command!.Title);
+        Assert.Equal("socordia.runTest", resolved.Command.Name);
+        Assert.Equal("MathTests", ((JArray)resolved.Command.Arguments!)[1].Value<string>());
+    }
+
+    [Fact]
+    public void TestLens_IsLocalized()
+    {
+        const string source = """
+            @TestClass
+            class MathTests
+            {
+            }
+
+            implement MathTests
+            {
+                @TestMethod
+                func Adds() { }
+            }
+            """;
+
+        var (lenses, handler) = Lenses(source, "de");
+        var testLens = Assert.Single(lenses, lens => lens.Data?["kind"]?.Value<string>() == "test-method");
+
+        Assert.Equal("Test ausführen", handler.Handle(testLens, CancellationToken.None).Result.Command!.Title);
+    }
+
+    [Fact]
+    public void TestLens_IsOffWhenTheSettingIsOff()
+    {
+        const string source = """
+            @TestClass
+            class MathTests
+            {
+            }
+
+            implement MathTests
+            {
+                @TestMethod
+                func Adds() { }
+            }
+            """;
+
+        var (lenses, _) = Lenses(source, "en", true, false);
+
+        Assert.DoesNotContain(lenses, lens => lens.Data?["kind"]?.Value<string>()?.StartsWith("test") == true);
     }
 }

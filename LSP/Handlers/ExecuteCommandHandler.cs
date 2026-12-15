@@ -3,25 +3,33 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using MediatR;
 using Newtonsoft.Json.Linq;
 using Socordia.LSP.Core;
+using Socordia.LSP.Testing;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace Socordia.LSP.Handlers;
 
 // Commands the server offers the editor by name. Each command has the prefix `socordia.lsp.`, so it does not collide with
 // the commands the client registers itself. The edit is sent to the editor, which applies it to the document.
-public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLanguageServer workspaceServer, FeatureSettings features)
-    : ExecuteCommandHandlerBase
+public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLanguageServer workspaceServer,
+    IWindowLanguageServer windowServer, FeatureSettings features) : ExecuteCommandHandlerBase
 {
     public const string SortImports = "socordia.lsp.sortImports";
+    public const string RunTest = "socordia.lsp.runTest";
 
-    public static readonly string[] Commands = [SortImports];
+    public static readonly string[] Commands = [SortImports, RunTest];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
+        // Running a test is the action of the test lens, so it is not hidden by the switch that turns off the other
+        // server-side commands.
+        if (request.Command == RunTest)
+            return RunTestAsync(request, cancellationToken);
+
         if (!features.ExecuteCommands)
             return Unit.Task;
 
@@ -63,6 +71,24 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         workspaceServer.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams { Edit = edit, Label = "Sort imports" });
 
         return Unit.Task;
+    }
+
+    private async Task<Unit> RunTestAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        if (request.Arguments is not { Count: >= 2 } arguments
+            || arguments[0] is not JValue { Type: JTokenType.String } uriValue || uriValue.Value is not string uriText
+            || arguments[1] is not JValue { Type: JTokenType.String } filterValue || filterValue.Value is not string filter)
+            return Unit.Value;
+
+        var outcome = await MSTestRunner.RunAsync(DocumentUri.Parse(uriText), filter, cancellationToken);
+
+        windowServer.ShowMessage(new ShowMessageParams
+        {
+            Type = outcome.Success ? MessageType.Info : MessageType.Error,
+            Message = outcome.Message
+        });
+
+        return Unit.Value;
     }
 
     protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(ExecuteCommandCapability capability,

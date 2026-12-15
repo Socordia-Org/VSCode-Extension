@@ -28,7 +28,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "refactor", apply: "first" })),
         commands.registerCommand("socordia.showReferences", (uri: string, line: number, character: number,
             locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
-            showReferences(uri, line, character, locations))
+            showReferences(uri, line, character, locations)),
+        commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter))
     );
 
     watchFeatureSettings(context);
@@ -64,6 +65,7 @@ function createClient(): LanguageClient {
     let clientOptions: LanguageClientOptions = {
       initializationOptions: {
         referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true),
+        testsCodeLens: workspace.getConfiguration("socordia").get<boolean>("testsCodeLens.enabled", true),
         variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true),
         features: featureSettings()
       },
@@ -108,6 +110,23 @@ function showReferences(uri: string, line: number, character: number,
         new Range(location.startLine, location.startCharacter, location.endLine, location.endCharacter)));
 
     commands.executeCommand("editor.action.showReferences", Uri.parse(uri), position, converted);
+}
+
+// Forwards a "Run test" lens to the language server, which invokes `dotnet test` with the MSTest filter and reports
+// the result through a window message.
+async function runTest(uri: string, filter: string): Promise<void> {
+    if (!client) {
+        return;
+    }
+
+    try {
+        await client.sendRequest("workspace/executeCommand", {
+            command: "socordia.lsp.runTest",
+            arguments: [uri, filter]
+        });
+    } catch (error) {
+        window.showErrorMessage(`Socordia test run failed: ${error}`);
+    }
 }
 
 // The server offers a feature only when the editor asks for it, so the switches are read once at startup. Each switch

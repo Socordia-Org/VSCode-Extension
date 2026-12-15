@@ -39,10 +39,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
                         Title = fix.Title,
                         Kind = CodeActionKind.QuickFix,
                         Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, resolved)),
-                        Edit = new WorkspaceEdit
-                        {
-                            Changes = FixEdits(uri, buffer, fix)
-                        }
+                        Edit = FixWorkspaceEdit(uri, buffer, fix, uri.GetFileSystemPath())
                     }));
                 }
             }
@@ -200,6 +197,75 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             CodeActionKinds = new Container<CodeActionKind>(CodeActionKind.QuickFix, CodeActionKind.Refactor)
         };
+    }
+
+    // A fix that creates a file cannot use WorkspaceEdit.Changes, because a changed document has to exist in the
+    // editor. It sends DocumentChanges: edits to existing documents, then a CreateFile followed by the initial text.
+    private WorkspaceEdit FixWorkspaceEdit(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer, CodeFix fix,
+        string currentPath)
+    {
+        if (fix.NewFiles is not { Count: > 0 } newFiles)
+            return new WorkspaceEdit { Changes = FixEdits(uri, buffer, fix) };
+
+        List<WorkspaceEditDocumentChange> changes = [];
+
+        if (fix.Changes.Count > 0)
+        {
+            changes.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = uri, Version = null },
+                Edits = new TextEditContainer(fix.Changes.Select(change => new TextEdit
+                {
+                    NewText = change.NewText,
+                    Range = workspace.RangeOf(buffer, (change.Start, change.End))
+                }))
+            }));
+        }
+
+        if (fix.OtherDocuments is not null)
+        {
+            foreach (var (path, edits) in fix.OtherDocuments)
+            {
+                changes.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier
+                    {
+                        Uri = DocumentUri.FromFileSystemPath(path),
+                        Version = null
+                    },
+                    Edits = new TextEditContainer(edits.Select(change => new TextEdit
+                    {
+                        NewText = change.NewText,
+                        Range = workspace.RangeOf(path, (change.Start, change.End))
+                    }))
+                }));
+            }
+        }
+
+        var directory = Path.GetDirectoryName(currentPath) ?? string.Empty;
+
+        foreach (var file in newFiles)
+        {
+            var path = Path.IsPathRooted(file.Path) ? file.Path : Path.Combine(directory, file.Path);
+            var fileUri = DocumentUri.FromFileSystemPath(path);
+
+            changes.Add(new WorkspaceEditDocumentChange(new CreateFile
+            {
+                Uri = fileUri,
+                Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = true }
+            }));
+            changes.Add(new WorkspaceEditDocumentChange(new TextDocumentEdit
+            {
+                TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = fileUri, Version = null },
+                Edits = new TextEditContainer(new TextEdit
+                {
+                    Range = new Range(0, 0, 0, 0),
+                    NewText = file.Content
+                })
+            }));
+        }
+
+        return new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) };
     }
 
     // The edits of a fix per document: the current document through its own changes, and every other document a fix

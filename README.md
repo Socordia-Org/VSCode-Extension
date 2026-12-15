@@ -14,6 +14,16 @@ so a restart applies a change.
 
 The wording follows the language of the editor: `3 references`, or `3 Verweise` in a German editor.
 
+## Run tests above MSTest classes and methods
+
+The server answers `textDocument/codeLens` with a "Run test" lens above every method annotated `@TestMethod` and a
+"Run tests" lens above every class annotated `@TestClass`. Clicking it runs the matching tests through `dotnet test`
+with the MSTest adapter (`--filter FullyQualifiedName~<name>`); the result is shown as an editor notification.
+
+`socordia.testsCodeLens.enabled` (default `true`) turns the lens off. The setting is read when the server starts, so
+a restart applies a change. The wording follows the language of the editor: `Run test`, or `Test ausführen` in a
+German editor.
+
 ## Type hints for variables
 
 A variable written without a type shows the type of its initializer as a hint after its name: `let count = 3;` reads

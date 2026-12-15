@@ -110,6 +110,11 @@
           "default": true,
           "description": "Show the number of references above every declaration"
         },
+        "socordia.testsCodeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a 'Run test' lens above MSTest classes and methods"
+        },
         "socordia.inlayHints.variableTypes": {
           "type": "boolean",
           "default": true,

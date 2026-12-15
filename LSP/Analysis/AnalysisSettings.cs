@@ -8,6 +8,9 @@ public sealed class AnalysisSettings
     // Whether the editor wants the reference count above every declaration. On unless the editor turns it off.
     public bool ReferencesCodeLens { get; set; } = true;
 
+    // Whether the editor shows a "Run test" lens above MSTest classes and methods.
+    public bool TestsCodeLens { get; set; } = true;
+
     // Reads the settings from the initialization options. A missing or malformed value keeps the default.
     public static AnalysisSettings FromInitializationOptions(object? options)
     {
@@ -17,10 +20,16 @@ public sealed class AnalysisSettings
             return settings;
 
         var json = options is JsonElement element ? element : JsonSerializer.SerializeToElement(options);
-        if (json.ValueKind == JsonValueKind.Object
-            && json.TryGetProperty("referencesCodeLens", out var lens)
+        if (json.ValueKind != JsonValueKind.Object)
+            return settings;
+
+        if (json.TryGetProperty("referencesCodeLens", out var lens)
             && lens.ValueKind is JsonValueKind.True or JsonValueKind.False)
             settings.ReferencesCodeLens = lens.GetBoolean();
+
+        if (json.TryGetProperty("testsCodeLens", out var tests)
+            && tests.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            settings.TestsCodeLens = tests.GetBoolean();
 
         return settings;
     }

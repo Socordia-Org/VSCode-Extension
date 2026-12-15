@@ -105,6 +105,9 @@ socordia_diagnostic.SOC021.severity = error
 # SOC022 - Base member can be overridden. Default: suggestion.
 socordia_diagnostic.SOC022.severity = suggestion
 
+# SOC023 - Implement block in the same file as its type. Default: warning.
+socordia_diagnostic.SOC023.severity = warning
+
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
 # pascal, camel, snake or upper_snake.

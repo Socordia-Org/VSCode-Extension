@@ -12,8 +12,9 @@ public sealed class SettingsInitializer(AnalysisSettings settings, EditorSetting
     public Task OnInitialized(ILanguageServer server, InitializeParams request, InitializeResult response,
         CancellationToken cancellationToken)
     {
-        settings.ReferencesCodeLens = AnalysisSettings.FromInitializationOptions(request.InitializationOptions)
-            .ReferencesCodeLens;
+        var analysis = AnalysisSettings.FromInitializationOptions(request.InitializationOptions);
+        settings.ReferencesCodeLens = analysis.ReferencesCodeLens;
+        settings.TestsCodeLens = analysis.TestsCodeLens;
 
         features.ReadFrom(request.InitializationOptions);
 
