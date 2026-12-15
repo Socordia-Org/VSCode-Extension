@@ -3,6 +3,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Macros;
 
 namespace Socordia.LSP.Core;
 
@@ -37,6 +38,7 @@ public static class MacroCompletion
             .SelectMany(MacrosOf)
             .Concat(libraryMacros)
             .Select(macro => macro.Signature.Name.Name)
+            .Concat(MacroExpander.BuiltinMacroNames)
             .Where(name => name.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
