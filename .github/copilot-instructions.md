@@ -1,3 +1,8 @@
+# Issues
+
+- Ein fertig implementiertes Issue immer auf GitHub schließen (mit Kommentar zur Umsetzung). Steht es in einer
+  Roadmap, den Punkt dort abhaken.
+
 # Completion
 
 - Wird im Socordia-Compiler ein neues Sprachfeature implementiert (Syntax, Schlüsselwort, Deklaration, Typform),
