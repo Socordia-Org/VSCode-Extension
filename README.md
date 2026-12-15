@@ -38,3 +38,11 @@ type and its static member, `text.ToUpper()` finds `System.String` behind the re
 property as a value. The free function of an imported module stands in the `Globals` type of that module in the
 library, so a call of it is a function too - with `import Lib.*` the modules below `Lib` count as imported as well. A
 name the library does not declare keeps the color of the grammar, so a typo does not turn green.
+
+## Code snippets
+
+Completion returns snippets with `InsertTextFormat.Snippet` at the positions where declarations, statements or members
+fit: the top level offers declarations such as `class`, `interface`, `implement`, `func` and `main`, a body offers
+`if`, `for`, `while` and `let`, and a type body offers members such as `prop`, `constructor`, `override` and `abstract`.
+The snippets use LSP placeholders (`$1`, `${1:name}`, `$0`) and are supplied by the language server, so every client
+gets them, not only VS Code.

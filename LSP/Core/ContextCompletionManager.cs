@@ -19,6 +19,7 @@ public class ContextCompletionManager
         if (import is not null)
             return _imports.GetItems(import, assemblies);
 
-        return KeywordCompletion.ItemsFor(matchings, text, offset);
+        return KeywordCompletion.ItemsFor(matchings, text, offset)
+            .Concat(SnippetCompletion.ItemsFor(matchings, text, offset));
     }
 }

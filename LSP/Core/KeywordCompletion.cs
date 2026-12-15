@@ -9,14 +9,6 @@ namespace Socordia.LSP.Core;
 // The enclosing node decides which set fits: declarations at the top level, statements in a body, members in a type.
 public static partial class KeywordCompletion
 {
-    private enum Container
-    {
-        Root,
-        Statements,
-        Members,
-        None
-    }
-
     private static readonly string[] RootKeywords =
     [
         "module", "import", "using", "unit_group", "unit", "rules", "macro", "func", "class", "struct",
@@ -60,8 +52,7 @@ public static partial class KeywordCompletion
             return [Keyword("mut")];
 
         // A `using` alias continues with `as` before the aliased type.
-        if (before.StartsWith("using ", StringComparison.Ordinal) && !before.Contains('=') &&
-            before.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length == 2)
+        if (IsUsingAliasContinuation(before))
             return [Keyword("as")];
 
         if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
@@ -70,22 +61,50 @@ public static partial class KeywordCompletion
         return KeywordsOf(ContainerOf(matchings)).Select(Keyword);
     }
 
+    // The context the keyword and snippet lists share: only declarations, statements and members offer them, and a
+    // position after `let` or inside a `using` alias offers neither.
+    internal static bool TryGetSnippetContext(IReadOnlyList<AstNode> matchings, string text, int offset,
+        out CompletionPlacement placement)
+    {
+        placement = CompletionPlacement.None;
+
+        if (IsInsideString(text, offset) || IsInsideComment(text, offset))
+            return false;
+
+        var prefix = StatementPrefix(text, offset).Trim();
+        var word = TypedWord(text, offset);
+        var before = word.Length == 0 ? prefix : prefix[..^word.Length].TrimEnd();
+
+        if (before == "let" || IsUsingAliasContinuation(before))
+            return false;
+
+        if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
+            return false;
+
+        placement = ContainerOf(matchings);
+        return placement != CompletionPlacement.None;
+    }
+
+    private static bool IsUsingAliasContinuation(string before) =>
+        before.StartsWith("using ", StringComparison.Ordinal) && !before.Contains('=') &&
+        before.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length == 2;
+
     private static CompletionItem Keyword(string keyword) => new()
     {
         Label = keyword,
         Kind = CompletionItemKind.Keyword
     };
 
-    private static IEnumerable<string> KeywordsOf(Container container) => container switch
+    private static IEnumerable<string> KeywordsOf(CompletionPlacement placement) => placement switch
     {
-        Container.Root => RootKeywords,
-        Container.Statements => StatementKeywords,
-        Container.Members => MemberKeywords,
+        CompletionPlacement.Root => RootKeywords,
+        CompletionPlacement.Statements => StatementKeywords,
+        CompletionPlacement.Members => MemberKeywords,
         _ => []
     };
 
     // The innermost enclosing declaration decides the keyword set. The root block has no span, so no match means root.
-    private static Container ContainerOf(IReadOnlyList<AstNode> matchings)
+    private static CompletionPlacement ContainerOf(IReadOnlyList<AstNode> matchings)
     {
         for (var i = matchings.Count - 1; i >= 0; i--)
         {
@@ -94,19 +113,19 @@ public static partial class KeywordCompletion
                 case EnumDeclaration:
                 case UnitDeclaration:
                 case UnitGroupDeclaration:
-                    return Container.None;
+                    return CompletionPlacement.None;
 
                 case ClassDeclaration:
                 case ImplementationDeclaration:
-                    return Container.Members;
+                    return CompletionPlacement.Members;
 
                 case FunctionDefinition:
                 case MacroDeclaration:
-                    return Container.Statements;
+                    return CompletionPlacement.Statements;
             }
         }
 
-        return Container.Root;
+        return CompletionPlacement.Root;
     }
 
     private static bool IsDeclarationStart(string before)
