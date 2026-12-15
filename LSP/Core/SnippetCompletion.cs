@@ -84,6 +84,7 @@ public static class SnippetCompletion
         Detail = detail,
         FilterText = label,
         InsertText = insertText,
-        InsertTextFormat = InsertTextFormat.Snippet
+        InsertTextFormat = InsertTextFormat.Snippet,
+        SortText = CompletionSortText.Document
     };
 }

@@ -38,7 +38,8 @@ public static partial class KeywordCompletion
     [GeneratedRegex(@"^(\s*@\w+(\([^)]*\))?)+")]
     private static partial Regex AnnotationPrefix();
 
-    public static IEnumerable<CompletionItem> ItemsFor(IReadOnlyList<AstNode> matchings, string text, int offset)
+    public static IEnumerable<CompletionItem> ItemsFor(IReadOnlyList<AstNode> matchings, string text, int offset,
+        string? sortText = null)
     {
         if (IsInsideString(text, offset) || IsInsideComment(text, offset))
             return [];
@@ -49,16 +50,16 @@ public static partial class KeywordCompletion
 
         // `let` is followed by `mut` before the variable name, and nothing else fits between them.
         if (before == "let")
-            return [Keyword("mut")];
+            return [Keyword("mut", sortText)];
 
         // A `using` alias continues with `as` before the aliased type.
         if (IsUsingAliasContinuation(before))
-            return [Keyword("as")];
+            return [Keyword("as", sortText)];
 
         if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
             return [];
 
-        return KeywordsOf(ContainerOf(matchings)).Select(Keyword);
+        return KeywordsOf(PlacementOf(matchings)).Select(keyword => Keyword(keyword, sortText));
     }
 
     // The context the keyword and snippet lists share: only declarations, statements and members offer them, and a
@@ -81,7 +82,7 @@ public static partial class KeywordCompletion
         if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
             return false;
 
-        placement = ContainerOf(matchings);
+        placement = PlacementOf(matchings);
         return placement != CompletionPlacement.None;
     }
 
@@ -89,10 +90,11 @@ public static partial class KeywordCompletion
         before.StartsWith("using ", StringComparison.Ordinal) && !before.Contains('=') &&
         before.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length == 2;
 
-    private static CompletionItem Keyword(string keyword) => new()
+    private static CompletionItem Keyword(string keyword, string? sortText = null) => new()
     {
         Label = keyword,
-        Kind = CompletionItemKind.Keyword
+        Kind = CompletionItemKind.Keyword,
+        SortText = sortText
     };
 
     private static IEnumerable<string> KeywordsOf(CompletionPlacement placement) => placement switch
@@ -104,7 +106,7 @@ public static partial class KeywordCompletion
     };
 
     // The innermost enclosing declaration decides the keyword set. The root block has no span, so no match means root.
-    private static CompletionPlacement ContainerOf(IReadOnlyList<AstNode> matchings)
+    internal static CompletionPlacement PlacementOf(IReadOnlyList<AstNode> matchings)
     {
         for (var i = matchings.Count - 1; i >= 0; i--)
         {

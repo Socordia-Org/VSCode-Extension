@@ -9,9 +9,19 @@ namespace Socordia.LSP.CompletionScopes;
 // follows the path: it imports every namespace below it.
 public class ImportCompletionScope : ContextCompletionHandler
 {
-    public override Type MatchingNodeType => typeof(ImportStatement);
+    public override IReadOnlySet<CaretContextKind> Contexts { get; } = new HashSet<CaretContextKind>
+    {
+        CaretContextKind.ImportScope
+    };
 
-    public override IEnumerable<CompletionItem> GetItems(AstNode node, IReadOnlyList<string> assemblies)
+    public override IEnumerable<CompletionItem> GetItems(CompletionScopeContext context)
+    {
+        var import = context.Matchings.LastOrDefault(node => node is ImportStatement);
+
+        return import is null ? [] : GetItems(import, context.Assemblies);
+    }
+
+    public IEnumerable<CompletionItem> GetItems(AstNode node, IReadOnlyList<string> assemblies)
     {
         var path = node is ImportStatement import ? ModuleNames.PathOf(import.Expression) : string.Empty;
 

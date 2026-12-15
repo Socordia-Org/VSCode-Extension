@@ -12,6 +12,14 @@ public class BufferManager
     // as `import ` still works.
     private readonly ConcurrentDictionary<DocumentUri, string> _texts = new();
 
+    private long _version;
+
+    // Bumped on every buffer or text change. Completion caches key on this value, so any edit invalidates them
+    // without having to compare the whole project's text.
+    public long Version => Interlocked.Read(ref _version);
+
+    private void BumpVersion() => Interlocked.Increment(ref _version);
+
     public CompilationUnit? GetBuffer(DocumentUri documentPath)
     {
         return _buffers.TryGetValue(documentPath, out var buffer) ? buffer : null;
@@ -25,23 +33,27 @@ public class BufferManager
     public void SetText(DocumentUri documentPath, string text)
     {
         _texts[documentPath] = text;
+        BumpVersion();
     }
 
     public void AddOrUpdateBuffer(DocumentUri documentPath, CompilationUnit buffer)
     {
         _buffers.AddOrUpdate(documentPath, buffer, (_, _) => buffer);
+        BumpVersion();
     }
 
     public void Remove(DocumentUri documentPath)
     {
         _buffers.Remove(documentPath, out _);
         _texts.TryRemove(documentPath, out _);
+        BumpVersion();
     }
 
     // Drops the tree but keeps the text, for input the parser cannot handle yet.
     public void RemoveBuffer(DocumentUri documentPath)
     {
         _buffers.Remove(documentPath, out _);
+        BumpVersion();
     }
 
     public IEnumerable<CompilationUnit> GetBuffers()

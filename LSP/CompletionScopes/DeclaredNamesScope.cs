@@ -9,21 +9,175 @@ namespace Socordia.LSP.CompletionScopes;
 // Offers the names visible at the cursor: local bindings and parameters first, then the top-level declarations.
 // Free functions of another document are only visible when its module is imported. Macros are left out because they
 // are only called with `#`, where MacroCompletion takes over.
-public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
+public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : ContextCompletionHandler
 {
+    private readonly object _cacheLock = new();
+    private long _version = -1;
+    private IReadOnlyList<CompilationUnit> _allUnits = [];
+    private readonly Dictionary<string, IReadOnlyList<CompletionItem>> _topLevelCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<CompletionItem>> _typeCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Document, int Offset), IReadOnlyList<CompletionItem>> _visibleCache = new();
+
+    public override IReadOnlySet<CaretContextKind> Contexts { get; } = new HashSet<CaretContextKind>
+    {
+        CaretContextKind.Root,
+        CaretContextKind.Statements,
+        CaretContextKind.Members,
+        CaretContextKind.Value,
+        CaretContextKind.TypePosition
+    };
+
+    public override IEnumerable<CompletionItem> GetItems(CompletionScopeContext context)
+    {
+        lock (_cacheLock)
+        {
+            if (_version != context.Version)
+            {
+                _version = context.Version;
+                _allUnits = openUnits().ToList();
+                _topLevelCache.Clear();
+                _typeCache.Clear();
+                _visibleCache.Clear();
+            }
+
+            return context.Caret.Kind == CaretContextKind.TypePosition
+                ? GetTypeItems(context)
+                : GetItemsCached(context.Buffer, context.Caret.Offset);
+        }
+    }
+
+    private IEnumerable<CompletionItem> GetItemsCached(CompilationUnit current, int offset)
+    {
+        return VisibleItems(current, offset)
+            .Concat(TopLevelItems(current))
+            .DistinctBy(item => (item.Label, item.Detail))
+            .ToList();
+    }
+
+    private IReadOnlyList<CompletionItem> VisibleItems(CompilationUnit current, int offset)
+    {
+        var key = (current.Document.Name, offset);
+        if (_visibleCache.TryGetValue(key, out var cached))
+            return cached;
+
+        var items = VisibleItemsCore(current, offset).ToList();
+        _visibleCache[key] = items;
+        return items;
+    }
+
+    private IReadOnlyList<CompletionItem> TopLevelItems(CompilationUnit current)
+    {
+        if (_topLevelCache.TryGetValue(current.Document.Name, out var cached))
+            return cached;
+
+        var items = TopLevelItemsCore(current, _allUnits).ToList();
+        _topLevelCache[current.Document.Name] = items;
+        return items;
+    }
+
+    private IReadOnlyList<CompletionItem> GetTypeItems(CompletionScopeContext context)
+    {
+        var path = context.Buffer.Document.Name;
+        if (_typeCache.TryGetValue(path, out var cached))
+            return cached;
+
+        var items = GetTypeItemsCore(context, _allUnits).ToList();
+        _typeCache[path] = items;
+        return items;
+    }
+
+    // In a type position only types fit: the declarations of the open documents that declare a type, the primitive
+    // types and the public types of the referenced libraries that the document's imports reach.
+    private static IEnumerable<CompletionItem> GetTypeItemsCore(CompletionScopeContext context,
+        IReadOnlyList<CompilationUnit> all)
+    {
+        var current = context.Buffer;
+        var currentModule = ModuleNames.Of(current);
+
+        var source = all
+            .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
+                .Where(IsTypeDeclaration)
+                .Select(declaration => (Unit: unit, Declaration: declaration)))
+            .Select(entry => (Name: DeclarationNames.Of(entry.Declaration), entry.Declaration))
+            .Where(entry => entry.Name is not null)
+            .Select(entry => ToTypeItem(entry.Name!, entry.Declaration, CompletionSortText.Document));
+
+        var primitives = GenericTypeCompletion.PrimitiveTypes
+            .Select(primitive => new CompletionItem
+            {
+                Label = primitive.Name,
+                Kind = CompletionItemKind.TypeParameter,
+                Detail = "primitive",
+                SortText = CompletionSortText.Document
+            });
+
+        var imports = ModuleNames.ImportedModules(current, all, context.Assemblies);
+
+        var library = Utils.KnownLibraryTypes(context.Assemblies)
+            .Where(type => !type.IsNested && !type.IsGenericTypeDefinition)
+            .Where(type => string.IsNullOrEmpty(type.Namespace) || type.Namespace == currentModule
+                           || imports.Contains(type.Namespace))
+            .Select(type => new CompletionItem
+            {
+                Label = type.Name.Split('`')[0],
+                Kind = type.IsInterface ? CompletionItemKind.Interface
+                    : type.IsEnum ? CompletionItemKind.Enum
+                    : type.IsValueType ? CompletionItemKind.Struct
+                    : CompletionItemKind.Class,
+                Detail = type.Namespace ?? "library",
+                SortText = CompletionSortText.Library
+            });
+
+        return source
+            .Concat(primitives)
+            .Concat(library)
+            .DistinctBy(item => item.Label);
+    }
+
+    // Struct and interface declarations derive from ClassDeclaration, so that pattern covers all three.
+    private static bool IsTypeDeclaration(Declaration declaration) =>
+        declaration is ClassDeclaration or EnumDeclaration or UnionDeclaration or DelegateDeclaration
+            or BitFieldDeclaration or TypeAliasDeclaration;
+
+    private static CompletionItem ToTypeItem(string name, Declaration declaration, string sortText) => new()
+    {
+        Label = name,
+        Kind = declaration switch
+        {
+            InterfaceDeclaration => CompletionItemKind.Interface,
+            EnumDeclaration => CompletionItemKind.Enum,
+            StructDeclaration or UnionDeclaration or BitFieldDeclaration => CompletionItemKind.Struct,
+            _ => CompletionItemKind.Class
+        },
+        Detail = DetailOf(declaration),
+        SortText = sortText
+    };
+
     public IEnumerable<CompletionItem> GetItems(CompilationUnit? current, int offset)
     {
         if (current is null)
             return [];
 
-        var currentModule = ModuleNames.Of(current);
         var all = openUnits().ToList();
+
+        return VisibleItemsCore(current, offset)
+            .Concat(TopLevelItemsCore(current, all))
+            .DistinctBy(item => (item.Label, item.Detail));
+    }
+
+    private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset)
+    {
+        return VisibleNames(current, offset)
+            .Select(entry => ToItem(entry.Name, entry.Declaration, current, CompletionSortText.Local));
+    }
+
+    private static IEnumerable<CompletionItem> TopLevelItemsCore(CompilationUnit current,
+        IReadOnlyList<CompilationUnit> all)
+    {
+        var currentModule = ModuleNames.Of(current);
         var imports = ModuleNames.ImportedModules(current, all);
 
-        var visible = VisibleNames(current, offset)
-            .Select(entry => (entry.Name, entry.Declaration, Unit: current));
-
-        var topLevel = all
+        return all
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
                 .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration
                                       and not ImportStatement)
@@ -32,15 +186,11 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
                             FunctionCatalog.IsVisible(current, entry.Unit, currentModule, imports))
             .Select(entry => (Name: DeclarationNames.Of(entry.Declaration), entry.Declaration, entry.Unit))
             .Where(entry => entry.Name is not null)
-            .Select(entry => (Name: entry.Name!, entry.Declaration, entry.Unit));
-
-        return visible
-            .Concat(topLevel)
-            .Select(entry => ToItem(entry.Name, entry.Declaration, entry.Unit))
-            .DistinctBy(item => (item.Label, item.Detail));
+            .Select(entry => ToItem(entry.Name!, entry.Declaration, entry.Unit, CompletionSortText.Document));
     }
 
-    private static CompletionItem ToItem(string name, Declaration declaration, CompilationUnit unit)
+    private static CompletionItem ToItem(string name, Declaration declaration, CompilationUnit unit,
+        string sortText)
     {
         if (declaration is FunctionDefinition function)
         {
@@ -57,7 +207,8 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
                     Detail = SymbolFormat.Detail(signature),
                     Description = module
                 },
-                Documentation = FunctionCatalog.DocumentationFor(SymbolFormat.Function(signature), module)
+                Documentation = FunctionCatalog.DocumentationFor(SymbolFormat.Function(signature), module),
+                SortText = sortText
             };
         }
 
@@ -65,7 +216,8 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
         {
             Label = name,
             Kind = KindOf(declaration),
-            Detail = DetailOf(declaration)
+            Detail = DetailOf(declaration),
+            SortText = sortText
         };
     }
 
@@ -83,7 +235,9 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
                     yield return (parameter.Name, parameter);
             }
 
-            if (node is Block block)
+            // The root block holds the top-level declarations, which the caller adds separately so they can be
+            // filtered by imports and ranked behind local names.
+            if (node is Block block && node is not RootBlock)
             {
                 foreach (var declaration in block.Children.OfType<Declaration>())
                 {
@@ -113,6 +267,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
         PropertyDeclaration property => SymbolFormat.TypeName(property.Type),
         ParameterDeclaration parameter => SymbolFormat.TypeName(parameter.Type),
         VariableStatement variable => SymbolFormat.TypeName(variable.Type),
+        DelegateDeclaration => "delegate",
         UnitDeclaration => "unit",
         UnitGroupDeclaration => "unit_group",
         EnumDeclaration => "enum",
@@ -121,6 +276,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits)
         InterfaceDeclaration => "interface",
         StructDeclaration => "struct",
         TypeAliasDeclaration => "using",
+        ClassDeclaration => "class",
         _ => null
     };
 }

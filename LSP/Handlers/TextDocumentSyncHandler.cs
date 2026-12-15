@@ -79,8 +79,8 @@ public class TextDocumentSyncHandler(
         }
         catch (Exception)
         {
-            // Keep the text for completion, but drop a stale tree that no longer matches it.
-            bufferManager.RemoveBuffer(uri);
+            // Keep the last tree that parsed, so symbols still resolve while the text is temporarily unparsable. The
+            // text-only contexts in completion read the current text and do not need a matching tree.
             return;
         }
 

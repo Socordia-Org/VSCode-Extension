@@ -150,7 +150,8 @@ public static class FunctionCatalog
                 Detail = signature.Detail,
                 Description = signature.Module
             },
-            Documentation = documentation
+            Documentation = documentation,
+            SortText = CompletionSortText.Library
         };
     }
 

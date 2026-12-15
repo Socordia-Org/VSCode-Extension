@@ -15,6 +15,12 @@ public class SemanticTokensTests : IDisposable
     private readonly string _root =
         System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lsp_colors_" + Guid.NewGuid().ToString("N"));
 
+    public SemanticTokensTests()
+    {
+        // The wildcard import tests resolve library namespaces, which needs the module rules connected.
+        ModuleNamesLink.Connect();
+    }
+
     public void Dispose()
     {
         try

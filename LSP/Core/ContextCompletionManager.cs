@@ -1,25 +1,16 @@
-﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
-using Socordia.CodeAnalysis.AST;
-using Socordia.CodeAnalysis.AST.Statements;
-using Socordia.LSP.CompletionScopes;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Socordia.LSP.Core;
 
-// Decides what fits at the caret: namespaces inside an import, otherwise the keywords of the enclosing container.
-// Names are added by the caller, because they are not bound to one position.
-public class ContextCompletionManager
+// Runs the scopes whose declared contexts match the caret. Duplicates are dropped by label and detail, the same way
+// the former flat list did across keywords, snippets, names and library functions.
+public class ContextCompletionManager(params ContextCompletionHandler[] handlers)
 {
-    private readonly ImportCompletionScope _imports = new();
-
-    public IEnumerable<CompletionItem> GetItems(IReadOnlyList<AstNode> matchings, string text, int offset,
-        IReadOnlyList<string> assemblies)
+    public IEnumerable<CompletionItem> GetItems(CompletionScopeContext context)
     {
-        var import = matchings.LastOrDefault(node => node is ImportStatement);
-
-        if (import is not null)
-            return _imports.GetItems(import, assemblies);
-
-        return KeywordCompletion.ItemsFor(matchings, text, offset)
-            .Concat(SnippetCompletion.ItemsFor(matchings, text, offset));
+        return handlers
+            .Where(handler => handler.Contexts.Contains(context.Caret.Kind))
+            .SelectMany(handler => handler.GetItems(context))
+            .DistinctBy(item => (item.Label, item.Detail));
     }
 }

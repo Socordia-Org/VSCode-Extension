@@ -1,3 +1,4 @@
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -16,8 +17,6 @@ public class CompletionHandler : ICompletionHandler
 
     private readonly Workspace _workspace;
 
-    private readonly DeclaredNamesScope _declaredNames;
-
     private readonly IEnumerable<MacroDeclaration> _libraryMacros;
 
     public CompletionHandler(BufferManager bufferManager, Workspace workspace)
@@ -31,9 +30,13 @@ public class CompletionHandler : ICompletionHandler
                 : []).ToList());
 
         _libraryMacros = Deferred(libraryMacros);
-        _declaredNames = new DeclaredNamesScope(bufferManager.GetBuffers);
 
-        _completionManager = new ContextCompletionManager();
+        _completionManager = new ContextCompletionManager(
+            new ImportCompletionScope(),
+            new KeywordCompletionScope(),
+            new SnippetCompletionScope(),
+            new DeclaredNamesScope(bufferManager.GetBuffers),
+            new LibraryFunctionScope());
     }
 
     public CompletionRegistrationOptions GetRegistrationOptions(CompletionCapability capability,
@@ -62,87 +65,76 @@ public class CompletionHandler : ICompletionHandler
             ? Workspace.OffsetAt(text, request.Position)
             : _workspace.OffsetAt(uri, request.Position);
 
-        // Inside a string or a comment nothing is being declared or named, so nothing is offered.
-        if (KeywordCompletion.IsInsideString(text, offset) || KeywordCompletion.IsInsideComment(text, offset))
-            return Task.FromResult(new CompletionList());
+        var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
+        var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer);
+
+        return Task.FromResult(new CompletionList(
+            GetItems(caret, request.Position, text, offset, matchings, buffer, uri)));
+    }
+
+    private IEnumerable<CompletionItem> GetItems(CaretContext caret, Position position, string text, int offset,
+        IReadOnlyList<AstNode> matchings, CompilationUnit? buffer, DocumentUri uri)
+    {
+        if (caret.Kind == CaretContextKind.None)
+            return [];
 
         // Inside an import declaration only module segments are offered, one level at a time: after `import My.` the
         // next level follows, and a label never contains a dot. The text alone is enough, so this also works while
         // the document still fails to parse.
-        if (ModuleCompletion.IsImportLine(text, request.Position))
+        if (caret.Kind == CaretContextKind.Import)
         {
-            return Task.FromResult(new CompletionList(ModuleCompletion.GetItems(text, request.Position,
-                _bufferManager.GetBuffers(), _workspace.AssembliesFor(uri.GetFileSystemPath()))));
+            return ModuleCompletion.GetItems(text, position, _bufferManager.GetBuffers(),
+                _workspace.AssembliesFor(uri.GetFileSystemPath()));
         }
-
-        var assemblies = _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
 
         // Inside a generic argument list only types fit. The declaration named before `<` narrows them by its
         // `where` constraints. This works from the text alone, so it also runs while the document still fails to parse.
-        if (!MacroCompletion.IsMacroCall(text, offset)
-            && !AttributeCompletion.IsAttributeName(text, offset)
-            && !UnitCompletion.IsUnitTypePosition(text, offset)
-            && GenericTypeCompletion.IsGenericArgumentList(text, offset))
+        if (caret.Kind == CaretContextKind.GenericArgument)
         {
-            return Task.FromResult(new CompletionList(GenericTypeCompletion.GetItems(buffer,
-                _bufferManager.GetBuffers(), text, offset, assemblies)));
+            return GenericTypeCompletion.GetItems(buffer, _bufferManager.GetBuffers(), text, offset,
+                _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 
         if (buffer is null)
-            return Task.FromResult(new CompletionList());
+            return [];
 
-        // After `#` only macro names fit, so nothing else is offered there.
-        if (MacroCompletion.IsMacroCall(text, offset))
-            return Task.FromResult(new CompletionList(MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros)));
+        var assemblies = _workspace.AssembliesFor(buffer.Document.Name).ToList();
 
-        var matchings = GetMatchingNodesAt(buffer.Declarations, offset);
-
-        // After `@` only attribute types fit, narrowed by the target of the declaration the annotation belongs to.
-        if (AttributeCompletion.IsAttributeName(text, offset))
+        switch (caret.Kind)
         {
-            return Task.FromResult(new CompletionList(AttributeCompletion.GetItems(text, offset, matchings, buffer,
-                _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
+            // After `#` only macro names fit, so nothing else is offered there.
+            case CaretContextKind.Macro:
+                return MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros);
+
+            // After `@` only attribute types fit, narrowed by the target of the declaration the annotation belongs to.
+            case CaretContextKind.Attribute:
+                return AttributeCompletion.GetItems(text, offset, matchings, buffer,
+                    _bufferManager.GetBuffers(), assemblies);
+
+            // After `unit` in a type position only unit types and unit groups fit.
+            case CaretContextKind.UnitTypePosition:
+                return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies);
+
+            // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type.
+            case CaretContextKind.MixinReference:
+                return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies);
+
+            // `receiver.` offers the members of the receiver's type.
+            case CaretContextKind.MemberAccess:
+                return MemberCompletion.TryGetReceiver(text, offset, out var receiver)
+                    ? MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset)
+                    : [];
+
+            // After `Type::` only the static members of that type fit.
+            case CaretContextKind.StaticMemberAccess:
+                return StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName)
+                    ? StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)
+                    : [];
+
+            default:
+                return _completionManager.GetItems(
+                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version));
         }
-
-        // After `unit` in a type position only unit types and unit groups fit.
-        if (UnitCompletion.IsUnitTypePosition(text, offset))
-        {
-            return Task.FromResult(new CompletionList(UnitCompletion.GetItems(buffer,
-                _bufferManager.GetBuffers(), _workspace.AssembliesFor(buffer.Document.Name))));
-        }
-
-        // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type.
-        if (MixinCompletion.IsMixinReference(text, request.Position))
-        {
-            return Task.FromResult(
-                new CompletionList(MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings,
-                    _workspace.AssembliesFor(buffer.Document.Name))));
-        }
-
-        // `receiver.` offers the members of the receiver's type.
-        if (MemberCompletion.TryGetReceiver(text, offset, out var receiver))
-        {
-            return Task.FromResult(new CompletionList(MemberCompletion.GetItems(receiver, matchings,
-                _bufferManager.GetBuffers(), buffer, offset)));
-        }
-
-        // After `Type::` only the static members of that type fit.
-        if (StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
-            return Task.FromResult(new CompletionList(
-                StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)));
-
-        var libraryFunctions = FunctionCatalog.FromAssemblies(
-                _workspace.AssembliesFor(buffer.Document.Name),
-                ModuleNames.ImportsOf(buffer))
-            .Select(FunctionCatalog.ToCompletionItem);
-
-        var items = _completionManager.GetItems(matchings, text, offset,
-                [.. _workspace.AssembliesFor(buffer.Document.Name)])
-            .Concat(_declaredNames.GetItems(buffer, offset))
-            .Concat(libraryFunctions)
-            .DistinctBy(item => (item.Label, item.Detail));
-
-        return Task.FromResult(new CompletionList(items));
     }
 
     // Library macros are read once, on first completion, because the referenced DLLs do not change while the server runs.

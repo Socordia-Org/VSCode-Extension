@@ -12,7 +12,7 @@ namespace Socordia.LSP.Core;
 // that position, only types satisfying its constraints are offered.
 public static class GenericTypeCompletion
 {
-    private static readonly (string Name, bool IsValueType)[] PrimitiveTypes =
+    internal static readonly (string Name, bool IsValueType)[] PrimitiveTypes =
     [
         ("i8", true), ("u8", true), ("i16", true), ("u16", true),
         ("i32", true), ("u32", true), ("i64", true), ("u64", true),
