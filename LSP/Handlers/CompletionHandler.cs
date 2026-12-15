@@ -43,9 +43,9 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            // `#` starts a macro call, `@` starts an annotation, and `::` selects a static member, so the editor
-            // asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", "#", ":", "@" }
+            // `#` starts a macro call, `@` starts an annotation, `::` selects a static member and `<` opens a
+            // generic argument list, so the editor asks as soon as they are typed.
+            TriggerCharacters = new[] { " ", ".", "(", "#", ":", "@", "<" }
         };
     }
 
@@ -73,6 +73,19 @@ public class CompletionHandler : ICompletionHandler
         {
             return Task.FromResult(new CompletionList(ModuleCompletion.GetItems(text, request.Position,
                 _bufferManager.GetBuffers(), _workspace.AssembliesFor(uri.GetFileSystemPath()))));
+        }
+
+        var assemblies = _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
+
+        // Inside a generic argument list only types fit. The declaration named before `<` narrows them by its
+        // `where` constraints. This works from the text alone, so it also runs while the document still fails to parse.
+        if (!MacroCompletion.IsMacroCall(text, offset)
+            && !AttributeCompletion.IsAttributeName(text, offset)
+            && !UnitCompletion.IsUnitTypePosition(text, offset)
+            && GenericTypeCompletion.IsGenericArgumentList(text, offset))
+        {
+            return Task.FromResult(new CompletionList(GenericTypeCompletion.GetItems(buffer,
+                _bufferManager.GetBuffers(), text, offset, assemblies)));
         }
 
         if (buffer is null)

@@ -161,6 +161,28 @@ public static class Utils
         }
     }
 
+    // The public library types with this simple name (the name without an arity suffix).
+    public static IReadOnlyList<Type> LibraryTypesNamed(string typeName, IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            EnsureIndexed(projectAssemblies);
+
+            return TypesByName.TryGetValue(typeName, out var types) ? [.. types] : [];
+        }
+    }
+
+    // All public library types the index knows, for completion in positions that expect a type name.
+    public static IReadOnlyList<Type> KnownLibraryTypes(IEnumerable<string> projectAssemblies)
+    {
+        lock (IndexLock)
+        {
+            EnsureIndexed(projectAssemblies);
+
+            return [.. TypesByName.Values.SelectMany(types => types)];
+        }
+    }
+
     // The public members of that type. Null when no known library declares such a type.
     public static LibraryMembers? MembersOf(string typeName, IEnumerable<string> projectAssemblies)
     {
