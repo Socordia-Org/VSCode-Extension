@@ -96,6 +96,15 @@ socordia_diagnostic.SOC018.severity = suggestion
 # SOC019 - Name does not have the configured prefix. Default: suggestion.
 socordia_diagnostic.SOC019.severity = suggestion
 
+# SOC020 - Interface is not implemented. Default: error.
+socordia_diagnostic.SOC020.severity = error
+
+# SOC021 - Abstract member is not implemented. Default: error.
+socordia_diagnostic.SOC021.severity = error
+
+# SOC022 - Base member can be overridden. Default: suggestion.
+socordia_diagnostic.SOC022.severity = suggestion
+
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
 # pascal, camel, snake or upper_snake.

@@ -118,8 +118,10 @@ public class TextDocumentSyncHandler(
         // Silent and none findings are left out of the problems: their fixes are still offered by the code action handler.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();
         var projectAnalyzers = workspace.AnalyzersFor(cu.Document.Name).ToList();
+        var units = bufferManager.GetBuffers().ToList();
+        var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
-                     projectAnalyzers, module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)))
+                     projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts))
         {
             if (SeverityMap.Of(resolved.Severity) is not { } severity)
                 continue;

@@ -10,11 +10,13 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
     // Each finding carries the severity the file's .editorconfig gives its rule.
     public IReadOnlyList<ResolvedFinding> Run(CompilationUnit unit, string filePath,
         Func<string, IEnumerable<string>> namespacesOf, IEnumerable<string> projectAnalyzers,
-        Func<string, IEnumerable<string>>? namesInModule = null)
+        Func<string, IEnumerable<string>>? namesInModule = null,
+        IReadOnlyList<CompilationUnit>? units = null,
+        ITypeContractProvider? types = null)
     {
         registry.LoadAll(projectAnalyzers);
 
-        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath));
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath), units, types);
 
         foreach (var analyzer in registry.Analyzers)
         {

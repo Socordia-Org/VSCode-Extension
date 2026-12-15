@@ -164,8 +164,10 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     {
         var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
         var projectAnalyzers = workspace.AnalyzersFor(buffer.Document.Name).ToList();
+        var units = bufferManager.GetBuffers().ToList();
+        var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
-                module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module))
+                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts)
             .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
             .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }
