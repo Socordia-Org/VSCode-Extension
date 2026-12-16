@@ -12,11 +12,15 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
         Func<string, IEnumerable<string>> namespacesOf, IEnumerable<string> projectAnalyzers,
         Func<string, IEnumerable<string>>? namesInModule = null,
         IReadOnlyList<CompilationUnit>? units = null,
-        ITypeContractProvider? types = null)
+        ITypeContractProvider? types = null,
+        ISemanticModel? semantic = null)
     {
         registry.LoadAll(projectAnalyzers);
 
-        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath), units, types);
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath), units, types)
+        {
+            Semantic = semantic
+        };
 
         foreach (var analyzer in registry.Analyzers)
         {
