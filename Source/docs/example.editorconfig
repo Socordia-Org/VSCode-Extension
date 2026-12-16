@@ -107,6 +107,8 @@ socordia_diagnostic.SOC022.severity = suggestion
 
 # SOC023 - Implement block in the same file as its type. Default: warning.
 socordia_diagnostic.SOC023.severity = warning
+# SOC024 - Async function without await. Default: warning.
+socordia_diagnostic.SOC024.severity = warning
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -

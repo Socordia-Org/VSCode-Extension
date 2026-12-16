@@ -13,26 +13,26 @@ public static partial class KeywordCompletion
     [
         "module", "import", "using", "unit_group", "unit", "rules", "macro", "func", "class", "struct",
         "interface", "enum", "union", "type", "bitfield", "delegate", "implement",
-        "const", "global", "public", "private", "protected", "internal", "abstract", "static", "extern", "override"
+        "const", "global", "public", "private", "protected", "internal", "abstract", "static", "extern", "override", "async"
     ];
 
     private static readonly string[] StatementKeywords =
     [
-        "let", "if", "else", "while", "do", "for", "return", "break", "continue", "throw", "try", "catch",
+        "let", "await", "if", "else", "while", "do", "for", "return", "break", "continue", "throw", "try", "catch",
         "finally", "match", "when", "switch", "case", "default", "true", "false", "none", "sizeof", "typeof"
     ];
 
     private static readonly string[] MemberKeywords =
     [
         "func", "let", "prop", "constructor", "destructor", "finalizer", "operator", "get", "set", "init",
-        "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "const"
+        "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "const", "async"
     ];
 
     // Modifiers may already be typed before the caret, as in `public func`.
     private static readonly HashSet<string> PrefixWords = new(StringComparer.Ordinal)
     {
         "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "operator",
-        "global", "const"
+        "global", "const", "async"
     };
 
     [GeneratedRegex(@"^(\s*@\w+(\([^)]*\))?)+")]
