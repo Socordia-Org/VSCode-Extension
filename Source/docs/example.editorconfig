@@ -109,6 +109,8 @@ socordia_diagnostic.SOC022.severity = suggestion
 socordia_diagnostic.SOC023.severity = warning
 # SOC024 - Async function without await. Default: warning.
 socordia_diagnostic.SOC024.severity = warning
+# SOC025 - Type never used in the project. Default: suggestion.
+socordia_diagnostic.SOC025.severity = suggestion
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
