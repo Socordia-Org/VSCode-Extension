@@ -113,6 +113,8 @@ socordia_diagnostic.SOC024.severity = warning
 socordia_diagnostic.SOC025.severity = suggestion
 # SOC026 - Property never used in the project. Default: suggestion.
 socordia_diagnostic.SOC026.severity = suggestion
+# SOC027 - Condition of an if or while is a literal true or false. Default: warning.
+socordia_diagnostic.SOC027.severity = warning
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
