@@ -120,11 +120,12 @@ executable (`chmod 755`); the extension enforces this at startup, and the packag
 executable mode in the VSIX central directory when cross-packaging on Windows.
 
 Single-file publishing and trimming stay disabled: the server loads referenced project libraries and analyzers by
-path and inspects metadata/reflection at runtime. On Linux/macOS the self-contained runtime still uses the operating
-system's native libraries where .NET does (for example ICU and OpenSSL/Apple crypto dependencies); the bundled
-output was tested on the host platform. Cross-architecture binaries are verified as packages, but startup must be
-verified on a matching host or CI runner. The optional debug adapter under `Source/debugAdapter` is still launched
-with `dotnet` as before; only the language server is self-contained.
+path and inspects metadata/reflection at runtime. Invariant globalization is enabled because the server selects its
+UI wording from the LSP locale itself and does not need ICU; this avoids requiring a system ICU package on Linux.
+The self-contained runtime still maps native OS libraries for runtime features such as cryptography/network
+libraries where those are used. Cross-architecture binaries are verified as packages, but startup must be verified on
+a matching host or CI runner. The optional debug adapter under `Source/debugAdapter` is still launched with `dotnet`
+as before; only the language server is self-contained.
 
 The release workflow computes the version with GitVersion, runs the tests, publishes all six RIDs in a matrix on the
 corresponding host OS family, packages and verifies every target VSIX, uploads the VSIX artifacts and publishes all
