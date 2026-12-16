@@ -8,7 +8,7 @@
         <Nullable>enable</Nullable>
         <LangVersion>preview</LangVersion>
         <EnablePreviewFeatures>True</EnablePreviewFeatures>
-        <!-- The Backlang APIs are preview APIs by design, so the preview-feature rule is not an error here. -->
+        <!-- The Socordia APIs are preview APIs by design, so the preview-feature rule is not an error here. -->
         <NoWarn>$(NoWarn);CA2252</NoWarn>
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
         <!-- The server is published self-contained for each platform by scripts/publish-server.mjs. No fixed
