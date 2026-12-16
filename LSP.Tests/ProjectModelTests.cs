@@ -266,6 +266,21 @@ public sealed class ProjectModelTests : IDisposable
     }
 
     [Fact]
+    public void APackageAnalyzerIsReachableAsAnAnalyzer()
+    {
+        var nugetRoot = Path.Combine(_root, "nuget");
+        var analyzer = Path.Combine(nugetRoot, "myanalyzer", "1.0.0", "analyzers", "socordia", "MyAnalyzer.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(analyzer)!);
+        File.WriteAllBytes(analyzer, []);
+        var app = Project("app/app.scsproj", """<PackageReference Include="MyAnalyzer" Version="1.0.0" />""");
+
+        var model = ProjectModel.Load(_root, nugetRoot);
+
+        Assert.Contains(analyzer, model.ReachableAnalyzers(app), StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain(analyzer, model.ReachableAssemblies(app), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void AReferencedLibraryIsNotAnAnalyzer()
     {
         var assembly = ExistingAssembly;
