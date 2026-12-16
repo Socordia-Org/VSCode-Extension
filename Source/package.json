@@ -171,7 +171,9 @@
     "watch": "tsc -watch -p ./",
     "test": "npm run test:unit",
     "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js",
-    "publish:server": "node ../scripts/publish-server.mjs"
+    "publish:server": "node ../scripts/publish-server.mjs",
+    "package:vsix": "node ../scripts/package-extension.mjs",
+    "verify:vsix": "node ../scripts/verify-vsix.mjs"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

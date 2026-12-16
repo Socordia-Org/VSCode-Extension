@@ -1,13 +1,19 @@
+# Base ignore list. Other platform server directories are excluded per target by scripts/package-extension.mjs.
 .vscode
+.vscodeignore
 **/*.ts
 **/*.map
+**/*.pdb
 out/**
-node_modules/**
+out-test/**
+test/**
 test_files/**
 client/src/**
-server/src/**
-tsconfig.json
+node_modules/**
+tsconfig*.json
 webpack.config.js
 .gitignore
+package-lock.json
+bin/**
 bin.bak/**
 *.vsix
