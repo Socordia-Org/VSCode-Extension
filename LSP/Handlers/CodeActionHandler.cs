@@ -5,6 +5,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Analysis;
+using Socordia.LSP.Configuration;
+using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -24,31 +26,32 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         var text = buffer.Document.Text;
         var actions = new List<CommandOrCodeAction>();
 
-        foreach (var finding in FindingsIn(buffer, request.Range))
+        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
         {
+            var finding = resolved.Finding;
+
             foreach (var provider in registry.FixesFor(finding.Descriptor.Id))
             {
-                foreach (var fix in provider.Fix(finding, text))
+                foreach (var fix in ProjectWide(provider, finding, text, workspace, uri.GetFileSystemPath()))
                 {
                     actions.Add(new CommandOrCodeAction(new CodeAction
                     {
                         Title = fix.Title,
                         Kind = CodeActionKind.QuickFix,
-                        Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, finding)),
+                        Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, resolved)),
                         Edit = new WorkspaceEdit
                         {
-                            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-                            {
-                                [uri] = fix.Changes.Select(change => new TextEdit
-                                {
-                                    NewText = change.NewText,
-                                    Range = workspace.RangeOf(buffer, (change.Start, change.End))
-                                })
-                            }
+                            Changes = FixEdits(uri, buffer, fix)
                         }
                     }));
                 }
             }
+        }
+
+        // Each finding can be switched to another severity in the nearest .editorconfig. The current level is not offered.
+        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
+        {
+            actions.AddRange(SeverityActions(uri, buffer, resolved));
         }
 
         // Refactorings do not depend on a finding, so they are offered for every request on the document.
@@ -84,26 +87,100 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return Task.FromResult(request);
     }
 
-    // Findings are computed on demand, so a fix always matches the document the editor shows.
-    private IEnumerable<Finding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Range requested)
+// One quick fix per other severity level. The edit sets the rule in the nearest .editorconfig, or creates one next to
+    // the document when there is none.
+    private IEnumerable<CommandOrCodeAction> SeverityActions(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer,
+        ResolvedFinding resolved)
     {
-        var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        return runner.Run(buffer, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
-                module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module))
-            .Where(finding => Overlaps(workspace.RangeOf(buffer, finding.Span), requested));
+        var rule = resolved.Finding.Descriptor.Id;
+        var documentPath = uri.GetFileSystemPath();
+        var config = EditorConfigWriter.NearestConfig(documentPath);
+
+        foreach (var level in new[] { ConfiguredSeverity.None, ConfiguredSeverity.Warning, ConfiguredSeverity.Error })
+        {
+            if (level == resolved.Severity)
+                continue;
+
+            var severity = level.ToString().ToLowerInvariant();
+            var title = $"Set {rule} to {severity} in .editorconfig";
+
+            var edit = config is null
+                ? CreateConfig(documentPath, rule, severity)
+                : ChangeConfig(config, rule, severity);
+
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.QuickFix,
+                Edit = edit
+            });
+        }
     }
 
-    private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, Finding finding)
+    // Rewrites the nearest existing .editorconfig with the new severity.
+    private static WorkspaceEdit ChangeConfig(string config, string rule, string severity)
+    {
+        var uri = DocumentUri.FromFileSystemPath(config);
+        var text = File.ReadAllText(config);
+        var updated = EditorConfigWriter.SetSeverity(text, rule, severity);
+        var lines = text.Split('\n');
+        var range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, lines.Length - 1, lines[^1].Length);
+
+        return new WorkspaceEdit
+        {
+            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+            {
+                [uri] = [new TextEdit { Range = range, NewText = updated }]
+            }
+        };
+    }
+
+    // Creates an .editorconfig next to the document that holds only the severity of the rule.
+    private static WorkspaceEdit CreateConfig(string documentPath, string rule, string severity)
+    {
+        var folder = Path.GetDirectoryName(documentPath) ?? string.Empty;
+        var uri = DocumentUri.FromFileSystemPath(Path.Combine(folder, ".editorconfig"));
+
+        return new WorkspaceEdit
+        {
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(
+                new WorkspaceEditDocumentChange(new CreateFile { Uri = uri, Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = true } }),
+                new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = uri, Version = null },
+                    Edits = new TextEditContainer(new TextEdit
+                    {
+                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 0, 0),
+                        NewText = EditorConfigWriter.SetSeverity(string.Empty, rule, severity)
+                    })
+                }))
+        };
+    }
+
+    // Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
+    // no fixes; a silent one keeps its fixes even though it is not in the problems.
+    private IEnumerable<ResolvedFinding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, string filePath,
+        Range requested)
+    {
+        var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
+        var projectAnalyzers = workspace.AnalyzersFor(buffer.Document.Name).ToList();
+        return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
+                module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module))
+            .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
+            .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
+    }
+
+    // The diagnostic a fix belongs to. A silent finding is not in the problems, but the editor still needs the
+    // diagnostic on the action, so it is sent as a hint.
+    private Diagnostic ToDiagnostic(Socordia.CodeAnalysis.AST.CompilationUnit buffer, ResolvedFinding resolved)
     {
         return new Diagnostic
         {
-            Code = finding.Descriptor.Id,
-            Message = finding.Message,
+            Code = resolved.Finding.Descriptor.Id,
+            Message = resolved.Finding.Message,
             Source = "Socordia",
-            Range = workspace.RangeOf(buffer, finding.Span),
-            Severity = finding.Descriptor.Severity == MessageSeverity.Warning
-                ? DiagnosticSeverity.Warning
-                : DiagnosticSeverity.Error
+            Range = workspace.RangeOf(buffer, resolved.Finding.Span),
+            Severity = SeverityMap.Of(resolved.Severity) ?? DiagnosticSeverity.Hint
         };
     }
 
@@ -121,5 +198,69 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             CodeActionKinds = new Container<CodeActionKind>(CodeActionKind.QuickFix, CodeActionKind.Refactor)
         };
+    }
+
+    // The edits of a fix per document: the current document through its own changes, and every other document a fix
+    // names through its OtherDocuments, with ranges taken from that document's own text.
+    private Dictionary<DocumentUri, IEnumerable<TextEdit>> FixEdits(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer,
+        CodeFix fix)
+    {
+        var changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+        {
+            [uri] = fix.Changes.Select(change => new TextEdit
+            {
+                NewText = change.NewText,
+                Range = workspace.RangeOf(buffer, (change.Start, change.End))
+            }).ToList()
+        };
+
+        if (fix.OtherDocuments is null)
+            return changes;
+
+        foreach (var (path, edits) in fix.OtherDocuments)
+        {
+            var documentUri = DocumentUri.FromFileSystemPath(path);
+            changes[documentUri] = edits.Select(change => new TextEdit
+            {
+                NewText = change.NewText,
+                Range = workspace.RangeOf(path, (change.Start, change.End))
+            }).ToList();
+        }
+
+        return changes;
+    }
+
+    // A rename changes every reference to the declaration. The current document keeps the edits the fix gives it; every
+    // other document gets its references here, found by name as the rename request finds top-level declarations.
+    private static IEnumerable<CodeFix> ProjectWide(ICodeFixProvider provider, Finding finding, string text,
+        Workspace workspace, string currentDocument)
+    {
+        foreach (var fix in provider.Fix(finding, text))
+        {
+            yield return fix.Title.StartsWith("Rename to", StringComparison.Ordinal)
+                ? WithReferences(fix, finding, workspace, currentDocument)
+                : fix;
+        }
+    }
+
+    private static CodeFix WithReferences(CodeFix rename, Finding finding, Workspace workspace, string currentDocument)
+    {
+        var oldName = finding.Message.Split('\'')[1];
+        var others = new Dictionary<string, IReadOnlyList<TextChange>>(StringComparer.OrdinalIgnoreCase);
+
+        // Every use of the name in an open document, outside comments and literals; the declarations are left to the rename itself.
+        var declarations = workspace.FindReferencesTo(oldName).ToList();
+        foreach (var (document, span) in workspace.FindUsages(oldName, declarations))
+        {
+            if (string.Equals(document, currentDocument, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (!others.TryGetValue(document, out var list))
+                others[document] = list = [];
+
+            ((List<TextChange>)list).Add(new TextChange(span.Start, span.End, finding.Data!));
+        }
+
+        return others.Count == 0 ? rename : rename with { OtherDocuments = others };
     }
 }

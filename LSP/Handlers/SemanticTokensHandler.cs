@@ -4,7 +4,6 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
-using Socordia.CodeAnalysis.AST.Declarations.DU;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
@@ -351,7 +350,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     {
         FunctionDefinition => FunctionToken,
         MacroDeclaration => MacroToken,
-        ClassDeclaration or EnumDeclaration or UnionDeclaration or DiscriminatedUnionDeclaration
+        ClassDeclaration or EnumDeclaration or UnionDeclaration
             or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration => ClassToken,
         _ => null
     };

@@ -1,0 +1,176 @@
+# Example .editorconfig for Socordia.
+#
+# This file shows every formatting option and every diagnostic with its default value.
+# It only takes effect when it is saved as `.editorconfig` in a project folder. Here it is a template.
+#
+# Severity levels: none (off), silent (hidden from the Problems panel, quick fixes stay), suggestion, warning, error.
+# Priority: rule ID > category > global > default of the rule.
+
+root = true
+
+[*.scs]
+
+# ---------------------------------------------------------------------------
+# Formatting
+# ---------------------------------------------------------------------------
+
+# Indentation: "space" or "tab". Default: 4 spaces.
+indent_style = space
+# Width of one indentation level. Used when indent_style is "space".
+indent_size = 4
+# Width of a tab. Used as the fallback for indent_size when indent_style is "tab".
+tab_width = 4
+
+# Line ending: "lf" or "crlf". Default: lf.
+end_of_line = lf
+
+# Remove trailing spaces and tabs at the end of each line. Default: true.
+trim_trailing_whitespace = true
+
+# Force a line break at the end of the file. Default: false.
+insert_final_newline = false
+
+# Where the opening brace of a block goes: none, all, or a list of types, functions, control_blocks.
+# none: the brace stays on the header line (default). A lone { line is joined to the header above it.
+# Example: socordia_new_line_before_open_brace = types, functions
+socordia_new_line_before_open_brace = none
+
+# Put a space on both sides of binary operators, e.g. "1 + 3 * 4". Default: false.
+socordia_space_around_operators = false
+
+# ---------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------
+
+# SOC001 - Type is not imported. Default: error.
+socordia_diagnostic.SOC001.severity = error
+
+# SOC002 - Duplicate import. Default: warning.
+socordia_diagnostic.SOC002.severity = warning
+
+# SOC003 - Unused import. Default: warning.
+socordia_diagnostic.SOC003.severity = warning
+
+# SOC004 - Missing return type. Default: warning.
+socordia_diagnostic.SOC004.severity = warning
+
+# SOC005 - Unused local variable. Default: warning.
+socordia_diagnostic.SOC005.severity = warning
+
+# SOC006 - Unreachable code. Default: warning.
+socordia_diagnostic.SOC006.severity = warning
+
+# SOC007 - Missing doc comment. Default: none (off).
+socordia_diagnostic.SOC007.severity = none
+
+# SOC008 - Mixed operators without parentheses. Default: warning.
+socordia_diagnostic.SOC008.severity = warning
+
+# SOC009 - Unused parameter (prefix with _ to mark it intentional). Default: warning.
+socordia_diagnostic.SOC009.severity = warning
+
+# SOC010 - Empty if body. Default: warning.
+socordia_diagnostic.SOC010.severity = warning
+
+# SOC011 - Local variable hides a parameter of the same name. Default: warning.
+socordia_diagnostic.SOC011.severity = warning
+
+# SOC012 - Magic number (any literal other than 0 and 1). Default: suggestion.
+socordia_diagnostic.SOC012.severity = suggestion
+
+# SOC013 - Module name does not match the file name. Default: warning.
+socordia_diagnostic.SOC013.severity = warning
+
+# SOC015 - Function never called in this document. Default: suggestion.
+socordia_diagnostic.SOC015.severity = suggestion
+
+# SOC016 - Imports are not sorted. Default: suggestion.
+socordia_diagnostic.SOC016.severity = suggestion
+
+# SOC017 - More than one empty line in a row. Default: none (off).
+socordia_diagnostic.SOC017.severity = none
+
+# SOC018 - Trailing whitespace. Default: suggestion.
+socordia_diagnostic.SOC018.severity = suggestion
+
+# SOC019 - Name does not have the configured prefix. Default: suggestion.
+socordia_diagnostic.SOC019.severity = suggestion
+
+# Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
+# prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
+# pascal, camel, snake or upper_snake.
+# An empty value means no rule for that setting.
+socordia_naming.class.prefix =
+socordia_naming.class.casing =
+socordia_naming.class.suffix =
+socordia_naming.struct.prefix =
+socordia_naming.struct.casing =
+socordia_naming.struct.suffix =
+socordia_naming.union.prefix =
+socordia_naming.union.casing =
+socordia_naming.union.suffix =
+socordia_naming.interface.prefix =
+socordia_naming.interface.casing =
+socordia_naming.interface.suffix =
+socordia_naming.enum.prefix =
+socordia_naming.enum.casing =
+socordia_naming.enum.suffix =
+socordia_naming.function.prefix =
+socordia_naming.function.casing =
+socordia_naming.function.suffix =
+socordia_naming.property.prefix =
+socordia_naming.property.casing =
+socordia_naming.property.suffix =
+socordia_naming.field.prefix =
+socordia_naming.field.casing =
+socordia_naming.field.suffix =
+socordia_naming.variable.prefix =
+socordia_naming.variable.casing =
+socordia_naming.variable.suffix =
+# Applies to every diagnostic without its own entry above. Commented out so the defaults apply.
+# socordia_analyzer_diagnostic.severity = warning
+
+# Applies to every diagnostic of a category. No rule has a category yet.
+# socordia_analyzer_diagnostic.category-Style.severity = suggestion
+
+# Empty lines: keep at most this many in a row. "unlimited" keeps every empty line. Default: unlimited.
+socordia_max_empty_lines = unlimited
+
+# Spaces after commas: insert, remove, or ignore (keep as written). Default: ignore.
+socordia_space_after_comma = ignore
+
+# Spaces just inside round brackets: insert, remove, or ignore. An empty pair "()" is never changed. Default: ignore.
+socordia_space_inside_parens = ignore
+
+# Space between a keyword (if, while, for, match, catch, switch) and its opening bracket. Default: ignore.
+socordia_space_after_keyword = ignore
+
+# Space between a function name and its opening bracket, e.g. "Run (x)" versus "Run(x)". Default: ignore.
+socordia_space_before_call_paren = ignore
+
+# Reduce runs of spaces between tokens to one space. Default: false.
+socordia_collapse_spaces = false
+
+# A blank line before each top-level type or function declaration. Default: false.
+socordia_blank_line_between_declarations = false
+
+# Remove blank lines directly after an opening brace and directly before a closing brace. Default: false.
+socordia_blank_line_after_block_header = false
+
+# A block written on one line: expand it over three lines, collapse a short block onto one line, or ignore it. Default: ignore.
+socordia_single_line_blocks = ignore
+
+# Indent case labels one level inside a match block. Default: false.
+socordia_indent_case_labels = false
+
+# Spaces around the colon of a type annotation: insert ("X : i32"), remove ("X:i32"), or ignore. Default: ignore.
+socordia_space_around_colon = ignore
+
+# Break lines longer than this at a comma inside brackets. "unlimited" never breaks a line. Default: unlimited.
+socordia_max_line_length = unlimited
+
+# Align the "=" of consecutive let lines. Default: false.
+socordia_align_assignments = false
+
+# Sort consecutive import lines alphabetically when formatting. Default: false.
+socordia_sort_imports_on_save = false

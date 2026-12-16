@@ -21,6 +21,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="editorconfig" />
         <PackageReference Include="Microsoft.Build" />
         <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
     </ItemGroup>
@@ -29,6 +30,8 @@
     <ItemGroup>
         <ProjectReference Include="..\..\Socordia\src\Socordia.CodeAnalysis\Socordia.CodeAnalysis.csproj" />
         <ProjectReference Include="..\..\Socordia\src\Socordia.Runtime\Socordia.Runtime.csproj" />
+        <ProjectReference Include="..\..\Socordia\src\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj" />
+        <ProjectReference Include="..\..\Socordia\src\Socordia.Analyzers.BuiltIn\Socordia.Analyzers.BuiltIn.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -4,6 +4,33 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.95 – 2026-12-14
+
+Language server rebuilt from the compiler at `54ad35dc`.
+
+### Added
+- Diagnostics SOC008 to SOC018: parentheses around mixed operators, unused parameter (prefix with `_`), empty `if` body, shadowed local, magic number, module name mismatch, unused function, unsorted imports, extra blank lines and trailing whitespace, each with a quick fix where it applies. Every rule has its own file and can be set per file through `.editorconfig`.
+- Naming rule SOC019: `socordia_naming.<kind>.prefix`, `.suffix` and `.casing` set the prefix, suffix and casing (pascal, camel, snake, upper_snake) of classes, structs, unions, interfaces, enums, functions, properties, fields and variables. Its quick fix renames the declaration and every use of the name in the open documents and in project files.
+- A quick fix that sets a diagnostic's severity in the nearest `.editorconfig` (none, warning or error).
+- More editor features: document highlights, selection ranges, range formatting, format on save, type definition, implementation, declaration, call hierarchy, type hierarchy, pull diagnostics, document links, inline values, a file rename that rewrites imports, and workspace folder changes. Each feature can be switched in the extension settings.
+- Formatter options through `.editorconfig`: brace placement, spaces around operators, spacing after commas and inside parentheses, blank lines between declarations, single-line blocks, case label indentation, line wrapping, assignment alignment and sorting imports. Formatting is skipped when it would change the code.
+- Analyzers from the project: `<SocordiaAnalyzer>` items and NuGet packages under `analyzers/socordia` are loaded like Roslyn analyzers, with a shared contract in `Socordia.Analyzers.Api`.
+
+### Changed
+- Built-in diagnostics now live in `Socordia.Analyzers.BuiltIn` and run in the compiler as well, with the `.editorconfig` severity of each file; a rule set to none stays silent in the build too.
+
+### Fixed
+- Signature help shows the XML doc comment of the function or method instead of repeating the signature; `paramref`, `see` and `param` elements are rendered as text.
+- Rename of a top-level name changes every use in open documents and in project files that are not open.
+## 1.0.94 – 2026-12-14
+
+Language server rebuilt from the compiler at `8af30114`.
+
+### Changed
+- The missing documentation comment (SOC007) also covers a `unit_group`: a group without a `/// <summary>` is reported, under the name of the group. A single `unit cm of f64;` still needs no sentence.
+
+### Added
+- The build understands the unit syntax the compiler gained: a `unit_group ... prefixed` makes `kW`, `cm` and `mg` units without a declaration, a multiplication of two units composes their type (`m * m` is `m²`, `m * s` is `m*s`), a group name is a type in every module that imports it (`let m: mass`), and the library ships `px` without a rule to a length. Nothing has to be configured in the editor; these read like any other unit.
 ## 1.0.93 – 2026-12-14
 
 Language server rebuilt from the compiler at `0917f282`.

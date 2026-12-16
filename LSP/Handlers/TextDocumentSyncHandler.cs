@@ -15,11 +15,12 @@ using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace Socordia.LSP.Handlers;
 
-internal class TextDocumentSyncHandler(
+public class TextDocumentSyncHandler(
     BufferManager bufferManager,
     ILanguageServerFacade protocolProxy,
     Workspace workspace,
-    AnalysisRunner analysis)
+    AnalysisRunner analysis,
+    DiagnosticsSource diagnosticsSource)
     : ITextDocumentSyncHandler
 {
     public static readonly TextDocumentSelector DocumentSelector = new(
@@ -114,24 +115,45 @@ internal class TextDocumentSyncHandler(
             }).ToList();
 
         // Analyzer findings carry their rule id in Code, which is how the editor links them to their quick fixes.
+        // Silent and none findings are left out of the problems: their fixes are still offered by the code action handler.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();
-        diagnostics.AddRange(analysis.Run(cu, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAssemblies,
-            module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)).Select(finding => new Diagnostic
+        var projectAnalyzers = workspace.AnalyzersFor(cu.Document.Name).ToList();
+        foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
+                     projectAnalyzers, module => FunctionCatalog.NamesInModule(bufferManager.GetBuffers(), projectAssemblies, module)))
         {
-            Code = finding.Descriptor.Id,
-            Message = finding.Message,
-            Source = "Socordia",
-            Range = workspace.RangeOf(cu, finding.Span),
-            Severity = finding.Descriptor.Severity == MessageSeverity.Warning
-                ? DiagnosticSeverity.Warning
-                : DiagnosticSeverity.Error
-        }));
+            if (SeverityMap.Of(resolved.Severity) is not { } severity)
+                continue;
+
+            diagnostics.Add(new Diagnostic
+            {
+                Code = resolved.Finding.Descriptor.Id,
+                Message = resolved.Finding.Message,
+                Source = "Socordia",
+                Range = workspace.RangeOf(cu, resolved.Finding.Span),
+                Severity = severity
+            });
+        }
+
+        diagnosticsSource.Store(uri, diagnostics);
 
         protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Diagnostics = diagnostics,
             Uri = uri
         });
+    }
+
+    // Publishes the diagnostics of every open document again, so a changed .editorconfig takes effect at once.
+    public void RepublishOpenDocuments()
+    {
+        foreach (var uri in bufferManager.OpenUris().ToList())
+        {
+            var text = bufferManager.GetText(uri);
+            if (text is null)
+                continue;
+
+            ParseAndPublish(uri, uri.GetFileSystemPath(), text);
+        }
     }
 
     public Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)

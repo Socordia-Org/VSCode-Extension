@@ -41,6 +41,14 @@ public class Workspace(BufferManager bufferManager)
         return project is null ? [] : Projects.ReachableAssemblies(project);
     }
 
+    // The analyzer DLLs the project of the given document lists, including those of the projects it references. Only
+    // these run as analyzers; a library that is merely referenced does not.
+    public IEnumerable<string> AnalyzersFor(string documentPath)
+    {
+        var project = Projects.ProjectOf(documentPath);
+        return project is null ? [] : Projects.ReachableAnalyzers(project);
+    }
+
     // Loads every .scs file of the project that holds the open document, so references and macros across files can
     // be found. A document outside a project falls back to its own folder.
     public void OpenFolder() => OpenFolder(bufferManager.GetBuffers().FirstOrDefault()?.Document.Name);

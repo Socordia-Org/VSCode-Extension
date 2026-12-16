@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.0.93",
+  "version": "1.0.95",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -68,10 +68,14 @@
         "label": "Socordia Debug",
         "program": "./debugAdapter/DebugAdapter.dll",
         "runtime": "dotnet",
-        "languages": ["scs"],
+        "languages": [
+          "scs"
+        ],
         "configurationAttributes": {
           "launch": {
-            "required": ["program"],
+            "required": [
+              "program"
+            ],
             "properties": {
               "program": {
                 "type": "string",
@@ -101,35 +105,55 @@
     "configuration": {
       "title": "Socordia",
       "properties": {
-        "socordia.analysis.disabledRules": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "SOC001",
-              "SOC002",
-              "SOC003",
-              "SOC004",
-              "SOC005",
-              "SOC006",
-              "SOC007",
-              "SOC008"
-            ]
-          },
-          "default": [
-            "SOC007"
-          ],
-          "description": "Analysis rules to turn off. Each entry is a rule id, such as SOC003."
-        },
         "socordia.referencesCodeLens.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show the number of references above every declaration, as the C# extension does."
+          "description": "Show the number of references above every declaration"
         },
         "socordia.inlayHints.variableTypes": {
           "type": "boolean",
           "default": true,
           "description": "Show the type of a variable that is written without one, as a hint after its name."
+        },
+        "socordia.features.documentHighlight": {
+          "default": true,
+          "description": "Highlight every use of the symbol under the cursor in the current document.",
+          "type": "boolean"
+        },
+        "socordia.features.selectionRange": {
+          "default": true,
+          "description": "Expand the selection from a word to the enclosing blocks, one step at a time.",
+          "type": "boolean"
+        },
+        "socordia.features.rangeFormatting": {
+          "default": true,
+          "description": "Format only the selected lines with the Socordia formatter.",
+          "type": "boolean"
+        },
+        "socordia.features.formatOnSave": {
+          "default": false,
+          "description": "Format a Socordia document right before it is saved. Changes the text on save.",
+          "type": "boolean"
+        },
+        "socordia.features.typeDefinition": {
+          "default": true,
+          "description": "Go to the declaration of the type of a variable or field.",
+          "type": "boolean"
+        },
+        "socordia.features.onTypeFormatting": {
+          "default": false,
+          "description": "Re-indent the current line after typing a closing brace or a semicolon.",
+          "type": "boolean"
+        },
+        "socordia.features.documentLinks": {
+          "default": true,
+          "description": "Make the module of an import clickable when its document is open in the workspace.",
+          "type": "boolean"
+        },
+        "socordia.features.executeCommands": {
+          "default": true,
+          "description": "Offer server-side commands such as sorting the imports of a document.",
+          "type": "boolean"
         }
       }
     }
@@ -143,20 +167,17 @@
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "^18.19.130",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.66.0",
     "eslint": "^10.17.0",
     "ts-loader": "^9.3.1",
     "typescript": "^7.0.2",
-    "vscode-languageclient": "^8.1.0",
+    "vscode-languageclient": "^12.0.0",
     "webpack": "^5.73.0",
-    "webpack-cli": "^4.10.0"
+    "webpack-cli": "^7.3.3"
   },
   "dependencies": {
     "glob": "^15.0.3",
     "sc": "file:"
   }
 }
-
-
-

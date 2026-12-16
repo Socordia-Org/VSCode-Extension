@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Socordia.LSP.Analysis;
+using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 using Socordia.LSP.Handlers;
 
@@ -13,6 +14,7 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        ModuleNamesLink.Connect();
         var server = await CreateServer(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
         await server.WasShutDown;
@@ -44,6 +46,7 @@ public static class Program
                 .WithHandler<CodeActionHandler>()
                 .WithHandler<CodeLensHandler>()
                 .WithHandler<InlayHintHandler>()
+                .WithHandler<EditorConfigChangeHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 
@@ -58,6 +61,12 @@ public static class Program
         services.AddSingleton<AnalysisRunner>();
         services.AddSingleton<UiCulture>();
         services.AddSingleton<EditorSettings>();
+        services.AddSingleton<FeatureSettings>();
+        services.AddSingleton<DiagnosticsSource>();
+        services.AddSingleton<WorkspaceProgress>();
+        services.AddSingleton<IEditorConfigReader, EditorConfigReader>();
+        services.AddSingleton<IEditorConfigOptionsProvider, EditorConfigOptionsProvider>();
+        services.AddSingleton<DiagnosticSeverityResolver>();
         services.AddSingleton<IOnLanguageServerInitialized, SettingsInitializer>();
     }
 }

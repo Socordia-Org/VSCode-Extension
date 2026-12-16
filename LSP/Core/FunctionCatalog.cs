@@ -10,7 +10,8 @@ using Socordia.CodeAnalysis.AST.Statements;
 namespace Socordia.LSP.Core;
 
 // A free function as the editor shows it: its signature and the module that declares it.
-public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module)
+public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module,
+    string? Documentation = null)
 {
     public int ParameterCount => Parameters.Count;
 
@@ -47,7 +48,7 @@ public static class FunctionCatalog
                 if (name is not null && function.Signature.Name.Name != name)
                     continue;
 
-                yield return Of(function.Signature, module);
+                yield return Of(function.Signature, module, function);
             }
         }
     }
@@ -131,7 +132,7 @@ public static class FunctionCatalog
     }
 
     public static FunctionSignature FromDeclaration(FunctionDefinition function, string? module) =>
-        Of(function.Signature, module);
+        Of(function.Signature, module, function);
 
     public static CompletionItem ToCompletionItem(FunctionSignature signature)
     {
@@ -186,11 +187,15 @@ public static class FunctionCatalog
         });
     }
 
-    private static FunctionSignature Of(Signature signature, string? module) => new(
+    private static FunctionSignature Of(Signature signature, string? module, Declaration? declaration = null) => new(
         signature.Name.Name,
         signature.Parameters.Select(SymbolFormat.Parameter).ToList(),
         SymbolFormat.ReturnType(signature),
-        module);
+        module,
+        DocTextOf(declaration));
+
+    // The text of the XML doc comment of a declaration, or null when it has none.
+    private static string? DocTextOf(Declaration? declaration) => DocComments.Text(declaration);
 
     private static readonly ConcurrentDictionary<string, (DateTime Stamp, IReadOnlySet<string> Modules)> GlobalsCache =
         new(StringComparer.OrdinalIgnoreCase);

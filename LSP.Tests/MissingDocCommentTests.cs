@@ -56,7 +56,7 @@ public class MissingDocCommentTests
     [InlineData("public mixin Shout\n{\n}", "Mixin 'Shout'")]
     [InlineData("public union Number\n{\n    Whole: i32;\n}", "Union 'Number'")]
     [InlineData("public bitfield Flags\n{\n    A: 1;\n}", "Bit field 'Flags'")]
-    [InlineData("public type Shape = | Circle(radius: i32);", "Discriminated union 'Shape'")]
+    [InlineData("public union Shape(obj, string);", "Union 'Shape'")]
     [InlineData("using Count as i32;", "Type alias 'Count'")]
     public void EveryKindOfType_IsReported(string declaration, string expected)
     {
@@ -136,6 +136,38 @@ public class MissingDocCommentTests
                 {
                     return true;
                 }
+            }
+            """;
+
+        Assert.Empty(Analyze(text).Findings);
+    }
+
+    // A unit is a name for a scale, and a base library declares dozens of them: `unit m of f64;` needs no sentence.
+    [Fact]
+    public void Unit_IsNotReported()
+    {
+        Assert.Empty(Analyze("""
+            unit mm of f64;
+            unit m of f64;
+            unit km of f64;
+            """).Findings);
+    }
+
+    // A module initializer is called by the runtime and never by the code around it, so it needs no sentence of its
+    // own either.
+    [Fact]
+    public void ModuleInitializer_IsNotReported()
+    {
+        const string text = """
+            /// <summary>A pipe.</summary>
+            public class Pipe
+            {
+                let X: i32;
+            }
+
+            @ModuleInitializer
+            func setup()
+            {
             }
             """;
 

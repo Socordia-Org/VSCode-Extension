@@ -48,4 +48,10 @@ public class BufferManager
     {
         return _buffers.Values;
     }
+
+    // Every document the editor has open, including those whose text cannot be parsed yet.
+    public IEnumerable<DocumentUri> OpenUris()
+    {
+        return _texts.Keys;
+    }
 }

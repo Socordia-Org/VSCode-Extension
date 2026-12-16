@@ -17,21 +17,22 @@ public sealed class AnalyzerRegistry
 
     public AnalyzerRegistry()
     {
-        _analyzers.Add(new MissingImportAnalyzer());
+        _analyzers.AddRange(BuiltIn.All);
         _fixes.Add(new MissingImportCodeFix());
-
-        _analyzers.Add(new DuplicateImportAnalyzer());
         _fixes.Add(new DuplicateImportCodeFix());
-        _analyzers.Add(new UnusedImportAnalyzer());
         _fixes.Add(new UnusedImportCodeFix());
-        _analyzers.Add(new MissingReturnTypeAnalyzer());
-        _analyzers.Add(new UnusedLocalAnalyzer());
         _fixes.Add(new UnusedLocalCodeFix());
-        _analyzers.Add(new UnreachableCodeAnalyzer());
         _fixes.Add(new UnreachableCodeCodeFix());
-        _analyzers.Add(new MissingDocCommentAnalyzer());
         _fixes.Add(new AddDocCommentCodeFix());
-        _analyzers.Add(new MixedOperatorsAnalyzer());
+        _fixes.Add(new MixedOperatorsCodeFix());
+        _fixes.Add(new UnusedParameterCodeFix());
+        _fixes.Add(new UnsortedImportsCodeFix());
+        _fixes.Add(new ExtraBlankLinesCodeFix());
+        _fixes.Add(new TrailingWhitespaceCodeFix());
+        _fixes.Add(new NamingPrefixCodeFix());
+
+        _fixes.Add(new NamingPrefixCodeFix());
+        _fixes.Add(new TrailingWhitespaceCodeFix());
 
         _refactorings.Add(new SortImportsRefactoring());
     }

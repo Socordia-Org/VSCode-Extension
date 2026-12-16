@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.LSP.Configuration;
 
 namespace Socordia.LSP.Analysis;
 
@@ -13,5 +14,15 @@ public static class SeverityMap
         MessageSeverity.Warning => DiagnosticSeverity.Warning,
         MessageSeverity.Info => DiagnosticSeverity.Information,
         _ => DiagnosticSeverity.Hint
+    };
+
+    // The editor's severity for a rule set in an .editorconfig. None and silent have no severity: a diagnostic with
+    // those levels is not published, so the caller must check for null before adding it to the problems.
+    public static DiagnosticSeverity? Of(ConfiguredSeverity severity) => severity switch
+    {
+        ConfiguredSeverity.Error => DiagnosticSeverity.Error,
+        ConfiguredSeverity.Warning => DiagnosticSeverity.Warning,
+        ConfiguredSeverity.Suggestion => DiagnosticSeverity.Hint,
+        _ => null
     };
 }
