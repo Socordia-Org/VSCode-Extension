@@ -35,6 +35,27 @@ public class AwaitOutsideAsyncTests
             "async func Run(): System.Threading.Tasks.Task {\n    await System.Threading.Tasks.Task::Delay(1);\n    return;\n}\n"));
     }
 
+    [Fact]
+    public void Fix_AddsAsyncBeforeFunc()
+    {
+        const string text = "func Run(): System.Threading.Tasks.Task {\n    let x = await System.Threading.Tasks.Task::Delay(1);\n    return;\n}\n";
+        var finding = Assert.Single(Run(text));
+
+        var fix = Assert.Single(new AwaitOutsideAsyncCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+        var updated = text.Insert(change.Start, change.NewText);
+
+        Assert.StartsWith("async func Run", updated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AwaitOutsideAsync_CodeFixIsRegistered()
+    {
+        var registry = new AnalyzerRegistry();
+
+        Assert.Contains(registry.FixesFor("SOC028"), fix => fix is AwaitOutsideAsyncCodeFix);
+    }
+
     // Only the plain function is reported; the async function beside it, with its own await, stays silent.
     [Fact]
     public void OnlyThePlainFunctionWithAnAwait_IsReported()

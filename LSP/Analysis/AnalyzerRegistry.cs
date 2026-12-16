@@ -35,6 +35,7 @@ public sealed class AnalyzerRegistry
         _fixes.Add(new ImplementBlockCodeFix());
         _fixes.Add(new EmptyBlockCodeFix());
         _fixes.Add(new AsyncWithoutAwaitCodeFix());
+        _fixes.Add(new AwaitOutsideAsyncCodeFix());
 
         _refactorings.Add(new SortImportsRefactoring());
     }
