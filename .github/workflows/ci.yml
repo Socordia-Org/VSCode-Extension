@@ -131,6 +131,16 @@ jobs:
       - name: Verify VSIX content and executable permissions
         run: node scripts/verify-vsix.mjs "Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix" --target ${{ matrix.vsce }}
 
+      - name: Run packaging tests for the built target
+        working-directory: VSCode-Extension/Source
+        run: npm run test:packaging
+
+      - name: Test server startup from the packaged VSIX
+        env:
+          SOCORDIA_VSIX: "Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix"
+          SOCORDIA_TARGET: ${{ matrix.vsce }}
+        run: node --test Source/test/vsixStartup.test.mjs
+
       - name: Upload ${{ matrix.vsce }} VSIX
         uses: actions/upload-artifact@v4
         with:

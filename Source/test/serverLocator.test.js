@@ -247,6 +247,28 @@ test("finds a real binary in a temporary extension directory", () => {
   }
 });
 
+test("sets the executable bit on a real Unix file when it is missing", { skip: process.platform === "win32" }, () => {
+  const extensionRoot = fs.mkdtempSync(path.join(os.tmpdir(), "socordia-ext-unix-"));
+  try {
+    const rid = resolveRuntimeIdentifier(process.platform, process.arch);
+    const executable = executableNameFor(rid);
+    const directory = path.join(extensionRoot, "server", rid);
+    fs.mkdirSync(directory, { recursive: true });
+    const binary = path.join(directory, executable);
+    fs.writeFileSync(binary, "stub");
+    fs.chmodSync(binary, 0o644);
+
+    const resolved = resolveServerBinary(extensionRoot, {
+      platform: process.platform,
+      arch: process.arch,
+    });
+    assert.equal(resolved.path, binary);
+    assert.equal(fs.statSync(binary).mode & 0o777, 0o755);
+  } finally {
+    fs.rmSync(extensionRoot, { recursive: true, force: true });
+  }
+});
+
 test("formats process start failures with the binary path and cause", () => {
   const message = startupFailureMessage("/extension/server/linux-x64/LSP-Server", new Error("spawn ENOENT"));
   assert.ok(message.includes("could not be started"));

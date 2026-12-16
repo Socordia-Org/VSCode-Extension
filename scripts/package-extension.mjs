@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { serverDirectoryFor, serverTargets, targetByRid, targetByVsceTarget } from "./server-targets.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -119,6 +120,10 @@ export function readZipEntries(zipPath) {
     entries.push({
       name,
       mode: (externalAttributes >>> 16) & 0xffff,
+      compressionMethod: buffer.readUInt16LE(offset + 10),
+      compressedSize: buffer.readUInt32LE(offset + 20),
+      uncompressedSize: buffer.readUInt32LE(offset + 24),
+      localHeaderOffset: buffer.readUInt32LE(offset + 42),
       centralDirectoryOffset: offset,
     });
 
@@ -159,6 +164,62 @@ export function setZipEntryMode(zipPath, entryName, mode) {
   }
 
   fs.writeFileSync(zipPath, buffer);
+}
+
+export function extractZip(zipPath, destinationRoot, options = {}) {
+  const buffer = fs.readFileSync(zipPath);
+  const entries = readZipEntries(zipPath);
+  const root = path.resolve(destinationRoot);
+  fs.mkdirSync(root, { recursive: true });
+  const extracted = [];
+
+  for (const entry of entries) {
+    if (entry.name.endsWith("/")) {
+      continue;
+    }
+    if (options.filter && !options.filter(entry.name)) {
+      continue;
+    }
+
+    const segments = entry.name.replace(/\\/g, "/").split("/");
+    if (segments.some(segment => segment === "" || segment === "." || segment === "..")) {
+      throw new Error(`Refusing to extract unsafe zip entry: ${entry.name}`);
+    }
+    const targetPath = path.resolve(root, ...segments);
+    if (!targetPath.startsWith(root + path.sep)) {
+      throw new Error(`Refusing to extract zip entry outside destination: ${entry.name}`);
+    }
+
+    const localOffset = entry.localHeaderOffset;
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw new Error(`Invalid local header for zip entry: ${entry.name}`);
+    }
+    const nameLength = buffer.readUInt16LE(localOffset + 26);
+    const extraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + nameLength + extraLength;
+    const compressed = buffer.subarray(dataStart, dataStart + entry.compressedSize);
+    let data;
+    if (entry.compressionMethod === 0) {
+      data = Buffer.from(compressed);
+    } else if (entry.compressionMethod === 8) {
+      data = zlib.inflateRawSync(compressed);
+    } else {
+      throw new Error(`Unsupported zip compression method ${entry.compressionMethod} for ${entry.name}`);
+    }
+    if (data.length !== entry.uncompressedSize) {
+      throw new Error(`Unexpected size for extracted zip entry ${entry.name}: ${data.length} != ${entry.uncompressedSize}`);
+    }
+
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const permissions = entry.mode & 0o777;
+    fs.writeFileSync(targetPath, data, { mode: permissions });
+    if (process.platform !== "win32" && permissions !== 0) {
+      fs.chmodSync(targetPath, permissions);
+    }
+    extracted.push(targetPath);
+  }
+
+  return extracted;
 }
 
 function npxInvocation() {
