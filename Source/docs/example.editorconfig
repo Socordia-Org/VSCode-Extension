@@ -109,6 +109,9 @@ socordia_diagnostic.SOC022.severity = suggestion
 socordia_diagnostic.SOC023.severity = warning
 # SOC024 - Async function without await. Default: warning.
 socordia_diagnostic.SOC024.severity = warning
+
+# SOC029 - Doc comment does not match the function (a param that names no parameter, or a parameter it does not describe). Default: warning.
+socordia_diagnostic.SOC029.severity = warning
 # SOC025 - Type never used in the project. Default: suggestion.
 socordia_diagnostic.SOC025.severity = suggestion
 # SOC026 - Property never used in the project. Default: suggestion.
