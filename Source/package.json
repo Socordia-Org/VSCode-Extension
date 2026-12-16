@@ -168,7 +168,10 @@
     "webpack": "webpack --mode development",
     "webpack-dev": "webpack --mode development --watch",
     "compile": "npm run webpack",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test": "npm run test:unit",
+    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js",
+    "publish:server": "node ../scripts/publish-server.mjs"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

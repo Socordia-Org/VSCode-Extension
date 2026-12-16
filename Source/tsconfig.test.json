@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "out-test",
+    "rootDir": "client/src"
+  },
+  "include": ["client/src/serverLocator.ts"]
+}
