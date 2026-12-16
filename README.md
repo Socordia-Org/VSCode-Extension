@@ -57,6 +57,18 @@ fit: the top level offers declarations such as `class`, `interface`, `implement`
 The snippets use LSP placeholders (`$1`, `${1:name}`, `$0`) and are supplied by the language server, so every client
 gets them, not only VS Code.
 
+## Completion in documentation comments
+
+Inside a `///` documentation line the server completes the XML tags after `<` and `</`, the attributes inside a tag,
+and the values of `name`, `cref` and `langword`. The values come from the declaration the comment belongs to (its
+parameters, type parameters and name), so `<param name="...">` offers the parameter names of the function below.
+
+## Rename across projects and Go to Base
+
+Rename loads the projects of the solution or the sibling `.scsproj` projects in the parent folder, so a name is also
+renamed in files of projects that reference the current one. Type hierarchy and "Go to Base" follow the base class,
+implemented interfaces and mixins of a type and list the types that extend or include it as subtypes.
+
 ## Building and releasing
 
 The language server is shipped as a self-contained .NET executable for every supported platform. The extension

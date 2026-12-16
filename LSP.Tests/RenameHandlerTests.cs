@@ -67,4 +67,42 @@ public class RenameHandlerTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // A declaration in a library project is also renamed in a consuming project that is not open in the editor.
+    [Fact]
+    public async Task Rename_ReachesAUseInAReferencingProject()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rename_ref_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "lib"));
+        Directory.CreateDirectory(Path.Combine(folder, "app"));
+        try
+        {
+            var declaringPath = Path.Combine(folder, "lib", "shapes.scs");
+            var usingPath = Path.Combine(folder, "app", "use.scs");
+            File.WriteAllText(Path.Combine(folder, "lib", "lib.scsproj"), "<Project Sdk=\"Socordia.Sdk/0.2.1\" />");
+            File.WriteAllText(Path.Combine(folder, "app", "app.scsproj"),
+                "<Project Sdk=\"Socordia.Sdk/0.2.1\"><ItemGroup><ProjectReference Include=\"..\\lib\\lib.scsproj\" /></ItemGroup></Project>");
+            File.WriteAllText(usingPath, "func make() -> point { return 1; }\n");
+
+            var buffers = new BufferManager();
+            var parser = new DocumentParser(buffers, _ => []);
+            buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(declaringPath), parser.Parse(declaringPath, "class point { }\n"));
+            var workspace = new Workspace(buffers);
+
+            var edit = await new RenameHandler(buffers, workspace).Handle(new RenameParams
+            {
+                TextDocument = new TextDocumentIdentifier(DocumentUri.FromFileSystemPath(declaringPath)),
+                Position = new Position(0, 6),
+                NewName = "Point"
+            }, CancellationToken.None);
+
+            Assert.NotNull(edit?.Changes);
+            Assert.True(edit!.Changes!.ContainsKey(DocumentUri.FromFileSystemPath(usingPath)),
+                "use in the referencing project was not renamed");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

@@ -65,6 +65,9 @@ public class CompletionHandler : ICompletionHandler
             ? Workspace.OffsetAt(text, request.Position)
             : _workspace.OffsetAt(uri, request.Position);
 
+        if (DocCommentCompletion.IsInDocComment(text, offset))
+            return Task.FromResult(new CompletionList(DocCommentCompletion.GetItems(text, offset, buffer)));
+
         var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
         var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer);
 

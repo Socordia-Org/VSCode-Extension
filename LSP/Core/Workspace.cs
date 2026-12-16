@@ -62,6 +62,28 @@ public class Workspace(BufferManager bufferManager)
             ? ProjectModel.ProjectDirectories(projectFile)
             : [new FileInfo(documentPath).Directory?.FullName ?? string.Empty];
 
+        LoadDirectories(directories);
+    }
+
+    // Loads the current project, its referenced projects and the sibling projects of its solution/root, so a rename
+    // reaches references across assembly boundaries too.
+    public void OpenProjectNeighborhood(string? documentPath)
+    {
+        if (documentPath is null) return;
+
+        var projectFile = ProjectModel.FindProjectFile(documentPath);
+        if (projectFile is null)
+        {
+            OpenFolder(documentPath);
+            return;
+        }
+
+        LoadDirectories(ProjectModel.RelatedProjectDirectories(projectFile)
+            .Concat(ProjectModel.ProjectDirectories(projectFile)));
+    }
+
+    private void LoadDirectories(IEnumerable<string> directories)
+    {
         // A document the editor already holds keeps its parsed buffer: reading it again from disk would add a
         // second buffer with the same name but the older text, and spans would then be mapped against that text.
         var known = bufferManager.GetBuffers().Select(unit => unit.Document.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);

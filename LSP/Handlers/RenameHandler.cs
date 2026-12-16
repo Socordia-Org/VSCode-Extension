@@ -44,7 +44,7 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
             // comments and literals. The declarations are found once and skipped by the usage search, so no edit is doubled.
             // The project's files are loaded before the search, so a use in a file that is not open is renamed too.
             // Files already open keep their buffer.
-            workspace.OpenFolder(uri.GetFileSystemPath());
+            workspace.OpenProjectNeighborhood(uri.GetFileSystemPath());
 
             var declarations = workspace.FindReferencesTo(identifier).ToList();
             foreach (var (document, span) in declarations.Concat(workspace.FindUsages(identifier, declarations)))

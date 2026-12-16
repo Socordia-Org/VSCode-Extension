@@ -33,9 +33,8 @@ public sealed class AnalyzerRegistry
         _fixes.Add(new ImplementInterfaceCodeFix());
         _fixes.Add(new ImplementBaseClassCodeFix());
         _fixes.Add(new ImplementBlockCodeFix());
-
-        _fixes.Add(new NamingPrefixCodeFix());
-        _fixes.Add(new TrailingWhitespaceCodeFix());
+        _fixes.Add(new EmptyBlockCodeFix());
+        _fixes.Add(new AsyncWithoutAwaitCodeFix());
 
         _refactorings.Add(new SortImportsRefactoring());
     }

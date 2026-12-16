@@ -131,6 +131,81 @@ public sealed class ProjectModel
         }
     }
 
+    // The source directories of the project and of all projects in the same solution, or of sibling projects next
+    // to its project folder when no solution file exists. Used by rename to reach consumers across assembly boundaries.
+    public static IEnumerable<string> RelatedProjectDirectories(string projectFile)
+    {
+        var fullProject = Path.GetFullPath(projectFile);
+        var projectDirectory = Path.GetDirectoryName(fullProject);
+        var solutionDirectory = FindSolutionDirectory(projectDirectory);
+
+        if (solutionDirectory is not null)
+        {
+            ProjectModel? model = null;
+            try
+            {
+                model = Load(solutionDirectory);
+            }
+            catch (Exception)
+            {
+                yield break;
+            }
+
+            foreach (var project in model.Projects.Keys)
+                foreach (var directory in ProjectDirectories(project))
+                    yield return directory;
+
+            yield break;
+        }
+
+        if (projectDirectory is null)
+            yield break;
+
+        var parent = Path.GetDirectoryName(projectDirectory);
+        if (parent is null || string.Equals(parent, Path.GetPathRoot(parent), StringComparison.OrdinalIgnoreCase))
+            yield break;
+
+        var projects = new List<string>();
+        try
+        {
+            projects.AddRange(Directory.EnumerateFiles(parent, "*.scsproj", SearchOption.TopDirectoryOnly));
+            foreach (var child in Directory.EnumerateDirectories(parent))
+            {
+                if (IsBuildOutput(child))
+                    continue;
+
+                projects.AddRange(Directory.EnumerateFiles(child, "*.scsproj", SearchOption.TopDirectoryOnly));
+            }
+        }
+        catch (Exception)
+        {
+            yield break;
+        }
+
+        foreach (var project in projects.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var directory in ProjectDirectories(project))
+                yield return directory;
+    }
+
+    private static string? FindSolutionDirectory(string? directory)
+    {
+        for (var depth = 0; directory is not null && depth < 8; depth++, directory = Path.GetDirectoryName(directory))
+        {
+            try
+            {
+                if (Directory.EnumerateFiles(directory, "*.sln", SearchOption.TopDirectoryOnly).Any() ||
+                    Directory.EnumerateFiles(directory, "*.slnx", SearchOption.TopDirectoryOnly).Any())
+                    return directory;
+            }
+            catch (Exception)
+            {
+                // An unreadable folder simply holds no solution.
+            }
+        }
+
+        return null;
+    }
+
     private static bool IsProjectFile(string file) =>
         file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) ||
         file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);

@@ -68,6 +68,28 @@ public class ExtraRulesTests
     }
 
     [Fact]
+    public void EmptyIfFix_RemovesTheStatement()
+    {
+        const string text = "func Run() {\n    if (true) {\n    }\n    let x: i32 = 1;\n}\n";
+        var finding = Assert.Single(Run(new EmptyBlockAnalyzer(), text));
+
+        var fix = Assert.Single(new EmptyBlockCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+        var updated = text.Remove(change.Start, change.End - change.Start)
+            .Insert(change.Start, change.NewText);
+
+        Assert.Equal("func Run() {\n    let x: i32 = 1;\n}\n", updated);
+    }
+
+    [Fact]
+    public void EmptyBlock_CodeFixIsRegistered()
+    {
+        var registry = new AnalyzerRegistry();
+
+        Assert.Contains(registry.FixesFor("SOC010"), fix => fix is EmptyBlockCodeFix);
+    }
+
+    [Fact]
     public void ShadowedLocal_IsReported()
     {
         var findings = Run(new ShadowedLocalAnalyzer(), "func Run(x: i32) {\n    let x: i32 = 2;\n    return x;\n}\n");
