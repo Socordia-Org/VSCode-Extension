@@ -162,16 +162,14 @@ public static class UnitCompletion
     private static bool IsVisible(string? ns, string? currentModule, IReadOnlySet<string> imports) =>
         string.IsNullOrEmpty(ns) || ns == currentModule || imports.Contains(ns);
 
+    // The kind goes into Detail only: a label detail would be appended to the name without a space, as in `cmunit`.
     private static CompletionItem ToItem(UnitInfo unit) => new()
     {
         Label = unit.Name,
         Kind = unit.IsGroup ? CompletionItemKind.Class : CompletionItemKind.Struct,
         Detail = unit.IsGroup ? "unit_group" : "unit",
-        LabelDetails = new CompletionItemLabelDetails
-        {
-            Detail = unit.IsGroup ? "unit_group" : "unit",
-            Description = unit.Namespace
-        },
+        FilterText = unit.Name,
+        SortText = unit.Name.ToLowerInvariant(),
         Documentation = new StringOrMarkupContent(new MarkupContent
         {
             Kind = MarkupKind.Markdown,
