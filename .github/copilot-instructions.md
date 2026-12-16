@@ -31,16 +31,22 @@
   `Source/CHANGELOG.md` einen Eintrag `## <version> – <YYYY-MM-DD>` mit
   ``Language server rebuilt from the compiler at `<kurzer Hash>` `` anlegen. Der Hash ist der Stand des
   Socordia-Repos (`git log --oneline -1`).
-- **Lokal bauen** (Socordia-Repo liegt neben der Extension):
-  1. `dotnet publish LSP/LSP-Server.csproj -c Release -o Source/bin` — der LSP wird inklusive der referenzierten
-     Socordia-Projekte nach `Source/bin` publiziert.
-  2. `cd Source` und bei Bedarf `npm install`.
-  3. `npm run vscode:prepublish` — baut den Client per webpack (`Source/dist`).
-  4. `npx --yes @vscode/vsce package --no-dependencies -o socordia-<version>.vsix` — erzeugt die VSIX-Datei
-     `Source/socordia-<version>.vsix` (`*.vsix` ist ignoriert).
-- **Release-Commit:** enthält `Source/package.json`, `Source/CHANGELOG.md` und die neu gebauten Dateien in
-  `Source/bin`.
+- **Lokal bauen** (Socordia-Repo liegt neben der Extension, .NET SDK 11 und Node.js 20+ werden nur zum Bauen
+  benötigt):
+  1. `node scripts/publish-server.mjs` — publiziert den LSP selbstständig (`--configuration Release`,
+     `--runtime <rid>`, `--self-contained true`) für `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`,
+     `osx-x64` und `osx-arm64` nach `Source/server/<rid>`. Alternativ eine RID als Argument angeben. `Source/server`
+     ist generiert und ignoriert. Single-File und Trimming sind bewusst deaktiviert, weil der Server Bibliotheken
+     und Analyzer über Pfade und Reflection lädt.
+  2. `cd Source` und `npm install`.
+  3. `npm run test:unit`, optional `npm run test:packaging` (sofern die RIDs gebaut sind) und `npm run test:vsix`.
+  4. `npm run package:vsix` — erzeugt pro Ziel `Source/socordia-<version>-<target>.vsix` und packt nur das jeweils
+     passende `server/<rid>` samt Executable-Permissions ein. Optional:
+     `node ../scripts/verify-vsix.mjs socordia-<version>-<target>.vsix --target <target>`.
+- **Release-Commit:** enthält `Source/package.json` und `Source/CHANGELOG.md`. Die früher mitgelieferten
+  `Source/bin`-Dateien und die generierten VSIX-Dateien werden nicht mehr committet.
 - **CI:** `.github/workflows/release.yml` läuft bei einem Push auf den Branch `release`, berechnet die Version mit
-  GitVersion (`GitVersion.yml`), setzt sie per `npm version`, publiziert den LSP, baut die Extension, packt die
-  VSIX und veröffentlicht sie mit Trusted Publishing. Lokal ist GitVersion oft nicht installiert; dann die Version
-  von Hand setzen.
+  GitVersion (`GitVersion.yml`), testet LSP und Extension, publiziert alle sechs RIDs auf den passenden
+  Host-Betriebssystemen, packt und verifiziert eine VSIX pro Plattform, lädt die Artefakte hoch und veröffentlicht
+  sie mit Trusted Publishing. `.github/workflows/ci.yml` führt Tests und Plattform-Builds/Paketierung bei Pushes
+  und Pull Requests aus. Lokal ist GitVersion oft nicht installiert; dann die Version von Hand setzen.
