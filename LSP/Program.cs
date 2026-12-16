@@ -43,6 +43,8 @@ public static class Program
                 .WithHandler<DocumentFormattingHandler>()
                 .WithHandler<SemanticTokensHandler>()
                 .WithHandler<SignatureHelpHandler>()
+                .WithHandler<SelectionRangeHandler>()
+                .WithHandler<LinkedEditingRangeHandler>()
                 .WithHandler<CodeActionHandler>()
                 .WithHandler<CodeLensHandler>()
                 .WithHandler<InlayHintHandler>()
