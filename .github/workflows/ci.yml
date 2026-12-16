@@ -1,0 +1,139 @@
+name: CI
+
+# Builds, tests and packages every supported platform on pushes and pull requests.
+# The release workflow reuses the same commands and additionally publishes the VSIX packages.
+
+on:
+  push:
+    branches-ignore:
+      - release
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: VSCode-Extension
+    steps:
+      - name: Check out the extension
+        uses: actions/checkout@v4
+        with:
+          path: VSCode-Extension
+          fetch-depth: 0
+
+      - name: Check out the compiler next to the extension
+        uses: actions/checkout@v4
+        with:
+          repository: Socordia-Org/Socordia
+          path: Socordia
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run language server tests
+        run: dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release --nologo
+
+      - name: Install extension dependencies
+        working-directory: VSCode-Extension/Source
+        run: npm install
+
+      - name: Run extension unit tests
+        working-directory: VSCode-Extension/Source
+        run: npm run test:unit
+
+  package:
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            vsce: win32-x64
+            os: windows-latest
+          - rid: win-arm64
+            vsce: win32-arm64
+            os: windows-latest
+          - rid: linux-x64
+            vsce: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            vsce: linux-arm64
+            os: ubuntu-latest
+          - rid: osx-x64
+            vsce: darwin-x64
+            os: macos-latest
+          - rid: osx-arm64
+            vsce: darwin-arm64
+            os: macos-latest
+    defaults:
+      run:
+        working-directory: VSCode-Extension
+    steps:
+      - name: Check out the extension
+        uses: actions/checkout@v4
+        with:
+          path: VSCode-Extension
+
+      - name: Check out the compiler next to the extension
+        uses: actions/checkout@v4
+        with:
+          repository: Socordia-Org/Socordia
+          path: Socordia
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Read extension version
+        id: extension_version
+        working-directory: VSCode-Extension/Source
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish self-contained language server for ${{ matrix.rid }}
+        run: node scripts/publish-server.mjs ${{ matrix.rid }}
+
+      - name: Verify published server binary
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f "Source/server/${{ matrix.rid }}/LSP-Server.exe"
+          else
+            test -x "Source/server/${{ matrix.rid }}/LSP-Server"
+          fi
+
+      - name: Install extension dependencies
+        working-directory: VSCode-Extension/Source
+        run: npm install
+
+      - name: Package ${{ matrix.vsce }} VSIX
+        run: node scripts/package-extension.mjs ${{ matrix.vsce }}
+
+      - name: Verify VSIX content and executable permissions
+        run: node scripts/verify-vsix.mjs "Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix" --target ${{ matrix.vsce }}
+
+      - name: Upload ${{ matrix.vsce }} VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}
+          path: VSCode-Extension/Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix
+          if-no-files-found: error
