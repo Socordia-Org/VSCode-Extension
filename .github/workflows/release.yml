@@ -211,4 +211,4 @@ jobs:
             echo "Expected 6 platform VSIX files, found ${#files[@]}."
             exit 1
           fi
-          npx --yes @vscode/vsce publish --oidc --no-git-tag-version --no-update-package-json --packagePath "${files[@]}"
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --no-git-tag-version --no-update-package-json --packagePath "${files[@]}"
