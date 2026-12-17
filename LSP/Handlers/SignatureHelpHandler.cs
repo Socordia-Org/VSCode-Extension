@@ -25,7 +25,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         // `includes Holds<i32>(...)` gives the arguments of a mixin, whose parameters are declared by the mixin.
         if (MixinReferenceBefore(buffer.Document.Text, calleeStart) is { } mixinName)
-            return MixinSignatureHelp(mixinName, activeParameter);
+            return MixinSignatureHelp(mixinName, activeParameter, buffer.Document.Name);
 
         // Every overload of the callee, from the open documents and from the imported modules of referenced
         // libraries. A member call resolves the overloads through the type of its receiver.
@@ -205,17 +205,22 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
     }
 
     // The signature help for a mixin reference: the parameters the mixin declares, from the open documents.
-    private Task<SignatureHelp?> MixinSignatureHelp(string mixinName, int activeParameter)
+    private Task<SignatureHelp?> MixinSignatureHelp(string mixinName, int activeParameter, string documentName)
     {
+        // A mixin the open documents declare is shown from its declaration. A mixin of a referenced library has no
+        // declaration in the text, so its template gives the parameters and the type parameters with their defaults.
         var mixin = bufferManager.GetBuffers()
             .SelectMany(unit => unit.Declarations.Children.OfType<MixinDeclaration>())
             .FirstOrDefault(declaration => declaration.Name == mixinName);
 
-        if (mixin is null)
+        var shown = mixin is not null
+            ? ShowOfDeclaration(mixin)
+            : ShowOfLibraryMixin(mixinName, workspace.AssembliesFor(documentName));
+
+        if (shown is null)
             return Task.FromResult<SignatureHelp?>(null);
 
-        var parameters = mixin.Signature.Parameters.Select(SymbolFormat.Parameter).ToList();
-        var label = $"mixin {mixin.Name}{SymbolFormat.TypeParameterList(mixin.TypeParameters, mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList())}({string.Join(", ", parameters)})";
+        var (label, parameters) = shown.Value;
 
         return Task.FromResult<SignatureHelp?>(new SignatureHelp
         {
@@ -231,6 +236,37 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                 }
             })
         });
+    }
+
+    // A mixin of the open documents: its header with the type parameters and defaults, and its parameters.
+    private static (string Label, List<string> Parameters)? ShowOfDeclaration(MixinDeclaration mixin)
+    {
+        var parameters = mixin.Signature.Parameters.Select(SymbolFormat.Parameter).ToList();
+        var defaults = mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList();
+        var label = $"mixin {mixin.Name}{SymbolFormat.TypeParameterList(mixin.TypeParameters, defaults)}" +
+                    $"({string.Join(", ", parameters)})";
+
+        return (label, parameters);
+    }
+
+    // A mixin of a referenced library: its template gives the type parameters with their defaults and the parameters,
+    // which are formatted as the parameters of a declaration are.
+    private static (string Label, List<string> Parameters)? ShowOfLibraryMixin(string mixinName,
+        IEnumerable<string> assemblies)
+    {
+        var template = MixinCatalog.FromAssemblies(assemblies)
+            .FirstOrDefault(candidate => candidate.Name == mixinName)
+            ?.Template;
+
+        if (template is null)
+            return null;
+
+        var parameters = template.Parameters.Select(parameter => $"{parameter.Name}: {parameter.Type}").ToList();
+        var defaults = template.TypeParameterDefaults;
+        var label = $"mixin {template.Name}{SymbolFormat.TypeParameterList(template.TypeParameters, defaults)}" +
+                    $"({string.Join(", ", parameters)})";
+
+        return (label, parameters);
     }
 
     // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call

@@ -64,7 +64,12 @@ public static class MixinCatalog
                     ? (MixinKinds)value
                     : MixinKinds.Any;
 
-                items.Add(new LibraryMixin(type.Name, type.Namespace, kinds, TemplateOf(type)));
+                // A mixin is written by the name its template gives, which can differ from the name of its type. A library
+                // built without a template has only the type's name to go by.
+                var template = TemplateOf(type);
+                var name = template?.Name ?? type.Name;
+
+                items.Add(new LibraryMixin(name, type.Namespace, kinds, template));
             }
         }
         catch (Exception)

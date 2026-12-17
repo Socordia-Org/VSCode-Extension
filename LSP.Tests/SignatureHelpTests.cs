@@ -88,6 +88,35 @@ public class SignatureHelpTests
         Assert.Equal("mixin Holds<T, U = string>(size: i32)", signature.Label);
     }
 
+    // An include of a mixin the project's library declares shows the parameters and the defaults from its template.
+    [Fact]
+    public async Task LibraryMixinInclude_ShowsTheTemplatesParametersAndDefaults()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"sighelp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var assembly = typeof(Library.HoldsMixin).Assembly.Location;
+        File.WriteAllText(System.IO.Path.Combine(root, "app.scsproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup><Reference Include="Library"><HintPath>{assembly}</HintPath></Reference></ItemGroup>
+            </Project>
+            """);
+
+        var text = "class Box includes Holds<i32>(";
+        var document = System.IO.Path.Combine(root, "use.scs");
+        var buffers = new BufferManager();
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), new DocumentParser(buffers, _ => []).Parse(document, text));
+
+        var lines = text.Split('\n');
+        var help = await new SignatureHelpHandler(buffers, new Workspace(buffers)).Handle(new SignatureHelpParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(document) },
+            Position = new Position(0, lines[^1].Length)
+        }, CancellationToken.None);
+
+        var signature = Assert.Single(help!.Signatures!);
+        Assert.Equal("mixin Holds<T, U = string>(size: i32)", signature.Label);
+    }
+
     // A generic function is labelled with its type parameters and their defaults, as a type is.
     [Fact]
     public async Task GenericFunctionCall_ShowsTypeParametersWithDefaults()
