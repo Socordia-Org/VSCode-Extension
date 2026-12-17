@@ -158,6 +158,8 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             {
                 case LiteralNode literal:
                     return PrimitiveTypeOf(literal.Value);
+                case InterpolatedStringExpression:
+                    return "string";
                 case NoneLiteral:
                     return "none";
                 case DefaultLiteral { Type: { } defaultType }:

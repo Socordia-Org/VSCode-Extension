@@ -70,11 +70,34 @@ public static class TextSearch
             yield break;
 
         var state = ScanState.Code;
+        var holes = new Stack<int>();
         var i = 0;
 
         while (i < text.Length)
         {
             var c = text[i];
+
+            // A `${...}` hole inside a string is code, so a name in it is a use. Its braces decide where it ends.
+            if (state == ScanState.Code && holes.Count > 0)
+            {
+                if (c == '{')
+                    holes.Push(holes.Pop() + 1);
+                else if (c == '}')
+                {
+                    var depth = holes.Pop() - 1;
+                    if (depth == 0)
+                    {
+                        state = ScanState.String;
+                    }
+                    else
+                    {
+                        holes.Push(depth);
+                    }
+
+                    i++;
+                    continue;
+                }
+            }
 
             switch (state)
             {
@@ -95,6 +118,13 @@ public static class TextSearch
                 case ScanState.String:
                     if (c == '\\')
                         i++;
+                    else if (c == '$' && i + 1 < text.Length && text[i + 1] == '{')
+                    {
+                        holes.Push(1);
+                        state = ScanState.Code;
+                        i += 2;
+                        continue;
+                    }
                     else if (c == '"')
                         state = ScanState.Code;
                     break;
@@ -154,10 +184,28 @@ public static class TextSearch
     {
         var limit = Math.Clamp(offset, 0, text.Length);
         var state = ScanState.Code;
+        var holes = new Stack<int>();
 
         for (var i = 0; i < limit; i++)
         {
             var c = text[i];
+
+            // Inside a `${...}` hole of a string the text is code, so the offset there is not trivia or literal.
+            if (state == ScanState.Code && holes.Count > 0)
+            {
+                if (c == '{')
+                    holes.Push(holes.Pop() + 1);
+                else if (c == '}')
+                {
+                    var depth = holes.Pop() - 1;
+                    if (depth == 0)
+                        state = ScanState.String;
+                    else
+                        holes.Push(depth);
+                }
+
+                continue;
+            }
 
             switch (state)
             {
@@ -178,6 +226,12 @@ public static class TextSearch
                 case ScanState.String:
                     if (c == '\\')
                         i++;
+                    else if (c == '$' && i + 1 < text.Length && text[i + 1] == '{')
+                    {
+                        holes.Push(1);
+                        state = ScanState.Code;
+                        i++;
+                    }
                     else if (c == '"')
                         state = ScanState.Code;
                     break;
