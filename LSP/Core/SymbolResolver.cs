@@ -202,9 +202,13 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 if (memberName is null or "new")
                     return typeName;
 
+                // A function of a type that is not declared here, such as `System.Console::ReadLine()`, comes from the
+                // libraries. The type on the left is the receiver, not the result, so it is never shown as one.
                 var type = FindType(unit, typeName);
                 var member = type is null ? null : FindMember(type, memberName);
-                return member is null ? typeName : DeclaredTypeOf(member, member.Unit, visiting);
+                return member is null
+                    ? Utils.StaticReturnType(typeName, memberName)
+                    : DeclaredTypeOf(member, member.Unit, visiting);
 
             // `receiver.member`: the type of the member on the receiver's type.
             case ".":

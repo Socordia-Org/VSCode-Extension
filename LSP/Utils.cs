@@ -88,7 +88,12 @@ public static class Utils
 
     private static void IndexCoreAssemblies()
     {
-        foreach (var assembly in new[] { typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly })
+        // Console, Path and File live outside CoreLib, so their assemblies are listed with it.
+        foreach (var assembly in new[]
+                 {
+                     typeof(int).Assembly, typeof(MacroLibAttribute).Assembly, typeof(List<>).Assembly,
+                     typeof(Console).Assembly, typeof(System.IO.File).Assembly
+                 }.DistinctBy(candidate => candidate.FullName))
         {
             IndexedAssemblies.Add(assembly.FullName ?? assembly.GetName().Name!);
             IndexLoaded(assembly);
@@ -170,6 +175,50 @@ public static class Utils
 
             return TypesByName.TryGetValue(typeName, out var types) ? [.. types] : [];
         }
+    }
+
+    // The type a static library function returns, written the way Socordia writes it, for `System.Console::ReadLine()`.
+    // Overloads that return different types give no answer, because the call decides which one runs.
+    public static string? StaticReturnType(string qualifiedTypeName, string functionName)
+    {
+        var lastDot = qualifiedTypeName.LastIndexOf('.');
+        var simple = lastDot < 0 ? qualifiedTypeName : qualifiedTypeName[(lastDot + 1)..];
+        var @namespace = lastDot < 0 ? null : qualifiedTypeName[..lastDot];
+
+        var returnTypes = LibraryTypesNamed(simple, [])
+            .Where(type => @namespace is null || type.Namespace == @namespace)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.Name == functionName)
+            .Select(method => method.ReturnType)
+            .Distinct()
+            .ToList();
+
+        return returnTypes.Count == 1 ? SocordiaTypeName(returnTypes[0]) : null;
+    }
+
+    private static string? SocordiaTypeName(Type type)
+    {
+        if (type == typeof(void))
+            return null;
+
+        return type switch
+        {
+            _ when type == typeof(string) => "string",
+            _ when type == typeof(bool) => "bool",
+            _ when type == typeof(char) => "char",
+            _ when type == typeof(byte) => "u8",
+            _ when type == typeof(sbyte) => "i8",
+            _ when type == typeof(short) => "i16",
+            _ when type == typeof(ushort) => "u16",
+            _ when type == typeof(int) => "i32",
+            _ when type == typeof(uint) => "u32",
+            _ when type == typeof(long) => "i64",
+            _ when type == typeof(ulong) => "u64",
+            _ when type == typeof(float) => "f32",
+            _ when type == typeof(double) => "f64",
+            _ when type.IsGenericType || type.IsArray || type.IsByRef || type.IsPointer => null,
+            _ => type.FullName
+        };
     }
 
     // All public library types the index knows, for completion in positions that expect a type name.

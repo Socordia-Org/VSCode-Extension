@@ -41,6 +41,28 @@ public class InlayHintTests
     }
 
     [Fact]
+    public void StaticLibraryCall_ShowsItsReturnTypeNotTheReceiver()
+    {
+        Assert.Equal(": string",
+            Assert.Single(Hints("func f() { let input = System.Console::ReadLine(); }")).Label.ToString());
+    }
+
+    [Fact]
+    public void StaticLibraryCallWithDifferentReturnTypes_ShowsNoHint()
+    {
+        // `Console.OpenStandardInput` returns one type, but `Convert.ChangeType` and others differ per overload:
+        // `Math.Abs` returns a different type for each number type, so no single type is known.
+        Assert.Empty(Hints("func f() { let value = System.Math::Abs(1); }"));
+    }
+
+    [Fact]
+    public void StaticLibraryCall_NeverShowsTheReceiverAsTheType()
+    {
+        Assert.DoesNotContain(Hints("func f() { let value = System.Math::Abs(1); }"),
+            hint => hint.Label.ToString() == ": System.Math");
+    }
+
+    [Fact]
     public void VariableWithType_ShowsNoHint()
     {
         Assert.Empty(Hints("func f() { let count: i32 = 3; }"));
