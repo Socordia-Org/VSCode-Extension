@@ -56,6 +56,8 @@ jobs:
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
+          # GitVersion needs the full history of the compiler; a shallow clone fails the build.
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
@@ -118,6 +120,8 @@ jobs:
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
+          # GitVersion needs the full history of the compiler; a shallow clone fails the build.
+          fetch-depth: 0
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
