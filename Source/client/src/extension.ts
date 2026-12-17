@@ -1,9 +1,10 @@
 'use strict';
 
 import {
-  ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
+  debug, ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
   workspace, commands
 } from 'vscode';
+import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
 import {
   LanguageClient,
   LanguageClientOptions,
@@ -38,6 +39,10 @@ export function activate(context: ExtensionContext) {
     );
 
     watchFeatureSettings(context);
+
+    // netcoredbg is installed before a Socordia debug session starts, so the adapter finds it.
+    context.subscriptions.push(debug.registerDebugConfigurationProvider("socordia",
+        new SocordiaDebugConfigurationProvider(extensionRoot)));
 
     void startClient();
 }
