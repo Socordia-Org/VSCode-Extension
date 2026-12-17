@@ -12,7 +12,9 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
 
     public IEnumerable<CodeFix> Fix(Finding finding, string documentText)
     {
-        var start = AboveAnnotations(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
+        // The parser reads the doc comment before the annotations and modifiers, so the comment has to go above them;
+        // otherwise it would attach to no declaration and the diagnostic would stay.
+        var start = AnnotationPlacement.AboveAnnotations(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
         var indent = new string([.. documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t')]);
         var nl = Environment.NewLine;
 
@@ -48,22 +50,6 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
     {
         var returnType = SymbolFormat.TypeName(function.Signature.ReturnType);
         return string.Equals(returnType, "none", StringComparison.OrdinalIgnoreCase) ? null : returnType;
-    }
-
-    // The parser reads the doc comment before the annotations and modifiers, so the comment has to go above them;
-    // otherwise it would attach to no declaration and the diagnostic would stay.
-    private static int AboveAnnotations(string text, int lineStart)
-    {
-        while (lineStart > 0)
-        {
-            var previousStart = RuleSupport.LineStart(text, lineStart - 1);
-            if (!text[previousStart..lineStart].TrimStart().StartsWith('@'))
-                break;
-
-            lineStart = previousStart;
-        }
-
-        return lineStart;
     }
 
     private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
