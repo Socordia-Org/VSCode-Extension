@@ -47,11 +47,18 @@ public static partial class StaticMemberCompletion
             .Select(entry => new CompletionItem
             {
                 Label = entry.Name!,
-                Kind = entry.Member is FunctionDefinition ? CompletionItemKind.Method : CompletionItemKind.Field,
+                Kind = entry.Member switch
+                {
+                    FunctionDefinition => CompletionItemKind.Method,
+                    EventDeclaration => CompletionItemKind.Event,
+                    _ => CompletionItemKind.Field
+                },
                 Detail = entry.Member switch
                 {
                     FunctionDefinition method => SymbolFormat.Detail(method.Signature),
                     VariableStatement variable => SymbolFormat.TypeName(variable.Type),
+                    // A static event is subscribed with `+=`, so its delegate type is what the user needs to see.
+                    EventDeclaration evt => SymbolFormat.TypeName(evt.HandlerType),
                     _ => "static"
                 },
                 LabelDetails = new CompletionItemLabelDetails { Description = "static" },
