@@ -6,29 +6,53 @@ using Xunit;
 
 namespace Socordia.LSP.Tests;
 
-// Two open documents that declare the same module must not fail the links request, which maps each module to a document.
+// An import links to the document declaring its module. A module declared by two open documents has no single target,
+// so it gets no link, and the request does not fail on it.
 public class DocumentLinkHandlerTests
 {
     [Fact]
-    public async Task TwoDocumentsDeclaringTheSameModule_DoNotFailTheRequest()
+    public async Task ModuleDeclaredByTwoDocuments_GetsNoLink_AndTheRequestSucceeds()
     {
-        const string first = @"C:\project\first.scs";
-        const string second = @"C:\project\second.scs";
-        const string sameModule = "module App;\nfunc main() -> none { return; }\n";
+        const string main = @"C:\project\main.scs";
 
-        var buffers = new BufferManager();
-        var parser = new DocumentParser(buffers, _ => []);
-        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(first), parser.Parse(first, sameModule));
-        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(second), parser.Parse(second, sameModule));
-
-        var workspace = new Workspace(buffers);
-        var handler = new DocumentLinkHandler(buffers, workspace, new FeatureSettings());
-
-        var links = await handler.Handle(new DocumentLinkParams
-        {
-            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(first) }
-        }, CancellationToken.None);
+        var links = await LinksOf(main,
+            (main, "module Main;\nimport App;\nfunc run() -> none { return; }\n"),
+            (@"C:\project\first.scs", "module App;\nfunc a() -> none { return; }\n"),
+            (@"C:\project\second.scs", "module App;\nfunc b() -> none { return; }\n"));
 
         Assert.NotNull(links);
+        Assert.Empty(links!);
+    }
+
+    [Fact]
+    public async Task ModuleDeclaredByOneDocument_GetsALinkToIt()
+    {
+        const string main = @"C:\project\main.scs";
+        const string core = @"C:\project\core.scs";
+
+        var links = await LinksOf(main,
+            (main, "module Main;\nimport Core;\nfunc run() -> none { return; }\n"),
+            (core, "module Core;\nfunc c() -> none { return; }\n"));
+
+        var link = Assert.Single(links!);
+        Assert.Equal(DocumentUri.FromFileSystemPath(core), link.Target);
+    }
+
+    private static async Task<DocumentLinkContainer?> LinksOf(string requested,
+        params (string Path, string Text)[] documents)
+    {
+        var buffers = new BufferManager();
+        var parser = new DocumentParser(buffers, _ => []);
+        foreach (var (path, text) in documents)
+        {
+            buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(path), parser.Parse(path, text));
+        }
+
+        var handler = new DocumentLinkHandler(buffers, new Workspace(buffers), new FeatureSettings());
+
+        return await handler.Handle(new DocumentLinkParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(requested) }
+        }, CancellationToken.None);
     }
 }

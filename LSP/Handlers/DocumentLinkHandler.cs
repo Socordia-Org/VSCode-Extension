@@ -25,13 +25,7 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
             return Task.FromResult<DocumentLinkContainer?>(null);
 
         var document = buffer.Document.Name;
-        // Several open documents can declare the same module, so a module maps to the first of them. A dictionary keyed
-        // by module would throw on the second one.
-        var modules = bufferManager.GetBuffers()
-            .Select(unit => (Module: ModuleNames.Of(unit), Document: unit.Document.Name))
-            .Where(entry => entry.Module is not null)
-            .GroupBy(entry => entry.Module!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First().Document, StringComparer.Ordinal);
+        var modules = TargetsOf(bufferManager.GetBuffers());
 
         var links = new List<DocumentLink>();
         foreach (var statement in buffer.Declarations.Children.OfType<ImportStatement>())
@@ -51,6 +45,35 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
         }
 
         return Task.FromResult<DocumentLinkContainer?>(new DocumentLinkContainer(links));
+    }
+
+    // The document each module links to. A module declared by one open document links to it. A module declared by
+    // several has no single document to open, so it is left out rather than linked to an arbitrary one.
+    public static Dictionary<string, string> TargetsOf(IEnumerable<CompilationUnit> units)
+    {
+        var targets = new Dictionary<string, string>(StringComparer.Ordinal);
+        var documentsOf = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        foreach (var unit in units)
+        {
+            var module = ModuleNames.Of(unit);
+            if (module is null)
+                continue;
+
+            if (!documentsOf.TryGetValue(module, out var documents))
+                documentsOf[module] = documents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            documents.Add(unit.Document.Name);
+            targets[module] = unit.Document.Name;
+        }
+
+        foreach (var (module, documents) in documentsOf)
+        {
+            if (documents.Count != 1)
+                targets.Remove(module);
+        }
+
+        return targets;
     }
 
     public Task<DocumentLink> Handle(DocumentLink request, CancellationToken cancellationToken) => Task.FromResult(request);
