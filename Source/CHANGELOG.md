@@ -4,6 +4,12 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.98 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Added
+- Debug adapter unit tests (`DebugAdapter.Tests`) for launch preparation and netcoredbg lookup. The adapter forwards to netcoredbg and reads the PDB, so breakpoints and locals work in a Debug session.
 ## 1.0.97 – 2026-12-16
 
 Language server rebuilt from the compiler at `f3027015`.
