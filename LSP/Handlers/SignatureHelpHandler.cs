@@ -42,7 +42,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var constructorOverloads = memberOverloads.Count > 0 || receiver is not null
             ? []
             : TypeBeforeConstructorCall(buffer.Document.Text, calleeStart) is { } typeName
-                ? MemberCompletion.GetConstructorOverloads(typeName, bufferManager.GetBuffers()).ToList()
+                ? ConstructorOverloads(typeName, buffer)
                 : [];
 
         var overloads = memberOverloads.Count > 0 ? memberOverloads
@@ -143,6 +143,20 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             start--;
 
         return start < end ? text[start..end] : null;
+    }
+
+    // The constructors of a type named before `::`: the open documents first, then the types of the referenced libraries.
+    private List<FunctionSignature> ConstructorOverloads(string typeName, Socordia.CodeAnalysis.AST.CompilationUnit buffer)
+    {
+        var fromDocuments = MemberCompletion.GetConstructorOverloads(typeName, bufferManager.GetBuffers()).ToList();
+        if (fromDocuments.Count > 0)
+            return fromDocuments;
+
+        var assemblies = workspace.AssembliesFor(buffer.Document.Name);
+        return Socordia.LSP.Utils.LibraryTypesNamed(typeName, assemblies)
+            .Where(type => type.GetConstructors().Length > 0)
+            .SelectMany(type => FunctionCatalog.ConstructorsOf(type, type.Namespace))
+            .ToList();
     }
 
     // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call

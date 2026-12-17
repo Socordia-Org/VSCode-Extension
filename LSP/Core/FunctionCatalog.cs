@@ -312,6 +312,35 @@ public static class FunctionCatalog
         }
     }
 
+    // The constructors of a library type, shown under the type with its type parameters, such as
+    // `class Cache<K, V>(size: i32)`. A type that cannot be read contributes none.
+    public static IEnumerable<FunctionSignature> ConstructorsOf(Type type, string? module)
+    {
+        var header = ReflectionTypeHeader(type);
+
+        return type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .Select(constructor => new FunctionSignature(
+                type.Name, constructor.GetParameters().Select(ParameterText).ToList(), null, module,
+                TypeHeader: header));
+    }
+
+    // `class Cache<K, V>`: the kind and name of a library type with its type parameters. The arity suffix of the
+    // metadata name (`Cache`2`) is not shown.
+    private static string ReflectionTypeHeader(Type type)
+    {
+        var kind = type.IsValueType ? "struct" : type.IsInterface ? "interface" : "class";
+        var name = type.Name is var raw && raw.IndexOf('`') is var tick and > 0 ? raw[..tick] : raw;
+
+        // A constructed type such as Cache<int, string> is shown by its definition, so the names are the parameters.
+        var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var parameters = definition.IsGenericTypeDefinition
+            ? definition.GetGenericArguments().Select(argument => argument.Name)
+            : [];
+
+        var list = string.Join(", ", parameters);
+        return list.Length == 0 ? $"{kind} {name}" : $"{kind} {name}<{list}>";
+    }
+
     private static FunctionSignature SignatureOf(MethodInfo method, string? module)
     {
         var parameters = method.GetParameters()

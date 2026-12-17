@@ -72,6 +72,16 @@ public class SignatureHelpTests
         Assert.Equal("class Cache<K, V = string>(size: i32)", signature.Label);
     }
 
+    // A constructor of a referenced library type is offered too, labelled under its type with the type parameters.
+    [Fact]
+    public void LibraryConstructor_IsLabelledUnderItsGenericType()
+    {
+        var signatures = FunctionCatalog.ConstructorsOf(typeof(Library.GenericCache<,>), "Library").ToList();
+
+        var signature = Assert.Single(signatures);
+        Assert.Equal("class GenericCache<K, V>(size: i32)", signature.Declaration);
+    }
+
     [Fact]
     public async Task ParamRef_KeepsTheNameInTheDocComment()
     {
