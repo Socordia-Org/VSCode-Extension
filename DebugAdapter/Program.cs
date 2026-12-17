@@ -68,7 +68,7 @@ if (debugger is not null)
             if (message is null)
                 break;
 
-            SendClient(message);
+            SendClient(MapSourcePaths(message));
         }
     });
 
@@ -214,6 +214,18 @@ void SendClient(byte[] message)
             // The editor closed the connection.
         }
     }
+}
+
+byte[] MapSourcePaths(byte[] message)
+{
+    var directory = launchDirectory;
+    if (directory is null || message.AsSpan().IndexOf("\"path\""u8) < 0)
+        return message;
+
+    var parsed = ParseObject(message);
+    return parsed is not null && BreakpointPathMapping.ToEditorPath(parsed, directory)
+        ? Encoding.UTF8.GetBytes(parsed.ToJsonString())
+        : message;
 }
 
 void SendObject(JsonObject message) => SendClient(Encoding.UTF8.GetBytes(message.ToJsonString()));

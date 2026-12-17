@@ -22,4 +22,49 @@ public static class BreakpointPathMapping
         if (full.StartsWith(directory, StringComparison.OrdinalIgnoreCase))
             source!["path"] = full[directory.Length..];
     }
+
+    // The debugger reports the PDB's relative source path in stack frames, breakpoints and loaded sources. The editor
+    // cannot open a relative path and falls back to a failing `source` request, so existing files are made absolute.
+    // Returns true when the message was changed.
+    public static bool ToEditorPath(JsonNode? node, string? launchDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(launchDirectory))
+            return false;
+
+        var changed = false;
+        switch (node)
+        {
+            case JsonObject obj:
+                if (obj["source"] is JsonObject source
+                    && source["path"] is JsonValue pathValue
+                    && pathValue.TryGetValue<string>(out var path)
+                    && !string.IsNullOrWhiteSpace(path)
+                    && !Path.IsPathRooted(path))
+                {
+                    try
+                    {
+                        var full = Path.GetFullPath(Path.Combine(launchDirectory, path));
+                        if (File.Exists(full))
+                        {
+                            source["path"] = full;
+                            changed = true;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // An invalid path is left as the debugger reported it.
+                    }
+                }
+
+                foreach (var property in obj.ToList())
+                    changed |= ToEditorPath(property.Value, launchDirectory);
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                    changed |= ToEditorPath(item, launchDirectory);
+                break;
+        }
+
+        return changed;
+    }
 }

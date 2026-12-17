@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.6 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Fixed
+- Starting a debug session opened an extra tab with "The source 'program.scs' could not be loaded". The debugger reports the source path relative to the project, which the editor cannot open. The debug adapter now turns it into the absolute path of the file in the launch folder.
+
 ## 1.1.5 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
