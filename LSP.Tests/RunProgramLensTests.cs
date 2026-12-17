@@ -40,5 +40,9 @@ public class RunProgramLensTests
         Assert.Equal(uri.ToString(), run.Command.Arguments![0]!.ToString());
         // `main` is the fourth line of the text, counting from zero, after `helper` and a blank line.
         Assert.Equal(4, run.Range.Start.Line);
+
+        var debug = Assert.Single(lenses!.Where(lens => lens.Command?.Name == "socordia.debugProgram"));
+        Assert.Equal("Debug", debug.Command!.Title);
+        Assert.Equal(4, debug.Range.Start.Line);
     }
 }

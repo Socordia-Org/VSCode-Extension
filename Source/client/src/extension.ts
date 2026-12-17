@@ -36,6 +36,7 @@ export function activate(context: ExtensionContext) {
             showReferences(uri, line, character, locations)),
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
         commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
+        commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject())
     );
 
@@ -167,6 +168,21 @@ async function runProgram(uri: string): Promise<void> {
         });
     } catch (error) {
         window.showErrorMessage(`Socordia program run failed: ${error}`);
+    }
+}
+
+// Debugs the program of the document, on the debug button above `main`. The debug adapter builds the project in Debug
+// configuration and launches it, the same as the launch configuration of the file does.
+async function debugProgram(uri: string): Promise<void> {
+    const folder = workspace.getWorkspaceFolder(Uri.parse(uri));
+    const started = await debug.startDebugging(folder, {
+        type: "socordia",
+        request: "launch",
+        name: "Debug the Socordia program",
+        program: Uri.parse(uri).fsPath,
+    });
+    if (!started) {
+        window.showErrorMessage("Socordia debug could not start the program.");
     }
 }
 

@@ -25,6 +25,9 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // The extension forwards this command to `socordia.lsp.runProgram` on the server, which runs `dotnet run`.
     private const string RunProgram = "socordia.runProgram";
 
+    // The extension starts the debug session for the program, so the server only offers the lens.
+    private const string DebugProgram = "socordia.debugProgram";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
@@ -59,14 +62,28 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         lenses.AddRange(Declarations(buffer)
             .OfType<FunctionDefinition>()
             .Where(function => function.Signature.Name.Name == "main" && function.Span is not null)
-            .Select(function => new CodeLens
+            .SelectMany(function => new[]
             {
-                Range = workspace.RangeOf(buffer, function.Span!.Value),
-                Command = new Command
+                new CodeLens
                 {
-                    Title = "▶ Run",
-                    Name = RunProgram,
-                    Arguments = new JArray { uri.ToString() }
+                    Range = workspace.RangeOf(buffer, function.Span!.Value),
+                    Command = new Command
+                    {
+                        Title = "▶ Run",
+                        Name = RunProgram,
+                        Arguments = new JArray { uri.ToString() }
+                    }
+                },
+                // Debugging starts in the client, which asks the debug adapter to build and launch the program.
+                new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, function.Span!.Value),
+                    Command = new Command
+                    {
+                        Title = "Debug",
+                        Name = DebugProgram,
+                        Arguments = new JArray { uri.ToString() }
+                    }
                 }
             }));
 
