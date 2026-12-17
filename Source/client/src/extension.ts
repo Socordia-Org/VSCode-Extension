@@ -1,7 +1,7 @@
 'use strict';
 
 import {
-  ExtensionContext, Location, OutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
+  ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
   workspace, commands
 } from 'vscode';
 import {
@@ -16,13 +16,13 @@ import { createProject, installTemplates, projectTypes, validateProjectName } fr
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
-let output: OutputChannel | undefined;
+let output: LogOutputChannel | undefined;
 let extensionRoot: string | undefined;
 let serverBinaryPath: string | undefined;
 
 export function activate(context: ExtensionContext) {
     extensionRoot = resolveExtensionRoot(context.extensionPath);
-    output = window.createOutputChannel("Socordia Language Server");
+    output = window.createOutputChannel("Socordia Language Server", { log: true });
     statusBar = window.createStatusBarItem(StatusBarAlignment.Right, 100);
     statusBar.command = "socordia.restartLanguageServer";
     context.subscriptions.push(output, statusBar);

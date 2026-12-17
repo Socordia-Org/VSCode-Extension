@@ -191,8 +191,8 @@
     "@types/node": "^26.6.12",
     "@types/vscode": "^1.66.0",
     "eslint": "^10.17.0",
-    "ts-loader": "^9.3.1",
-    "typescript": "^7.0.2",
+    "ts-loader": "^10.0.0-rc.2",
+    "typescript": "^7.1.1-rc",
     "vscode-languageclient": "^12.0.0",
     "webpack": "^5.73.0",
     "webpack-cli": "^7.3.3"
