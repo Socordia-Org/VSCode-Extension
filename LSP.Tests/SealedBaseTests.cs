@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Socordia.LSP.Tests;
 
-// SOC029: a class that names a sealed class as its base class.
+// SOC031: a class that names a sealed class as its base class.
 public class SealedBaseTests
 {
     private static CompilationUnit Parse(string text)
@@ -38,7 +38,7 @@ public class SealedBaseTests
 
         var finding = Assert.Single(Run(text));
 
-        Assert.Equal("SOC029", finding.Descriptor.Id);
+        Assert.Equal("SOC031", finding.Descriptor.Id);
         Assert.Contains("cannot inherit from sealed class 'Leaf'", finding.Message, StringComparison.Ordinal);
     }
 

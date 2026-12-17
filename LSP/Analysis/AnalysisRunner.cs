@@ -1,4 +1,6 @@
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.Validation;
 using Socordia.LSP.Configuration;
 
 namespace Socordia.LSP.Analysis;
@@ -35,7 +37,10 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
             }
         }
 
+        // A finding covered by a SuppressMessage annotation is hidden here, as it is in the build.
         return context.Findings
+            .Where(finding => !SuppressionFilter.IsSuppressed(unit.Declarations.Children.OfType<Declaration>(),
+                finding.Descriptor.Id, finding.Span))
             .Select(finding => new ResolvedFinding(finding, severities.Resolve(finding.Descriptor, filePath)))
             .ToList();
     }
