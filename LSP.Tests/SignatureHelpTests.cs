@@ -79,7 +79,7 @@ public class SignatureHelpTests
         var signatures = FunctionCatalog.ConstructorsOf(typeof(Library.GenericCache<,>), "Library").ToList();
 
         var signature = Assert.Single(signatures);
-        Assert.Equal("class GenericCache<K, V>(size: i32)", signature.Declaration);
+        Assert.Equal("class GenericCache<K, V = string>(size: i32)", signature.Declaration);
     }
 
     [Fact]

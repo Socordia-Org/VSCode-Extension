@@ -333,12 +333,33 @@ public static class FunctionCatalog
 
         // A constructed type such as Cache<int, string> is shown by its definition, so the names are the parameters.
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+        var defaults = TypeParameterDefaultsOf(definition);
         var parameters = definition.IsGenericTypeDefinition
-            ? definition.GetGenericArguments().Select(argument => argument.Name)
+            ? definition.GetGenericArguments().Select(argument => defaults.TryGetValue(argument.Name, out var text)
+                ? $"{argument.Name} = {text}"
+                : argument.Name)
             : [];
 
         var list = string.Join(", ", parameters);
         return list.Length == 0 ? $"{kind} {name}" : $"{kind} {name}<{list}>";
+    }
+
+    // The defaults the compiler wrote as TypeParameterDefaultAttribute on a library type, keyed by the parameter's name.
+    // The attribute is read by its name, so the library needs no reference to Socordia.Runtime.
+    private static Dictionary<string, string> TypeParameterDefaultsOf(Type definition)
+    {
+        var defaults = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var data in definition.GetCustomAttributesData())
+        {
+            if (data.AttributeType.FullName != "Socordia.Core.CompilerService.TypeParameterDefaultAttribute")
+                continue;
+
+            if (data.ConstructorArguments is [{ Value: string parameter }, { Value: string text }])
+                defaults[parameter] = text;
+        }
+
+        return defaults;
     }
 
     private static FunctionSignature SignatureOf(MethodInfo method, string? module)
