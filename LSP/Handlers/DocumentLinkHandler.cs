@@ -25,10 +25,13 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
             return Task.FromResult<DocumentLinkContainer?>(null);
 
         var document = buffer.Document.Name;
+        // Several open documents can declare the same module, so a module maps to the first of them. A dictionary keyed
+        // by module would throw on the second one.
         var modules = bufferManager.GetBuffers()
             .Select(unit => (Module: ModuleNames.Of(unit), Document: unit.Document.Name))
             .Where(entry => entry.Module is not null)
-            .ToDictionary(entry => entry.Module!, entry => entry.Document, StringComparer.Ordinal);
+            .GroupBy(entry => entry.Module!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Document, StringComparer.Ordinal);
 
         var links = new List<DocumentLink>();
         foreach (var statement in buffer.Declarations.Children.OfType<ImportStatement>())
