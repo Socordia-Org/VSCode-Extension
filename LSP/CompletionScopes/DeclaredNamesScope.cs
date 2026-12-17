@@ -14,9 +14,9 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
     private readonly object _cacheLock = new();
     private long _version = -1;
     private IReadOnlyList<CompilationUnit> _allUnits = [];
-    private readonly Dictionary<string, IReadOnlyList<CompletionItem>> _topLevelCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Document, bool Statement), IReadOnlyList<CompletionItem>> _topLevelCache = new();
     private readonly Dictionary<string, IReadOnlyList<CompletionItem>> _typeCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string Document, int Offset), IReadOnlyList<CompletionItem>> _visibleCache = new();
+    private readonly Dictionary<(string Document, int Offset, bool Statement), IReadOnlyList<CompletionItem>> _visibleCache = new();
 
     public override IReadOnlySet<CaretContextKind> Contexts { get; } = new HashSet<CaretContextKind>
     {
@@ -42,36 +42,37 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
 
             return context.Caret.Kind == CaretContextKind.TypePosition
                 ? GetTypeItems(context)
-                : GetItemsCached(context.Buffer, context.Caret.Offset);
+                : GetItemsCached(context.Buffer, context.Caret.Offset, context.Caret.Kind == CaretContextKind.Statements);
         }
     }
 
-    private IEnumerable<CompletionItem> GetItemsCached(CompilationUnit current, int offset)
+    private IEnumerable<CompletionItem> GetItemsCached(CompilationUnit current, int offset, bool statement)
     {
-        return VisibleItems(current, offset)
-            .Concat(TopLevelItems(current))
+        return VisibleItems(current, offset, statement)
+            .Concat(TopLevelItems(current, statement))
             .DistinctBy(item => (item.Label, item.Detail))
             .ToList();
     }
 
-    private IReadOnlyList<CompletionItem> VisibleItems(CompilationUnit current, int offset)
+    private IReadOnlyList<CompletionItem> VisibleItems(CompilationUnit current, int offset, bool statement)
     {
-        var key = (current.Document.Name, offset);
+        var key = (current.Document.Name, offset, statement);
         if (_visibleCache.TryGetValue(key, out var cached))
             return cached;
 
-        var items = VisibleItemsCore(current, offset).ToList();
+        var items = VisibleItemsCore(current, offset, statement).ToList();
         _visibleCache[key] = items;
         return items;
     }
 
-    private IReadOnlyList<CompletionItem> TopLevelItems(CompilationUnit current)
+    private IReadOnlyList<CompletionItem> TopLevelItems(CompilationUnit current, bool statement)
     {
-        if (_topLevelCache.TryGetValue(current.Document.Name, out var cached))
+        var key = (current.Document.Name, statement);
+        if (_topLevelCache.TryGetValue(key, out var cached))
             return cached;
 
-        var items = TopLevelItemsCore(current, _allUnits).ToList();
-        _topLevelCache[current.Document.Name] = items;
+        var items = TopLevelItemsCore(current, _allUnits, statement).ToList();
+        _topLevelCache[key] = items;
         return items;
     }
 
@@ -134,6 +135,17 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             .DistinctBy(item => item.Label);
     }
 
+    // In a statement only values, functions and statements fit. A type fits only when it has a static function, which
+    // is called as `Type::name()`. Other declarations are not types and stay in the list.
+    private static bool FitsInStatement(Declaration declaration)
+    {
+        if (!IsTypeDeclaration(declaration))
+            return true;
+
+        return declaration.Children.OfType<FunctionDefinition>()
+            .Any(function => function.HasModifier(Modifier.Static));
+    }
+
     // Struct and interface declarations derive from ClassDeclaration, so that pattern covers all three.
     private static bool IsTypeDeclaration(Declaration declaration) =>
         declaration is ClassDeclaration or EnumDeclaration or UnionDeclaration or DelegateDeclaration
@@ -160,19 +172,20 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
 
         var all = openUnits().ToList();
 
-        return VisibleItemsCore(current, offset)
-            .Concat(TopLevelItemsCore(current, all))
+        return VisibleItemsCore(current, offset, statement: false)
+            .Concat(TopLevelItemsCore(current, all, statement: false))
             .DistinctBy(item => (item.Label, item.Detail));
     }
 
-    private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset)
+    private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset, bool statement)
     {
         return VisibleNames(current, offset)
+            .Where(entry => !statement || FitsInStatement(entry.Declaration))
             .Select(entry => ToItem(entry.Name, entry.Declaration, current, CompletionSortText.Local));
     }
 
     private static IEnumerable<CompletionItem> TopLevelItemsCore(CompilationUnit current,
-        IReadOnlyList<CompilationUnit> all)
+        IReadOnlyList<CompilationUnit> all, bool statement)
     {
         var currentModule = ModuleNames.Of(current);
         var imports = ModuleNames.ImportedModules(current, all);
@@ -181,6 +194,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
                 .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration
                                       and not ImportStatement)
+                .Where(declaration => !statement || FitsInStatement(declaration))
                 .Select(declaration => (Unit: unit, Declaration: declaration)))
             .Where(entry => entry.Declaration is not FunctionDefinition ||
                             FunctionCatalog.IsVisible(current, entry.Unit, currentModule, imports))

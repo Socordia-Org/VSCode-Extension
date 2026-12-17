@@ -65,6 +65,11 @@ public class CompletionHandler : ICompletionHandler
             ? Workspace.OffsetAt(text, request.Position)
             : _workspace.OffsetAt(uri, request.Position);
 
+        if (DocCommentCompletion.IsInDocComment(text, offset))
+            return Task.FromResult(new CompletionList(DocCommentCompletion.GetItems(text, offset, buffer)));
+
+        buffer = ParseWithoutTypedWord(uri, text, offset, buffer);
+
         var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
         var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer);
 
@@ -135,6 +140,22 @@ public class CompletionHandler : ICompletionHandler
                 return _completionManager.GetItems(
                     new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version));
         }
+    }
+
+    // The buffer is parsed on every change, so a half-typed name such as `tes` in a body can make the parser take the
+    // following function into that body. Completion parses the text with the typed word blanked out, so the
+    // declarations after the caret stay visible. The buffer itself is left as it is.
+    private CompilationUnit? ParseWithoutTypedWord(DocumentUri uri, string text, int offset, CompilationUnit? buffer)
+    {
+        if (buffer is null)
+            return null;
+
+        var blanked = CaretContextResolver.WithoutTypedWord(text, offset);
+        if (ReferenceEquals(blanked, text))
+            return buffer;
+
+        return new DocumentParser(_bufferManager, _workspace.MacroSourcesFor)
+            .Parse(uri.GetFileSystemPath(), blanked);
     }
 
     // Library macros are read once, on first completion, because the referenced DLLs do not change while the server runs.

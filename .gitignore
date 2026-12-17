@@ -14,3 +14,6 @@ LSP/.idea/.idea.LSP-Server/.idea/
 bin/
 
 Source/dist/
+Source/server/
+Source/.vsix-staging/
+Source/out-test/

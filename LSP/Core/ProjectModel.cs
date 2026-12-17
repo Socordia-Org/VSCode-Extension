@@ -6,17 +6,27 @@ namespace Socordia.LSP.Core;
 // knows the libraries that its documents can use. Only the project file is parsed; no MSBuild evaluation runs.
 public sealed class ProjectModel
 {
-    private static readonly string NuGetRoot = Path.Combine(
+    private static readonly string DefaultNuGetRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
 
+    private readonly string _nuGetRoot;
     private readonly Dictionary<string, ProjectInfo> _projects = new(StringComparer.OrdinalIgnoreCase);
+
+    public ProjectModel() : this(DefaultNuGetRoot)
+    {
+    }
+
+    private ProjectModel(string nuGetRoot) => _nuGetRoot = nuGetRoot;
 
     public IReadOnlyDictionary<string, ProjectInfo> Projects => _projects;
 
     // Loads every project file below the folder. Build outputs and the nested obj/bin folders are skipped.
-    public static ProjectModel Load(string folder)
+    public static ProjectModel Load(string folder) => Load(folder, null);
+
+    // nuGetRoot overrides the package cache, so tests can point at a temporary cache.
+    public static ProjectModel Load(string folder, string? nuGetRoot)
     {
-        var model = new ProjectModel();
+        var model = new ProjectModel(nuGetRoot ?? DefaultNuGetRoot);
         if (!Directory.Exists(folder))
             return model;
 
@@ -38,7 +48,7 @@ public sealed class ProjectModel
                 !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file));
+            model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file), model._nuGetRoot);
         }
 
         return model;
@@ -106,7 +116,7 @@ public sealed class ProjectModel
             ProjectInfo info;
             try
             {
-                info = ReadProject(current);
+                info = ReadProject(current, DefaultNuGetRoot);
             }
             catch (Exception)
             {
@@ -119,6 +129,81 @@ public sealed class ProjectModel
                     pending.Push(reference);
             }
         }
+    }
+
+    // The source directories of the project and of all projects in the same solution, or of sibling projects next
+    // to its project folder when no solution file exists. Used by rename to reach consumers across assembly boundaries.
+    public static IEnumerable<string> RelatedProjectDirectories(string projectFile)
+    {
+        var fullProject = Path.GetFullPath(projectFile);
+        var projectDirectory = Path.GetDirectoryName(fullProject);
+        var solutionDirectory = FindSolutionDirectory(projectDirectory);
+
+        if (solutionDirectory is not null)
+        {
+            ProjectModel? model = null;
+            try
+            {
+                model = Load(solutionDirectory);
+            }
+            catch (Exception)
+            {
+                yield break;
+            }
+
+            foreach (var project in model.Projects.Keys)
+                foreach (var directory in ProjectDirectories(project))
+                    yield return directory;
+
+            yield break;
+        }
+
+        if (projectDirectory is null)
+            yield break;
+
+        var parent = Path.GetDirectoryName(projectDirectory);
+        if (parent is null || string.Equals(parent, Path.GetPathRoot(parent), StringComparison.OrdinalIgnoreCase))
+            yield break;
+
+        var projects = new List<string>();
+        try
+        {
+            projects.AddRange(Directory.EnumerateFiles(parent, "*.scsproj", SearchOption.TopDirectoryOnly));
+            foreach (var child in Directory.EnumerateDirectories(parent))
+            {
+                if (IsBuildOutput(child))
+                    continue;
+
+                projects.AddRange(Directory.EnumerateFiles(child, "*.scsproj", SearchOption.TopDirectoryOnly));
+            }
+        }
+        catch (Exception)
+        {
+            yield break;
+        }
+
+        foreach (var project in projects.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var directory in ProjectDirectories(project))
+                yield return directory;
+    }
+
+    private static string? FindSolutionDirectory(string? directory)
+    {
+        for (var depth = 0; directory is not null && depth < 8; depth++, directory = Path.GetDirectoryName(directory))
+        {
+            try
+            {
+                if (Directory.EnumerateFiles(directory, "*.sln", SearchOption.TopDirectoryOnly).Any() ||
+                    Directory.EnumerateFiles(directory, "*.slnx", SearchOption.TopDirectoryOnly).Any())
+                    return directory;
+            }
+            catch (Exception)
+            {
+                // An unreadable folder simply holds no solution.
+            }
+        }
+
+        return null;
     }
 
     private static bool IsProjectFile(string file) =>
@@ -188,7 +273,7 @@ public sealed class ProjectModel
         return null;
     }
 
-    private static ProjectInfo ReadProject(string projectPath)
+    private static ProjectInfo ReadProject(string projectPath, string nuGetRoot)
     {
         var directory = Path.GetDirectoryName(projectPath)!;
         var document = XDocument.Load(projectPath);
@@ -218,7 +303,10 @@ public sealed class ProjectModel
                     var package = element.Attribute("Include")?.Value;
                     var version = element.Attribute("Version")?.Value ?? element.Element("Version")?.Value;
                     if (package is not null)
-                        assemblies.AddRange(PackageAssemblies(package, version));
+                    {
+                        assemblies.AddRange(PackageAssemblies(package, version, nuGetRoot));
+                        analyzers.AddRange(PackageAnalyzers(package, version, nuGetRoot));
+                    }
                     break;
 
                 case "Reference":
@@ -239,17 +327,9 @@ public sealed class ProjectModel
 
     // Finds the DLLs of a NuGet package in the local cache. The requested version is used when present,
     // otherwise the newest cached version.
-    private static IEnumerable<string> PackageAssemblies(string package, string? version)
+    private static IEnumerable<string> PackageAssemblies(string package, string? version, string nuGetRoot)
     {
-        var packageDir = Path.Combine(NuGetRoot, package.ToLowerInvariant());
-        if (!Directory.Exists(packageDir))
-            yield break;
-
-        var versionDir = version is not null && Directory.Exists(Path.Combine(packageDir, version))
-            ? Path.Combine(packageDir, version)
-            : Directory.GetDirectories(packageDir).OrderByDescending(d => d).FirstOrDefault();
-
-        if (versionDir is null)
+        if (PackageVersionDirectory(package, version, nuGetRoot) is not { } versionDir)
             yield break;
 
         var libDir = Path.Combine(versionDir, "lib");
@@ -264,10 +344,35 @@ public sealed class ProjectModel
             yield return dll;
     }
 
+    // Analyzer packages carry their assembly under analyzers/socordia/, the same folder the build task reads.
+    private static IEnumerable<string> PackageAnalyzers(string package, string? version, string nuGetRoot)
+    {
+        if (PackageVersionDirectory(package, version, nuGetRoot) is not { } versionDir)
+            yield break;
+
+        var analyzerDir = Path.Combine(versionDir, "analyzers", "socordia");
+        if (!Directory.Exists(analyzerDir))
+            yield break;
+
+        foreach (var dll in Directory.GetFiles(analyzerDir, "*.dll"))
+            yield return dll;
+    }
+
+    private static string? PackageVersionDirectory(string package, string? version, string nuGetRoot)
+    {
+        var packageDir = Path.Combine(nuGetRoot, package.ToLowerInvariant());
+        if (!Directory.Exists(packageDir))
+            return null;
+
+        return version is not null && Directory.Exists(Path.Combine(packageDir, version))
+            ? Path.Combine(packageDir, version)
+            : Directory.GetDirectories(packageDir).OrderByDescending(d => d).FirstOrDefault();
+    }
+
     // Expands $(NuGetPackageRoot) and resolves relative hint paths against the project folder.
     private static string ExpandHint(string hint, string directory)
     {
-        var expanded = hint.Replace("$(NuGetPackageRoot)", NuGetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        var expanded = hint.Replace("$(NuGetPackageRoot)", DefaultNuGetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         return Path.GetFullPath(Path.Combine(directory, expanded));
     }
 }

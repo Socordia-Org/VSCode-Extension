@@ -1,81 +1,248 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
-using MediatR;
-using OmniSharp.Extensions.DebugAdapter.Protocol.Events;
-using OmniSharp.Extensions.DebugAdapter.Protocol.Models;
-using OmniSharp.Extensions.DebugAdapter.Protocol.Requests;
-using OmniSharp.Extensions.DebugAdapter.Server;
-using Thread = OmniSharp.Extensions.DebugAdapter.Protocol.Models.Thread;
+using System.Text.Json.Nodes;
 using Socordia.DebugAdapter;
 
-// The debug adapter: VS Code starts this process and talks the Debug Adapter Protocol over stdin and stdout.
-var server = await DebugAdapterServer.From(options => options
-    .WithInput(Console.OpenStandardInput())
-    .WithOutput(Console.OpenStandardOutput())
-    .OnRequest("initialize", (InitializeRequestArguments _) => Task.FromResult(new InitializeResponse { SupportsConfigurationDoneRequest = true }))
-    .OnLaunch(args =>
+// The debug adapter proxies the Debug Adapter Protocol between VS Code and netcoredbg. A `launch` request whose
+// program is a `.scs` file or `.scsproj` is built in Debug configuration first, then forwarded with the compiled DLL.
+var clientInput = new BufferedStream(Console.OpenStandardInput());
+var clientOutput = Console.OpenStandardOutput();
+var outputGate = new object();
+var debuggerInputGate = new object();
+long injectedSequence = 10_000_000;
+
+var netcoredbgPath = NetcoredbgLocator.Find();
+Process? debugger = null;
+string? startupError = null;
+
+if (netcoredbgPath is null)
+{
+    startupError = "netcoredbg was not found. Set SOCORDIA_NETCOREDBG or place netcoredbg beside the debug adapter.";
+}
+else
+{
+    try
     {
-        // "program" is not a typed field, so it is read from the extension data that holds unknown launch fields.
-        Session.Path = args.ExtensionData is { } data && data.TryGetValue("program", out var value) ? value?.ToString() : null;
-        Session.Runtime = Session.Path is { } file && File.Exists(file) ? new MockRuntime(File.ReadAllText(file)) : null;
-        return Task.FromResult(new LaunchResponse());
-    })
-    .OnRequest("setBreakpoints", (SetBreakpointsArguments args) =>
-    {
-        Session.Runtime?.SetBreakpoints(args.Breakpoints?.Select(b => (int)b.Line) ?? []);
-        return Task.FromResult(new SetBreakpointsResponse
+        var info = new ProcessStartInfo
         {
-            Breakpoints = new Container<Breakpoint>((args.Breakpoints ?? []).Select(b => new Breakpoint { Verified = true, Line = b.Line }))
-        });
-    })
-    .OnRequest("configurationDone", (ConfigurationDoneArguments _) => Task.FromResult(new ConfigurationDoneResponse()))
-    .OnRequest("threads", (ThreadsArguments _) => Task.FromResult(new ThreadsResponse { Threads = new Container<Thread>(new Thread { Id = 1, Name = "main" }) }))
-    .OnRequest("stackTrace", (StackTraceArguments _) => Task.FromResult(new StackTraceResponse
+            FileName = netcoredbgPath,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        info.ArgumentList.Add("--interpreter=vscode");
+        debugger = Process.Start(info);
+        if (debugger is null)
+            startupError = $"Could not start netcoredbg at '{netcoredbgPath}'.";
+    }
+    catch (Exception exception)
     {
-        StackFrames = new Container<StackFrame>(new StackFrame { Id = 1, Name = "main", Line = Session.Runtime?.CurrentLine ?? 1, Column = 1, Source = new Source { Path = Session.Path } }),
-        TotalFrames = 1
-    }))
-    .OnRequest("scopes", (ScopesArguments _) => Task.FromResult(new ScopesResponse
-    {
-        Scopes = new Container<Scope>(new Scope { Name = "Locals", VariablesReference = 1, Expensive = false })
-    }))
-    .OnRequest("variables", (VariablesArguments _) => Task.FromResult(new VariablesResponse
-    {
-        Variables = new Container<Variable>([.. (Session.Runtime?.Variables() ?? new Dictionary<string, string>())
-            .Select(v => new Variable { Name = v.Key, Value = v.Value, VariablesReference = 0 })])
-    }))
-    .OnRequest("next", (NextArguments _) => { Step(); return Task.FromResult(new NextResponse()); })
-    .OnRequest("continue", (ContinueArguments _) => { Resume(); return Task.FromResult(new ContinueResponse()); })
-    .OnRequest("disconnect", (DisconnectArguments _) => { Session.Finished.TrySetResult(); return Task.FromResult(new DisconnectResponse()); })
-);
-
-await Session.Finished.Task;
-
-static void Step()
-{
-    var runtime = Session.Runtime;
-    if (runtime is null) return;
-    runtime.Step();
-    Announce(runtime);
+        startupError = $"Could not start netcoredbg at '{netcoredbgPath}': {exception.Message}";
+    }
 }
 
-static void Resume()
+if (startupError is not null)
+    Console.Error.WriteLine(startupError);
+
+if (debugger is not null)
 {
-    var runtime = Session.Runtime;
-    if (runtime is null) return;
-    runtime.Continue();
-    Announce(runtime);
+    var childOutput = new BufferedStream(debugger.StandardOutput.BaseStream);
+    _ = Task.Run(() =>
+    {
+        while (true)
+        {
+            byte[]? message;
+            try
+            {
+                message = DapProtocol.ReadMessage(childOutput);
+            }
+            catch (Exception)
+            {
+                break;
+            }
+
+            if (message is null)
+                break;
+
+            SendClient(message);
+        }
+    });
+
+    _ = Task.Run(() =>
+    {
+        try
+        {
+            string? line;
+            while ((line = debugger.StandardError.ReadLine()) is not null)
+                Console.Error.WriteLine(line);
+        }
+        catch (Exception)
+        {
+            // The debugger process ended while a line was being read.
+        }
+    });
 }
 
-static void Announce(MockRuntime runtime)
+while (true)
 {
-    Session.Server?.SendNotification("stopped", new StoppedEvent { Reason = runtime.Finished ? "entry" : "step", ThreadId = 1, AllThreadsStopped = true });
+    byte[]? raw;
+    try
+    {
+        raw = DapProtocol.ReadMessage(clientInput);
+    }
+    catch (Exception)
+    {
+        break;
+    }
+
+    if (raw is null)
+        break;
+
+    string? type = null;
+    string? command = null;
+    long requestSequence = 0;
+
+    try
+    {
+        using var document = JsonDocument.Parse(raw);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("type", out var typeElement) && typeElement.ValueKind == JsonValueKind.String)
+                type = typeElement.GetString();
+            if (root.TryGetProperty("command", out var commandElement) && commandElement.ValueKind == JsonValueKind.String)
+                command = commandElement.GetString();
+            if (root.TryGetProperty("seq", out var sequenceElement) && sequenceElement.TryGetInt64(out var sequence))
+                requestSequence = sequence;
+        }
+    }
+    catch (JsonException)
+    {
+        // An unparsable message is still forwarded so the debugger can report it.
+    }
+
+    if (debugger is null)
+    {
+        if (type == "request")
+            SendError(requestSequence, command ?? string.Empty,
+                startupError ?? "The netcoredbg process is not running.");
+        continue;
+    }
+
+    if (type == "request" && command == "launch")
+    {
+        var launch = ParseObject(raw);
+        if (launch is not null)
+        {
+            if (launch["arguments"] is not JsonObject)
+                launch["arguments"] = new JsonObject();
+
+            var arguments = launch["arguments"]!.AsObject();
+            var prepared = await LaunchPreparation.PrepareAsync(arguments);
+            if (!prepared.Success)
+            {
+                var message = prepared.Error ?? "Could not prepare the launch.";
+                SendOutput(message + "\n");
+                SendError(requestSequence, "launch", message);
+                continue;
+            }
+
+            Forward(Encoding.UTF8.GetBytes(launch.ToJsonString()));
+            continue;
+        }
+    }
+
+    Forward(raw);
 }
 
-// Holds the current debug session. Only one session runs at a time, as in the Mock Debug sample.
-static class Session
+if (debugger is not null)
 {
-    public static MockRuntime? Runtime { get; set; }
-    public static string? Path { get; set; }
-    public static DebugAdapterServer? Server { get; set; }
-    public static readonly TaskCompletionSource Finished = new();
+    try
+    {
+        if (!debugger.HasExited)
+            debugger.Kill(entireProcessTree: true);
+    }
+    catch (Exception)
+    {
+        // The process already ended.
+    }
+}
+
+return 0;
+
+void Forward(byte[] message)
+{
+    lock (debuggerInputGate)
+    {
+        try
+        {
+            DapProtocol.WriteMessage(debugger.StandardInput.BaseStream, message);
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"Forwarding a request to netcoredbg failed: {exception.Message}");
+        }
+    }
+}
+
+void SendClient(byte[] message)
+{
+    lock (outputGate)
+    {
+        try
+        {
+            DapProtocol.WriteMessage(clientOutput, message);
+        }
+        catch (Exception)
+        {
+            // The editor closed the connection.
+        }
+    }
+}
+
+void SendObject(JsonObject message) => SendClient(Encoding.UTF8.GetBytes(message.ToJsonString()));
+
+long NextSequence() => Interlocked.Increment(ref injectedSequence);
+
+void SendError(long requestSequence, string command, string message)
+{
+    SendObject(new JsonObject
+    {
+        ["seq"] = NextSequence(),
+        ["type"] = "response",
+        ["request_seq"] = requestSequence,
+        ["success"] = false,
+        ["command"] = command,
+        ["message"] = message
+    });
+}
+
+void SendOutput(string text)
+{
+    SendObject(new JsonObject
+    {
+        ["seq"] = NextSequence(),
+        ["type"] = "event",
+        ["event"] = "output",
+        ["body"] = new JsonObject
+        {
+            ["category"] = "stderr",
+            ["output"] = text
+        }
+    });
+}
+
+static JsonObject? ParseObject(byte[] raw)
+{
+    try
+    {
+        return JsonNode.Parse(raw) as JsonObject;
+    }
+    catch (JsonException)
+    {
+        return null;
+    }
 }

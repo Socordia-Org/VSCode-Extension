@@ -56,3 +56,90 @@ fit: the top level offers declarations such as `class`, `interface`, `implement`
 `if`, `for`, `while` and `let`, and a type body offers members such as `prop`, `constructor`, `override` and `abstract`.
 The snippets use LSP placeholders (`$1`, `${1:name}`, `$0`) and are supplied by the language server, so every client
 gets them, not only VS Code.
+
+## Completion in documentation comments
+
+Inside a `///` documentation line the server completes the XML tags after `<` and `</`, the attributes inside a tag,
+and the values of `name`, `cref` and `langword`. The values come from the declaration the comment belongs to (its
+parameters, type parameters and name), so `<param name="...">` offers the parameter names of the function below.
+
+## Rename across projects and Go to Base
+
+Rename loads the projects of the solution or the sibling `.scsproj` projects in the parent folder, so a name is also
+renamed in files of projects that reference the current one. Type hierarchy and "Go to Base" follow the base class,
+implemented interfaces and mixins of a type and list the types that extend or include it as subtypes.
+
+## Building and releasing
+
+The language server is shipped as a self-contained .NET executable for every supported platform. The extension
+starts that executable directly through `context.extensionPath/server/<rid>/LSP-Server[.exe]` and does not require a
+separately installed .NET runtime on the user's machine.
+
+### Supported platforms
+
+| VS Code target | .NET runtime identifier | Server binary |
+| --- | --- | --- |
+| `win32-x64` | `win-x64` | `LSP-Server.exe` |
+| `win32-arm64` | `win-arm64` | `LSP-Server.exe` |
+| `linux-x64` | `linux-x64` | `LSP-Server` |
+| `linux-arm64` | `linux-arm64` | `LSP-Server` |
+| `darwin-x64` | `osx-x64` | `LSP-Server` |
+| `darwin-arm64` | `osx-arm64` | `LSP-Server` |
+
+### Prerequisites for local builds
+
+- .NET SDK 11.0.x (only needed on the build machine, not on machines running the extension).
+- Node.js 20+ with npm. `@vscode/vsce` is fetched with `npx`, and extension tests use the built-in `node:test` runner.
+- The compiler repository checked out as a sibling named `Socordia`, because `LSP/LSP-Server.csproj` references its
+  `Socordia.CodeAnalysis`, `Socordia.Runtime`, `Socordia.Analyzers.Api` and `Socordia.Analyzers.BuiltIn` projects.
+
+### Build, test and publish commands
+
+Run the server commands from the repository root and the extension commands from `Source/`:
+
+```powershell
+dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release
+
+node scripts/publish-server.mjs                 # publish all six RIDs into Source/server/<rid>
+node scripts/publish-server.mjs win-x64         # publish only one RID
+
+cd Source
+npm install
+npm run test:unit                               # platform/architecture selection and chmod tests
+npm run package:vsix                            # one VSIX per target: socordia-<version>-<target>.vsix
+npm run test:packaging                          # packages/verifies every server/<rid> that has been built
+npm run test:vsix                               # starts the current platform's VSIX and checks the LSP handshake
+```
+
+`test:vsix` can be pointed at a specific packaged VSIX with `SOCORDIA_VSIX` and `SOCORDIA_TARGET` (a VS Code target
+or runtime identifier). Verify a single package from the repository root with:
+
+```powershell
+node scripts/verify-vsix.mjs Source/socordia-<version>-<win32-x64>.vsix --target win32-x64
+```
+
+### Self-contained publishing and packaging
+
+`scripts/publish-server.mjs` runs `dotnet publish LSP/LSP-Server.csproj --configuration Release --runtime <rid>
+--self-contained true --output Source/server/<rid>` (with `PublishSingleFile=false` and `PublishTrimmed=false`) and
+checks that the executable, `LSP-Server.dll` and the core runtime (`coreclr.dll`, `libcoreclr.so` or
+`libcoreclr.dylib`) exist. `Source/server/` is generated and ignored by git.
+
+`scripts/package-extension.mjs` creates a target-specific ignore file from `Source/.vscodeignore` so a VSIX contains
+only `server/<rid>` for its target, excludes other targets, legacy `Source/bin`, debug symbols, tests and local build
+artifacts, and packages with `@vscode/vsce package --target <target>`. On Linux and macOS the apphost must be
+executable (`chmod 755`); the extension enforces this at startup, and the packaging script also patches the
+executable mode in the VSIX central directory when cross-packaging on Windows.
+
+Single-file publishing and trimming stay disabled: the server loads referenced project libraries and analyzers by
+path and inspects metadata/reflection at runtime. Invariant globalization is enabled because the server selects its
+UI wording from the LSP locale itself and does not need ICU; this avoids requiring a system ICU package on Linux.
+The self-contained runtime still maps native OS libraries for runtime features such as cryptography/network
+libraries where those are used. Cross-architecture binaries are verified as packages, but startup must be verified on
+a matching host or CI runner. The optional debug adapter under `Source/debugAdapter` is still launched with `dotnet`
+as before; only the language server is self-contained.
+
+The release workflow computes the version with GitVersion, runs the tests, publishes all six RIDs in a matrix on the
+corresponding host OS family, packages and verifies every target VSIX, uploads the VSIX artifacts and publishes all
+six platform-specific packages with Marketplace Trusted Publishing. Release commits contain `Source/package.json`
+and `Source/CHANGELOG.md`; `Source/bin` and the generated VSIX files are no longer committed.

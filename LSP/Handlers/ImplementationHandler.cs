@@ -44,15 +44,18 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
             new LocationOrLocationLinks(locations.Select(location => new LocationOrLocationLink(location))));
     }
 
-    // True when the declaration includes the name as a mixin or extends it as a target.
+    // True when the declaration includes the name as a mixin, extends it as a base type/interface or implements it.
     private static bool UsesName(Declaration declaration, string name, out (int Start, int End)? span)
     {
         span = null;
 
-        if (declaration is ClassDeclaration or StructDeclaration && declaration.Span is { } classSpan)
+        if (declaration is ClassDeclaration type && type.Span is { } classSpan)
         {
-            var includes = declaration is ClassDeclaration cls ? cls.Includes : ((StructDeclaration)declaration).Includes;
-            if (includes.Any(reference => reference.Name == name))
+            var uses = type.Includes.Any(reference => reference.Name == name)
+                       || type.Implementations.Any(reference => TypeNameNames.SimpleName(reference) == name)
+                       || (type.BaseType is { } baseType && TypeNameNames.SimpleName(baseType) == name);
+
+            if (uses)
             {
                 span = classSpan;
                 return true;
@@ -60,7 +63,8 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
         }
 
         if (declaration is ImplementationDeclaration implementation && implementation.Span is { } implSpan
-            && (implementation.Target.ToString() == name || implementation.Includes.Any(reference => reference.Name == name)))
+            && (TypeNameNames.SimpleName(implementation.Target) == name
+                || implementation.Includes.Any(reference => reference.Name == name)))
         {
             span = implSpan;
             return true;

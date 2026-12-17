@@ -4,6 +4,17 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.97 – 2026-12-16
+
+Language server rebuilt from the compiler at `f3027015`.
+
+### Added
+- Self-contained language server bundles for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`, packaged as platform-specific VSIX files so no system-wide .NET runtime is required.
+
+## 1.0.96 – 2026-12-15
+
+Language server rebuilt from the compiler at `3b966d2a`.
+
 ## 1.0.95 – 2026-12-14
 
 Language server rebuilt from the compiler at `54ad35dc`.

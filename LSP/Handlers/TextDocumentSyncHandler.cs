@@ -121,7 +121,8 @@ public class TextDocumentSyncHandler(
         var units = bufferManager.GetBuffers().ToList();
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
-                     projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts))
+                     projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
+                     new WorkspaceSemanticModel(workspace)))
         {
             if (SeverityMap.Of(resolved.Severity) is not { } severity)
                 continue;

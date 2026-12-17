@@ -92,13 +92,22 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
 
     private static IEnumerable<string> IncludesOfDeclaration(Declaration declaration)
     {
-        if (declaration is ClassDeclaration cls)
-            return cls.Includes.Select(reference => reference.Name);
+        if (declaration is not ClassDeclaration cls)
+            return [];
 
-        if (declaration is StructDeclaration structure)
-            return structure.Includes.Select(reference => reference.Name);
+        var names = new List<string>();
 
-        return [];
+        if (cls.BaseType is { } baseType && TypeNameNames.SimpleName(baseType) is { } baseName)
+            names.Add(baseName);
+
+        foreach (var implementation in cls.Implementations)
+        {
+            if (TypeNameNames.SimpleName(implementation) is { } name)
+                names.Add(name);
+        }
+
+        names.AddRange(cls.Includes.Select(reference => reference.Name));
+        return names;
     }
 
     private static string? NameOf(Declaration declaration) => Socordia.LSP.Core.Workspace.NameOf(declaration);

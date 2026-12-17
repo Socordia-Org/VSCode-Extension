@@ -8,9 +8,19 @@
         <Nullable>enable</Nullable>
         <LangVersion>preview</LangVersion>
         <EnablePreviewFeatures>True</EnablePreviewFeatures>
-        <!-- The Backlang APIs are preview APIs by design, so the preview-feature rule is not an error here. -->
+        <!-- The Socordia APIs are preview APIs by design, so the preview-feature rule is not an error here. -->
         <NoWarn>$(NoWarn);CA2252</NoWarn>
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+        <!-- The server is published self-contained for each platform by scripts/publish-server.mjs. No fixed
+             RuntimeIdentifier is set here, so the same project builds for every supported platform.
+             Single-file publishing is disabled: the server resolves referenced assemblies and analyzers by path.
+             Trimming is disabled because the server loads project libraries through reflection and metadata. -->
+        <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+        <PublishTrimmed>false</PublishTrimmed>
+        <PublishSingleFile>false</PublishSingleFile>
+        <!-- The server chooses its UI wording from the LSP locale itself and does not use culture-sensitive
+             formatting, so invariant globalization removes the system ICU dependency of the self-contained app. -->
+        <InvariantGlobalization>true</InvariantGlobalization>
         <Title>Socordia LSP Server</Title>
         <Authors>furesoft</Authors>
         <Description>The LSP Server To Build Tools To Develop For Socordia</Description>

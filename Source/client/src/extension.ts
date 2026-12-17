@@ -1,6 +1,5 @@
 'use strict';
 
-import * as path from 'path';
 import {
   ExtensionContext, Location, OutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
   workspace, commands
@@ -12,12 +11,16 @@ import {
   State,
   StateChangeEvent
 } from 'vscode-languageclient/node';
+import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
 let output: OutputChannel | undefined;
+let extensionRoot: string | undefined;
+let serverBinaryPath: string | undefined;
 
 export function activate(context: ExtensionContext) {
+    extensionRoot = resolveExtensionRoot(context.extensionPath);
     output = window.createOutputChannel("Socordia Language Server");
     statusBar = window.createStatusBarItem(StatusBarAlignment.Right, 100);
     statusBar.command = "socordia.restartLanguageServer";
@@ -34,8 +37,7 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
 
-    client = createClient();
-    client.start();
+    void startClient();
 }
 
 export function deactivate(): Thenable<void> | undefined {
@@ -46,19 +48,34 @@ export function deactivate(): Thenable<void> | undefined {
 async function restart(): Promise<void> {
     if (client) {
         await client.stop();
+        client = undefined;
     }
-    client = createClient();
-    await client.start();
+    await startClient();
+}
+
+async function startClient(): Promise<void> {
+    serverBinaryPath = undefined;
+
+    try {
+        const created = createClient();
+        client = created;
+        await created.start();
+    } catch (error) {
+        client = undefined;
+        const message = startupFailureMessage(serverBinaryPath, error);
+        output?.appendLine(message);
+        window.showErrorMessage(message);
+        showState(State.Stopped);
+    }
 }
 
 function createClient(): LanguageClient {
-    let serverExe = "dotnet";
+    const resolved = resolveServerBinary(extensionRoot ?? resolveExtensionRoot());
+    serverBinaryPath = resolved.path;
 
-    let server = path.join(__dirname, "..", "bin", "LSP-Server.dll");
-
-    let serverOptions: ServerOptions = {
-        run: { command: serverExe, args: [server] },
-        debug: { command: serverExe, args: [server] }
+    const serverOptions: ServerOptions = {
+        run: { command: resolved.path, args: [] },
+        debug: { command: resolved.path, args: [] }
     };
 
     // Options to control the language client

@@ -1,8 +1,8 @@
 name: Release
 
 # Runs when a change is merged into the release branch. It computes the version with GitVersion,
-# builds the language server, injects the version into package.json, packages the extension with vsce
-# and uploads the .vsix. Publishing to the Marketplace uses Trusted Publishing, so no PAT is needed.
+# tests the language server and extension, publishes self-contained servers for every platform,
+# packages one platform-specific VSIX per target and publishes them with Trusted Publishing.
 
 on:
   push:
@@ -13,30 +13,17 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
     # The bot's own version commit pushes to release too. Skipping it stops the workflow from starting itself again.
     if: github.actor != 'github-actions[bot]'
+    outputs:
+      version: ${{ steps.gitversion.outputs.semVer }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Check out the compiler (Socordia) next to the extension
-        uses: actions/checkout@v4
-        with:
-          repository: Socordia-Org/Socordia
-          path: Socordia
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
 
       - name: Install GitVersion
         uses: gittools/actions/gitversion/setup@v3
@@ -47,59 +34,171 @@ jobs:
         id: gitversion
         uses: gittools/actions/gitversion/execute@v3
         with:
-          useConfig: GitVersion.yml
+          useConfigFile: true
+          configFilePath: GitVersion.yml
 
-      - name: Build the language server into the extension
-        run: dotnet publish LSP/LSP-Server.csproj -c Release -o Source/bin
-
-      - name: Install extension dependencies
-        working-directory: Source
-        run: npm install
-
-      - name: Sync the extension version with GitVersion
-        id: version
-        working-directory: Source
-        run: |
-          npm version "${{ steps.gitversion.outputs.semVer }}" --no-git-tag-version
-          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Build the extension client
-        working-directory: Source
-        run: npm run vscode:prepublish
-
-      - name: Package the extension with vsce
-        working-directory: Source
-        run: npx --yes @vscode/vsce package --no-dependencies -o "socordia-${{ steps.version.outputs.version }}.vsix"
-
-      - name: Upload the .vsix
-        uses: actions/upload-artifact@v4
-        with:
-          name: socordia-${{ steps.version.outputs.version }}
-          path: Source/socordia-${{ steps.version.outputs.version }}.vsix
-
-  publish:
-    # Publishing is a separate job, so only it gets the OIDC token. It uses Marketplace Trusted Publishing, so no
-    # Personal Access Token is stored in the repository.
-    needs: release
+  test:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    if: github.actor != 'github-actions[bot]'
+    defaults:
+      run:
+        working-directory: VSCode-Extension
     steps:
-      - name: Check out the repository
+      - name: Check out the extension
         uses: actions/checkout@v4
         with:
-          ref: release
+          path: VSCode-Extension
+          fetch-depth: 0
+
+      - name: Check out the compiler next to the extension
+        uses: actions/checkout@v4
+        with:
+          repository: Socordia-Org/Socordia
+          path: Socordia
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
+      - name: Run language server tests
+        run: dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release --nologo
+
       - name: Install extension dependencies
-        working-directory: Source
+        working-directory: VSCode-Extension/Source
         run: npm install
 
-      - name: Publish with Trusted Publishing
-        working-directory: Source
-        run: npx --yes @vscode/vsce publish --oidc --no-git-tag-version --no-update-package-json
+      - name: Run extension unit tests
+        working-directory: VSCode-Extension/Source
+        run: npm run test:unit
+
+  package:
+    needs: [version, test]
+    runs-on: ${{ matrix.os }}
+    if: github.actor != 'github-actions[bot]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            vsce: win32-x64
+            os: windows-latest
+          - rid: win-arm64
+            vsce: win32-arm64
+            os: windows-latest
+          - rid: linux-x64
+            vsce: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            vsce: linux-arm64
+            os: ubuntu-latest
+          - rid: osx-x64
+            vsce: darwin-x64
+            os: macos-latest
+          - rid: osx-arm64
+            vsce: darwin-arm64
+            os: macos-latest
+    defaults:
+      run:
+        working-directory: VSCode-Extension
+    steps:
+      - name: Check out the extension
+        uses: actions/checkout@v4
+        with:
+          path: VSCode-Extension
+
+      - name: Check out the compiler next to the extension
+        uses: actions/checkout@v4
+        with:
+          repository: Socordia-Org/Socordia
+          path: Socordia
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Publish self-contained language server for ${{ matrix.rid }}
+        run: node scripts/publish-server.mjs ${{ matrix.rid }}
+
+      - name: Verify published server binary
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f "Source/server/${{ matrix.rid }}/LSP-Server.exe"
+          else
+            test -x "Source/server/${{ matrix.rid }}/LSP-Server"
+          fi
+
+      - name: Install extension dependencies
+        working-directory: VSCode-Extension/Source
+        run: npm install
+
+      - name: Sync the extension version with GitVersion
+        working-directory: VSCode-Extension/Source
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version
+
+      - name: Package ${{ matrix.vsce }} VSIX
+        run: node scripts/package-extension.mjs ${{ matrix.vsce }}
+
+      - name: Verify VSIX content and executable permissions
+        run: node scripts/verify-vsix.mjs "Source/socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}.vsix" --target ${{ matrix.vsce }}
+
+      - name: Run packaging tests for the built target
+        working-directory: VSCode-Extension/Source
+        run: npm run test:packaging
+
+      - name: Test server startup from the packaged VSIX
+        env:
+          SOCORDIA_VSIX: "Source/socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}.vsix"
+          SOCORDIA_TARGET: ${{ matrix.vsce }}
+        run: node --test Source/test/vsixStartup.test.mjs
+
+      - name: Upload ${{ matrix.vsce }} VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}
+          path: VSCode-Extension/Source/socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}.vsix
+          if-no-files-found: error
+
+  publish:
+    # Publishing is a separate job, so only it gets the OIDC token. It uses Marketplace Trusted Publishing, so no
+    # Personal Access Token is stored in the repository.
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download platform VSIX artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: socordia-${{ needs.version.outputs.version }}-*
+          path: vsix
+          merge-multiple: true
+
+      - name: Publish all platform VSIX packages with Trusted Publishing
+        shell: bash
+        run: |
+          files=(vsix/*.vsix)
+          if [ "${#files[@]}" -ne 6 ]; then
+            echo "Expected 6 platform VSIX files, found ${#files[@]}."
+            exit 1
+          fi
+          npx --yes @vscode/vsce publish --oidc --no-git-tag-version --no-update-package-json --packagePath "${files[@]}"
