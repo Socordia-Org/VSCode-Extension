@@ -24,6 +24,8 @@
 - Wird eine neue Formatierungsoption oder eine neue Diagnostic (SOC-ID) implementiert, wird
   `Source/docs/example.editorconfig` im selben Zug ergänzt: der Schlüssel mit dem Standardwert und einem kurzen
   Kommentar. Diagnostics mit Standardstufe `none` bekommen ebenfalls einen Eintrag.
+- Wird eine neue Diagnostic (SOC-ID) implementiert, wird die Tabelle in `learn/src/diagnostics.md` im selben Zug ergänzt:
+  ID, Titel, Kategorie, Standardstufe (`DefaultLevel` oder `Severity`) und eine kurze Beschreibung. Die Tabelle ist die Grundlage, damit man entscheiden kann, welche Diagnostics in die `.editorconfig` kommen.
 - Die Tests in `LSP.Tests/EditorConfigSeverityTests.cs` prüfen, dass jede Diagnostic und jede Formatierungsoption
   in der Datei steht und dem Code-Standard entspricht. Sie schlagen fehl, wenn der Eintrag fehlt.
 
