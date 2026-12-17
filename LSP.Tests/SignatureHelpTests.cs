@@ -72,6 +72,21 @@ public class SignatureHelpTests
         Assert.Equal("class Cache<K, V = string>(size: i32)", signature.Label);
     }
 
+    // A generic function is labelled with its type parameters and their defaults, as a type is.
+    [Fact]
+    public async Task GenericFunctionCall_ShowsTypeParametersWithDefaults()
+    {
+        var text = """
+            func pick<T, U = string>(first: T) -> none { return; }
+            func main() { pick(
+            """;
+
+        var help = await HelpAtCall(text);
+
+        var signature = Assert.Single(help!.Signatures!);
+        Assert.Equal("func pick<T, U = string>(first: T): none", signature.Label);
+    }
+
     // A constructor of a referenced library type is offered too, labelled under its type with the type parameters.
     [Fact]
     public void LibraryConstructor_IsLabelledUnderItsGenericType()

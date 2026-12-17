@@ -30,15 +30,25 @@ public static class SymbolFormat
     public static string TypeHeader(ClassDeclaration type)
     {
         var kind = type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
-        if (type.TypeParameters.Count == 0)
-            return $"{kind} {type.Name}";
 
-        var parts = type.TypeParameters.Select((name, index) =>
-            index < type.TypeParameterDefaults.Count && type.TypeParameterDefaults[index] is { } defaultType
-                ? $"{name} = {defaultType}"
+        var defaults = type.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList();
+
+        return $"{kind} {type.Name}{TypeParameterList(type.TypeParameters, defaults)}";
+    }
+
+    // `<T, U = string>` for the type parameters of a type or a function, with a default shown as `U = string`. A
+    // declaration without type parameters has no list, so it is written as before.
+    public static string TypeParameterList(IReadOnlyList<string> names, IReadOnlyList<string?> defaults)
+    {
+        if (names.Count == 0)
+            return string.Empty;
+
+        var parts = names.Select((name, index) =>
+            index < defaults.Count && defaults[index] is { } defaultText
+                ? $"{name} = {defaultText}"
                 : name);
 
-        return $"{kind} {type.Name}<{string.Join(", ", parts)}>";
+        return $"<{string.Join(", ", parts)}>";
     }
 
     public static string Function(Signature signature) =>

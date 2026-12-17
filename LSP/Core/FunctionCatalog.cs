@@ -11,15 +11,17 @@ namespace Socordia.LSP.Core;
 
 // A free function as the editor shows it: its signature and the module that declares it.
 public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module,
-    string? Documentation = null, string? TypeHeader = null)
+    string? Documentation = null, string? TypeHeader = null, string? TypeParameters = null)
 {
     public int ParameterCount => Parameters.Count;
 
     // A constructor is shown under its type, with the type's parameters and their defaults, such as
-    // `class Cache<K, V = string>(size: i32)`. Any other function is shown as `func name(...)`.
-    public string Declaration => TypeHeader is null
-        ? $"func {Name}({string.Join(", ", Parameters)})" + (ReturnType is null ? string.Empty : $": {ReturnType}")
-        : $"{TypeHeader}({string.Join(", ", Parameters)})";
+    // `class Cache<K, V = string>(size: i32)`. A generic function is shown with its type parameters, such as
+    // `func pick<T, U = string>(first: T)`. Any other function is shown as `func name(...)`.
+    public string Declaration => TypeHeader is not null
+        ? $"{TypeHeader}({string.Join(", ", Parameters)})"
+        : $"func {Name}{TypeParameters}({string.Join(", ", Parameters)})"
+          + (ReturnType is null ? string.Empty : $": {ReturnType}");
 
     public string Detail => $"({string.Join(", ", Parameters)}): {ReturnType ?? "?"}";
 }
@@ -195,7 +197,9 @@ public static class FunctionCatalog
         signature.Parameters.Select(SymbolFormat.Parameter).ToList(),
         SymbolFormat.ReturnType(signature),
         module,
-        DocTextOf(declaration));
+        DocTextOf(declaration),
+        TypeParameters: SymbolFormat.TypeParameterList(signature.TypeParameters,
+            signature.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList()));
 
     // The text of the XML doc comment of a declaration, or null when it has none.
     private static string? DocTextOf(Declaration? declaration) => DocComments.Text(declaration);
@@ -368,7 +372,31 @@ public static class FunctionCatalog
             .Select((parameter, index) => ParameterText(parameter, index))
             .ToList();
 
-        return new FunctionSignature(method.Name, parameters, ReflectionTypeName(method.ReturnType), module);
+        // A generic method is shown with its type parameters and their defaults, read the same way as those of a type.
+        var names = method.IsGenericMethodDefinition
+            ? method.GetGenericArguments().Select(argument => argument.Name).ToList()
+            : [];
+        var defaults = method.IsGenericMethodDefinition
+            ? method.GetGenericArguments().Select(argument => DefaultTextOf(method, argument.Name)).ToList()
+            : new List<string?>();
+
+        return new FunctionSignature(method.Name, parameters, ReflectionTypeName(method.ReturnType), module,
+            TypeParameters: SymbolFormat.TypeParameterList(names, defaults));
+    }
+
+    // The default text of a type parameter of a method, as its TypeParameterDefaultAttribute gives it, or null.
+    private static string? DefaultTextOf(MethodInfo method, string parameter)
+    {
+        foreach (var data in method.GetCustomAttributesData())
+        {
+            if (data.AttributeType.FullName != "Socordia.Core.CompilerService.TypeParameterDefaultAttribute")
+                continue;
+
+            if (data.ConstructorArguments is [{ Value: string name }, { Value: string text }] && name == parameter)
+                return text;
+        }
+
+        return null;
     }
 
     private static string ParameterText(ParameterInfo parameter, int index)
