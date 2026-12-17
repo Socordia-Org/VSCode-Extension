@@ -74,6 +74,19 @@ public static class CaretContextResolver
         };
     }
 
+    // The text with the word before the caret replaced by spaces. The length stays the same, so offsets still match.
+    // The editor parses while the user types, and an unfinished name can swallow the declarations after it.
+    public static string WithoutTypedWord(string text, int offset)
+    {
+        var end = Math.Clamp(offset, 0, text.Length);
+        var start = end;
+
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
+            start--;
+
+        return start == end ? text : text[..start] + new string(' ', end - start) + text[end..];
+    }
+
     private static string TypedWord(string text, int offset)
     {
         var start = Math.Clamp(offset, 0, text.Length);

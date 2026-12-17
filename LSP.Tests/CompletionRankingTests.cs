@@ -48,7 +48,7 @@ public class CompletionRankingTests
     public void LocalNamesSortBeforeTopLevelDeclarations()
     {
         var (text, offset, unit, matchings) = Parse("""
-            class Top { }
+            class Top { static func Make() -> i32 { return 0; } }
             func f(param: i32) -> none { let local: i32 = 0; ^ }
             """);
 
@@ -102,5 +102,48 @@ public class CompletionRankingTests
 
         var refreshed = scope.GetItems(context with { Version = 2 }).Select(item => item.Label).ToList();
         Assert.Contains("Second", refreshed);
+    }
+    [Fact]
+    public void FunctionDeclaredAfterTheCallerIsOfferedInsideBody()
+    {
+        var (text, offset, _, _) = Parse("""
+            func main() {
+                tes^
+            }
+
+            func testAndBoth() -> i32
+            {
+                return 0;
+            }
+            """);
+
+        var blanked = CaretContextResolver.WithoutTypedWord(text, offset);
+        var unit = new DocumentParser(new BufferManager(), _ => []).Parse(@"C:\project\ranking.scs", blanked);
+        var matchings = new List<AstNode>();
+        Collect(unit.Declarations, offset, matchings);
+
+        var scope = new DeclaredNamesScope(() => [unit]);
+        var labels = scope.GetItems(ContextFor(text, offset, unit, matchings, 1)).Select(item => item.Label).ToList();
+
+        Assert.Contains("testAndBoth", labels);
+    }
+
+    [Fact]
+    public void TypesWithoutStaticFunctionsAreNotOfferedInStatements()
+    {
+        var (text, offset, unit, matchings) = Parse("""
+            class Plain { }
+            class WithStatic { static func Make() -> i32 { return 0; } }
+            func main() {
+                ^
+            }
+            """);
+
+        var scope = new DeclaredNamesScope(() => [unit]);
+        var labels = scope.GetItems(ContextFor(text, offset, unit, matchings, 1)).Select(item => item.Label).ToList();
+
+        Assert.Contains("WithStatic", labels);
+        Assert.DoesNotContain("Plain", labels);
+        Assert.Contains("main", labels);
     }
 }
