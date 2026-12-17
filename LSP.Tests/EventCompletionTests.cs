@@ -3,6 +3,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Core;
 using Xunit;
@@ -125,5 +127,31 @@ public class EventCompletionTests
         var symbol = new ResolvedSymbol(unit, eventNode, "Changed");
 
         Assert.Equal("```scs\nevent Changed: ChangeHandler\n```", resolver.Describe(symbol).Split("\n\n")[0]);
+    }
+
+    // A lambda parameter without a type shows the type its position has in the delegate it is bound to.
+    [Fact]
+    public void Hover_OnAnUntypedLambdaParameter_ShowsTheTypeOfTheTarget()
+    {
+        const string text = """
+            func main() {
+                let add: Func<i32, string, i32> = (a, b) => a;
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"lambda_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var resolver = new SymbolResolver(buffers, new Workspace(buffers));
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var variable = function.Body!.Children.OfType<VariableStatement>().Single();
+        var lambda = variable.Initializer as LambdaExpression
+            ?? throw new InvalidOperationException("expected a lambda initializer");
+        var second = lambda.Parameters.ElementAt(1);
+        var symbol = new ResolvedSymbol(unit, second, second.Name);
+
+        Assert.Equal("```scs\nb: string\n```", resolver.Describe(symbol).Split("\n\n")[0]);
     }
 }

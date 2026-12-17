@@ -121,6 +121,9 @@ socordia_diagnostic.SOC025.severity = suggestion
 socordia_diagnostic.SOC026.severity = suggestion
 # SOC027 - Condition of an if or while is a literal true or false. Default: warning.
 socordia_diagnostic.SOC027.severity = warning
+
+# SOC032 - A lambda created in a loop reads a variable declared outside the loop body, so every iteration shares one value. Default: warning.
+socordia_diagnostic.SOC032.severity = warning
 # SOC028 - await inside a function that is not async. Default: error.
 socordia_diagnostic.SOC028.severity = error
 

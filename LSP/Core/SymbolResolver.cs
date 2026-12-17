@@ -235,7 +235,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             case VariableStatement variable:
                 return TypeDisplay(variable.Type) ?? TypeOf(variable.Initializer, unit, visiting);
             case ParameterDeclaration parameter:
-                return TypeDisplay(parameter.Type);
+                return TypeDisplay(parameter.Type) ?? LambdaParameterType(parameter);
             case FunctionDefinition function:
                 return TypeDisplay(function.Signature.ReturnType);
             case EnumMemberDeclaration member:
@@ -358,7 +358,10 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 return $"let {(variable.IsMutable ? "mut " : string.Empty)}{variable.Name}: {variableType}";
 
             case ParameterDeclaration parameter:
-                return SymbolFormat.Parameter(parameter);
+                // A lambda parameter without a type shows the type of its delegate position, the same as a declared one.
+                return parameter.Type is NoTypeName && LambdaParameterType(parameter) is { } lambdaType
+                    ? $"{(parameter.IsOut ? "out " : string.Empty)}{parameter.Name}: {lambdaType}"
+                    : SymbolFormat.Parameter(parameter);
 
             case FunctionDefinition function:
                 return SignatureText("func", function.Signature);
@@ -449,6 +452,50 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     // A no-type name stands for a binding without an explicit type, so it is shown as unknown rather than by its
     // internal class name. Unit types are spelled as they are written, `unit A`.
     private static string? TypeDisplay(TypeName? type) => SymbolFormat.TypeName(type);
+
+    // A lambda parameter written without a type takes the type its position has in the delegate the lambda is bound to:
+    // `let add: Func<i32, i32, i32> = (a, b) => a + b;` gives `a` the type i32. Only a variable declared with a delegate
+    // type gives the lambda its target here; anything else leaves the type unknown.
+    private static string? LambdaParameterType(ParameterDeclaration parameter)
+    {
+        if (parameter.Parent is not LambdaExpression lambda || lambda.Parent is not VariableStatement { Type: var declared })
+            return null;
+
+        var position = lambda.Parameters.ToList().FindIndex(candidate => ReferenceEquals(candidate, parameter));
+        var argument = DelegateArguments(declared.ToString() ?? string.Empty);
+        return position >= 0 && position < argument.Count ? argument[position] : null;
+    }
+
+    // The type arguments of a `Func<…>` or `Action<…>` written as text, split at the commas that are not nested in
+    // brackets. A non-generic or unknown name has none, so no position matches.
+    private static List<string> DelegateArguments(string text)
+    {
+        var open = text.IndexOf('<');
+        if (open < 0 || !text.EndsWith('>') || (!text.StartsWith("Func<", StringComparison.Ordinal)
+            && !text.StartsWith("Action<", StringComparison.Ordinal) && !text.StartsWith("System.Func<", StringComparison.Ordinal)
+            && !text.StartsWith("System.Action<", StringComparison.Ordinal)))
+            return [];
+
+        var inner = text[(open + 1)..^1];
+        var arguments = new List<string>();
+        var depth = 0;
+        var start = 0;
+        for (var index = 0; index < inner.Length; index++)
+        {
+            if (inner[index] == '<') depth++;
+            else if (inner[index] == '>') depth--;
+            else if (inner[index] == ',' && depth == 0)
+            {
+                arguments.Add(inner[start..index].Trim());
+                start = index + 1;
+            }
+        }
+
+        arguments.Add(inner[start..].Trim());
+
+        // For a `Func`, the last argument is the result, so only the leading ones are parameter types.
+        return text.Contains("Action<", StringComparison.Ordinal) ? arguments : arguments.Take(Math.Max(0, arguments.Count - 1)).ToList();
+    }
 
     private static string? PrimitiveTypeOf(object? value) => value switch
     {
