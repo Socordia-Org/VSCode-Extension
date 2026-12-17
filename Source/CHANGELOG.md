@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.4 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Fixed
+- Breakpoints in a Socordia project were never hit. The build records the source path relative to the project, but the editor sends absolute paths. The debug adapter now maps breakpoint paths in the launch folder to the name in the PDB.
+
 ## 1.1.3 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.

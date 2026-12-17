@@ -15,6 +15,7 @@ long injectedSequence = 10_000_000;
 var netcoredbgPath = NetcoredbgLocator.Find();
 Process? debugger = null;
 string? startupError = null;
+string? launchDirectory = null;
 
 if (netcoredbgPath is null)
 {
@@ -150,7 +151,19 @@ while (true)
                 continue;
             }
 
+            launchDirectory = arguments["cwd"]?.GetValue<string>();
             Forward(Encoding.UTF8.GetBytes(launch.ToJsonString()));
+            continue;
+        }
+    }
+
+    if (type == "request" && command == "setBreakpoints")
+    {
+        var breakpoints = ParseObject(raw);
+        if (breakpoints is not null)
+        {
+            BreakpointPathMapping.ToPdbPath(breakpoints, launchDirectory);
+            Forward(Encoding.UTF8.GetBytes(breakpoints.ToJsonString()));
             continue;
         }
     }
