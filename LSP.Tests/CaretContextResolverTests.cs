@@ -102,6 +102,13 @@ public class CaretContextResolverTests
         Assert.Equal(CaretContextKind.MixinReference, Resolve("class C includes | { }").Kind);
     }
 
+    // A mixin reference may name its type arguments, as in `includes Holds<i32>`.
+    [Fact]
+    public void IncludesClauseWithTypeArguments_IsMixinReference()
+    {
+        Assert.Equal(CaretContextKind.MixinReference, Resolve("class C includes Holds<i32>| { }").Kind);
+    }
+
     [Fact]
     public void Receiver_IsMemberAccess()
     {

@@ -24,8 +24,8 @@ public static class MixinCompletion
         var rest = before[(index + "includes".Length)..];
 
         // The clause ends at the body, at a semicolon or at the next header keyword; until then a mixin list is
-        // written, with arguments such as `Serialize(ignore_fields: true)`.
-        return rest.All(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) || "_,().:$\"'[]".Contains(c));
+        // written, with arguments such as `Serialize(ignore_fields: true)` and type arguments such as `Holds<i32>`.
+        return rest.All(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) || "_,().:$\"'[]<>".Contains(c));
     }
 
     // The mixins the open documents declare, and those the project's libraries carry a type for. A mixin of the
