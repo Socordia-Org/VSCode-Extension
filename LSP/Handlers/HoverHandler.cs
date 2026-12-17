@@ -48,6 +48,16 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
 
         if (symbol is null)
         {
+            // A type of a referenced library has no source declaration, so its summary comes from the XML file the
+            // library was compiled with, next to its assembly.
+            var assemblies = workspace.AssembliesFor(buffer.Document.Name);
+            if (Utils.LibraryTypesNamed(identifier, assemblies).FirstOrDefault() is { } libraryType
+                && LibraryDocumentation.SummaryOf(libraryType) is { Length: > 0 } summary)
+            {
+                var header = $"```scs\n{identifier}\n```";
+                return Task.FromResult<Hover?>(CreateHover($"{header}\n\n{summary}", buffer, identifierSpan));
+            }
+
             // A free function of an imported module can live in a referenced library, which has no source
             // declaration in the editor, so its signature is read from the assembly metadata.
             var library = FunctionCatalog.FromAssemblies(
