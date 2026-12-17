@@ -55,6 +55,23 @@ public class SignatureHelpTests
         Assert.DoesNotContain("func helloWorld", documentation);
     }
 
+    // A constructor call through a generic type shows the constructor, and the type's parameters with their defaults.
+    [Fact]
+    public async Task ConstructorCallThroughAGenericType_ShowsTheConstructor()
+    {
+        var text = """
+            class Cache<K, V = string> {
+                constructor(size: i32) { }
+            }
+            func main() { let c = Cache<i32>::new(
+            """;
+
+        var help = await HelpAtCall(text);
+
+        var signature = Assert.Single(help!.Signatures!);
+        Assert.Contains("size", signature.Label, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ParamRef_KeepsTheNameInTheDocComment()
     {

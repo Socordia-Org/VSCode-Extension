@@ -233,6 +233,27 @@ public static partial class MemberCompletion
         _ => type.ToString()
     };
 
+    // The constructors of a type named in an open document, for a call such as `Cache<i32>::new(...)`. Libraries are not
+    // searched here, so a constructor of a referenced type is not offered.
+    public static IEnumerable<FunctionSignature> GetConstructorOverloads(string typeName,
+        IEnumerable<CompilationUnit> units)
+    {
+        var type = FindType(units, typeName);
+        if (type is null)
+            yield break;
+
+        var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
+        var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
+
+        foreach (var function in FunctionsOf(type, units, typeName))
+        {
+            if (function is not ConstructorDefinition)
+                continue;
+
+            yield return FunctionCatalog.FromDeclaration(function, module);
+        }
+    }
+
     private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, string name)
     {
         return units

@@ -38,7 +38,16 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                 .DistinctBy(signature => (signature.Detail, signature.Module))
                 .ToList();
 
-        var overloads = memberOverloads.Count > 0 ? memberOverloads : freeOverloads;
+        // `Cache<i32>::new(...)` calls a constructor of the type before `::`, and its type arguments are not part of the name.
+        var constructorOverloads = memberOverloads.Count > 0 || receiver is not null
+            ? []
+            : TypeBeforeConstructorCall(buffer.Document.Text, calleeStart) is { } typeName
+                ? MemberCompletion.GetConstructorOverloads(typeName, bufferManager.GetBuffers()).ToList()
+                : [];
+
+        var overloads = memberOverloads.Count > 0 ? memberOverloads
+            : constructorOverloads.Count > 0 ? constructorOverloads
+            : freeOverloads;
 
         if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);
@@ -131,6 +140,39 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var end = index - 1;
         var start = end;
         while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.'))
+            start--;
+
+        return start < end ? text[start..end] : null;
+    }
+
+    // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call
+    // has no `::` in front of it.
+    private static string? TypeBeforeConstructorCall(string text, int calleeStart)
+    {
+        var index = Math.Clamp(calleeStart, 0, text.Length);
+        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
+            index--;
+
+        if (index < 2 || text[index - 1] != ':' || text[index - 2] != ':')
+            return null;
+
+        var end = index - 2;
+        if (end > 0 && text[end - 1] == '>')
+        {
+            var depth = 0;
+            for (var i = end - 1; i >= 0; i--)
+            {
+                if (text[i] == '>') depth++;
+                else if (text[i] == '<' && --depth == 0)
+                {
+                    end = i;
+                    break;
+                }
+            }
+        }
+
+        var start = end;
+        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_'))
             start--;
 
         return start < end ? text[start..end] : null;
