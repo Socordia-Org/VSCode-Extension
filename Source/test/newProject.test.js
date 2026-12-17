@@ -30,6 +30,7 @@ test("the dotnet arguments name the project and write it into a folder of the sa
 
   assert.deepEqual(args, [
     "new", "library",
+    "--language", "Socordia",
     "--name", "Core",
     "--output", path.join(parent, "Core"),
   ]);

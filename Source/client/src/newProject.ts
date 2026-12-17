@@ -45,8 +45,10 @@ export function validateProjectName(name: string): string | undefined {
  * Builds the `dotnet new` arguments for a project type. The output folder is a sub-folder named after the project.
  */
 export function newProjectArguments(type: ProjectType, name: string, parentDirectory: string): string[] {
+    // Without the language, `dotnet new` picks the built-in C# template that shares the short name.
     return [
         "new", type.shortName,
+        "--language", "Socordia",
         "--name", name.trim(),
         "--output", path.join(parentDirectory, name.trim()),
     ];

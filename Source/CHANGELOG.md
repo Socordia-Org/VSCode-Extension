@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.1 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Fixed
+- **New Project** created C# projects. The command now passes `--language Socordia`, so `library`, `mstest` and `console` produce Socordia projects.
+
 ## 1.1.0 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
