@@ -369,6 +369,10 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             case DelegateDeclaration @delegate when @delegate.Children.FirstOrDefault() is Signature signature:
                 return SignatureText("delegate", signature);
 
+            // An event shows the delegate it is subscribed with, as `event Changed: ChangeHandler`.
+            case EventDeclaration evt:
+                return $"event {evt.Name}: {SymbolFormat.TypeName(evt.HandlerType) ?? "?"}";
+
             case MixinDeclaration mixin:
                 return MixinSignatureText(mixin);
 

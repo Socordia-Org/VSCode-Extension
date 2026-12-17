@@ -89,7 +89,21 @@ public static partial class MemberCompletion
                 }
             });
 
-        return fields.Concat(properties).Concat(functions).DistinctBy(item => (item.Label, item.Detail));
+        // An event is a member too: `obj.Event` subscribes with `+=`, so it is offered with its delegate type as detail.
+        var events = EventsOf(type, units, typeName)
+            .Select(evt => new CompletionItem
+            {
+               Label = evt.Name,
+               Kind = CompletionItemKind.Event,
+               Detail = SymbolFormat.TypeName(evt.HandlerType) ?? "event",
+               LabelDetails = new CompletionItemLabelDetails
+               {
+                   Detail = SymbolFormat.TypeName(evt.HandlerType),
+                   Description = typeName
+               }
+            });
+
+        return fields.Concat(properties).Concat(events).Concat(functions).DistinctBy(item => (item.Label, item.Detail));
     }
 
     // The overloads of a member call on a receiver, for signature help. The receiver's type is read from the
@@ -273,6 +287,20 @@ public static partial class MemberCompletion
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
             .Where(implementation => implementation.Target.ToString() == typeName)
             .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>());
+
+        return declared.Concat(implemented);
+    }
+
+    // The events of the type, declared on it or added by an implement block.
+    private static IEnumerable<EventDeclaration> EventsOf(ClassDeclaration type, IEnumerable<CompilationUnit> units,
+        string typeName)
+    {
+        var declared = type.Children.OfType<EventDeclaration>();
+
+        var implemented = units
+            .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Where(implementation => implementation.Target.ToString() == typeName)
+            .SelectMany(implementation => implementation.Members.OfType<EventDeclaration>());
 
         return declared.Concat(implemented);
     }
