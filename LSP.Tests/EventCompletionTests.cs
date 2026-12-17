@@ -154,4 +154,34 @@ public class EventCompletionTests
 
         Assert.Equal("```scs\nb: string\n```", resolver.Describe(symbol).Split("\n\n")[0]);
     }
+
+    // A lambda passed to a function shows the type of its parameter position in the delegate the function takes.
+    [Fact]
+    public void Hover_OnALambdaArgumentParameter_ShowsTheTypeOfTheCalleeParameter()
+    {
+        const string text = """
+            func apply(f: Func<i32, string>) -> string {
+                return f(1);
+            }
+
+            func main() {
+                let result = apply((n) => "x");
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"lambdaarg_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var resolver = new SymbolResolver(buffers, new Workspace(buffers));
+        var main = unit.Declarations.Children.OfType<FunctionDefinition>().Last();
+        var variable = main.Body!.Children.OfType<VariableStatement>().Single();
+        var call = (CallExpression)variable.Initializer!;
+        var lambda = (LambdaExpression)call.Arguments.Single();
+        var parameter = lambda.Parameters.Single();
+        var symbol = new ResolvedSymbol(unit, parameter, parameter.Name);
+
+        Assert.Equal("```scs\nn: i32\n```", resolver.Describe(symbol).Split("\n\n")[0]);
+    }
 }

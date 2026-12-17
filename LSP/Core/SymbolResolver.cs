@@ -235,7 +235,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
             case VariableStatement variable:
                 return TypeDisplay(variable.Type) ?? TypeOf(variable.Initializer, unit, visiting);
             case ParameterDeclaration parameter:
-                return TypeDisplay(parameter.Type) ?? LambdaParameterType(parameter);
+                return TypeDisplay(parameter.Type) ?? LambdaParameterType(parameter, unit);
             case FunctionDefinition function:
                 return TypeDisplay(function.Signature.ReturnType);
             case EnumMemberDeclaration member:
@@ -359,7 +359,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
 
             case ParameterDeclaration parameter:
                 // A lambda parameter without a type shows the type of its delegate position, the same as a declared one.
-                return parameter.Type is NoTypeName && LambdaParameterType(parameter) is { } lambdaType
+                return parameter.Type is NoTypeName && LambdaParameterType(parameter, symbol.Unit) is { } lambdaType
                     ? $"{(parameter.IsOut ? "out " : string.Empty)}{parameter.Name}: {lambdaType}"
                     : SymbolFormat.Parameter(parameter);
 
@@ -456,14 +456,35 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     // A lambda parameter written without a type takes the type its position has in the delegate the lambda is bound to:
     // `let add: Func<i32, i32, i32> = (a, b) => a + b;` gives `a` the type i32. Only a variable declared with a delegate
     // type gives the lambda its target here; anything else leaves the type unknown.
-    private static string? LambdaParameterType(ParameterDeclaration parameter)
+    // Two places give a lambda its delegate type: the declared type of the `let` it initializes, or the parameter of the
+    // function it is passed to. The position of the lambda's parameter is its index in the lambda.
+    private string? LambdaParameterType(ParameterDeclaration parameter, CompilationUnit unit)
     {
-        if (parameter.Parent is not LambdaExpression lambda || lambda.Parent is not VariableStatement { Type: var declared })
+        if (parameter.Parent is not LambdaExpression lambda)
             return null;
 
         var position = lambda.Parameters.ToList().FindIndex(candidate => ReferenceEquals(candidate, parameter));
-        var argument = DelegateArguments(declared.ToString() ?? string.Empty);
-        return position >= 0 && position < argument.Count ? argument[position] : null;
+        if (position < 0)
+            return null;
+
+        switch (lambda.Parent)
+        {
+            case VariableStatement { Type: var declared }:
+                var arguments = DelegateArguments(declared.ToString() ?? string.Empty);
+                return position < arguments.Count ? arguments[position] : null;
+
+            case CallExpression call when ResolveIdentifier(call.Callee, unit) is { Node: FunctionDefinition function }:
+                var index = call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, lambda));
+                var parameters = function.Signature.Parameters.ToList();
+                if (index < 0 || index >= parameters.Count)
+                    return null;
+
+                var parameterDelegate = DelegateArguments(TypeDisplay(parameters[index].Type) ?? string.Empty);
+                return position < parameterDelegate.Count ? parameterDelegate[position] : null;
+
+            default:
+                return null;
+        }
     }
 
     // The type arguments of a `Func<…>` or `Action<…>` written as text, split at the commas that are not nested in
