@@ -72,6 +72,22 @@ public class SignatureHelpTests
         Assert.Equal("class Cache<K, V = string>(size: i32)", signature.Label);
     }
 
+    // An include with type arguments shows the parameters of the mixin, labelled with its type parameters and defaults.
+    [Fact]
+    public async Task MixinInclude_ShowsTheMixinParametersAndItsDefaults()
+    {
+        var text = """
+            mixin Holds<T, U = string>(size: i32) for class {
+            }
+            class Box includes Holds<i32>(
+            """;
+
+        var help = await HelpAtCall(text);
+
+        var signature = Assert.Single(help!.Signatures!);
+        Assert.Equal("mixin Holds<T, U = string>(size: i32)", signature.Label);
+    }
+
     // A generic function is labelled with its type parameters and their defaults, as a type is.
     [Fact]
     public async Task GenericFunctionCall_ShowsTypeParametersWithDefaults()

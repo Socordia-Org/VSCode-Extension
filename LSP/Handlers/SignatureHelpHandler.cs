@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -21,6 +22,10 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var (callee, activeParameter, calleeStart) = FindCall(buffer.Document.Text, offset);
         if (callee is null)
             return Task.FromResult<SignatureHelp?>(null);
+
+        // `includes Holds<i32>(...)` gives the arguments of a mixin, whose parameters are declared by the mixin.
+        if (MixinReferenceBefore(buffer.Document.Text, calleeStart) is { } mixinName)
+            return MixinSignatureHelp(mixinName, activeParameter);
 
         // Every overload of the callee, from the open documents and from the imported modules of referenced
         // libraries. A member call resolves the overloads through the type of its receiver.
@@ -116,7 +121,11 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                     continue;
                 }
 
+                // The name comes before the `(`, and before it the type arguments of `Name<T>(` when there are some.
                 var end = i;
+                if (end > 0 && text[end - 1] == '>')
+                    end = SkipTypeArguments(text, end);
+
                 var start = end;
                 while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_')) start--;
 
@@ -157,6 +166,71 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             .Where(type => type.GetConstructors().Length > 0)
             .SelectMany(type => FunctionCatalog.ConstructorsOf(type, type.Namespace))
             .ToList();
+    }
+
+    // The position where the type arguments before a `(` start, given the position of their closing `>`. Nested angle
+    // brackets are matched; without a matching `<` the closing `>` is returned unchanged.
+    private static int SkipTypeArguments(string text, int end)
+    {
+        var depth = 0;
+        for (var i = end - 1; i >= 0; i--)
+        {
+            if (text[i] == '>')
+                depth++;
+            else if (text[i] == '<' && --depth == 0)
+                return i;
+        }
+
+        return end;
+    }
+
+    // The mixin an `includes` clause names before the `(` at calleeStart, as in `includes Holds<i32>(`, or null when the
+    // call is not part of an includes clause.
+    private static string? MixinReferenceBefore(string text, int calleeStart)
+    {
+        // `FindCall` gives the start of the name, so the name runs from there to the first `<` or `(` after it.
+        var start = Math.Clamp(calleeStart, 0, text.Length);
+        var end = start;
+        while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+            end++;
+
+        if (end == start)
+            return null;
+
+        var before = text[..start].TrimEnd();
+        if (!before.EndsWith("includes", StringComparison.Ordinal))
+            return null;
+
+        return text[start..end];
+    }
+
+    // The signature help for a mixin reference: the parameters the mixin declares, from the open documents.
+    private Task<SignatureHelp?> MixinSignatureHelp(string mixinName, int activeParameter)
+    {
+        var mixin = bufferManager.GetBuffers()
+            .SelectMany(unit => unit.Declarations.Children.OfType<MixinDeclaration>())
+            .FirstOrDefault(declaration => declaration.Name == mixinName);
+
+        if (mixin is null)
+            return Task.FromResult<SignatureHelp?>(null);
+
+        var parameters = mixin.Signature.Parameters.Select(SymbolFormat.Parameter).ToList();
+        var label = $"mixin {mixin.Name}{SymbolFormat.TypeParameterList(mixin.TypeParameters, mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList())}({string.Join(", ", parameters)})";
+
+        return Task.FromResult<SignatureHelp?>(new SignatureHelp
+        {
+            ActiveSignature = 0,
+            ActiveParameter = parameters.Count == 0 ? 0 : Math.Min(activeParameter, parameters.Count - 1),
+            Signatures = Container.From(new[]
+            {
+                new SignatureInformation
+                {
+                    Label = label,
+                    Parameters = new Container<ParameterInformation>(
+                        [.. parameters.Select(parameter => new ParameterInformation { Label = parameter })])
+                }
+            })
+        });
     }
 
     // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call
