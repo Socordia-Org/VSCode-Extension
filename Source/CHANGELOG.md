@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.2 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Fixed
+- Breakpoints could not be set in `.scs` files. The extension now declares `scs` as a breakpoint language, so the editor accepts breakpoints in the gutter for Socordia sources.
+
 ## 1.1.1 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
