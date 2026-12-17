@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.0 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Changed
+- Version bump to 1.1.0 with no change to the language server or the feature set; the 1.0.99 build is the same code.
+
 ## 1.0.99 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
