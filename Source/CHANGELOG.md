@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.3 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Fixed
+- Debugging started a mock runtime instead of the application. The packaged debug adapter was a build from before netcoredbg, so it is now rebuilt from the current adapter (netcoredbg behind the DAP proxy, launch preparation).
+
 ## 1.1.2 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
