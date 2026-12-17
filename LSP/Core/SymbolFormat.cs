@@ -25,6 +25,22 @@ public static class SymbolFormat
 
     public static string? ReturnType(Signature signature) => TypeName(signature.ReturnType);
 
+    // `class Cache<K, V = string>`: the kind and name of a type with its type parameters, where a default is shown as
+    // `V = string`. A type that is not generic has no list.
+    public static string TypeHeader(ClassDeclaration type)
+    {
+        var kind = type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
+        if (type.TypeParameters.Count == 0)
+            return $"{kind} {type.Name}";
+
+        var parts = type.TypeParameters.Select((name, index) =>
+            index < type.TypeParameterDefaults.Count && type.TypeParameterDefaults[index] is { } defaultType
+                ? $"{name} = {defaultType}"
+                : name);
+
+        return $"{kind} {type.Name}<{string.Join(", ", parts)}>";
+    }
+
     public static string Function(Signature signature) =>
         $"func {signature.Name.Name}({Parameters(signature)})"
         + (ReturnType(signature) is { } returnType ? $": {returnType}" : string.Empty);

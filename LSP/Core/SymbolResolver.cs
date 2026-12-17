@@ -373,7 +373,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 return MixinSignatureText(mixin);
 
             case ClassDeclaration type:
-                return $"{KindOf(type)} {type.Name}{TypeParameterList(type)}";
+                return SymbolFormat.TypeHeader(type);
 
             case EnumDeclaration @enum:
                 return $"enum {@enum.Name}";
@@ -436,22 +436,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
         return $"mixin {mixin.Name}({SymbolFormat.Parameters(mixin.Signature)}){kinds}";
     }
 
-    private static string KindOf(ClassDeclaration type) =>
-        type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
 
-    // `<K, V = string>`: the type parameters with their defaults, or nothing for a type that is not generic.
-    private static string TypeParameterList(ClassDeclaration type)
-    {
-        if (type.TypeParameters.Count == 0)
-            return string.Empty;
-
-        var parts = type.TypeParameters.Select((name, index) =>
-            index < type.TypeParameterDefaults.Count && type.TypeParameterDefaults[index] is { } defaultType
-                ? $"{name} = {defaultType}"
-                : name);
-
-        return $"<{string.Join(", ", parts)}>";
-    }
 
     // A no-type name stands for a binding without an explicit type, so it is shown as unknown rather than by its
     // internal class name. Unit types are spelled as they are written, `unit A`.
