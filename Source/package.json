@@ -64,6 +64,10 @@
       {
         "command": "socordia.newProject",
         "title": "Socordia: New Project"
+      },
+      {
+        "command": "socordia.runProgram",
+        "title": "Socordia: Run Program"
       }
     ],
     "breakpoints": [

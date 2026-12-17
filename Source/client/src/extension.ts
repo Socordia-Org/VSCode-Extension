@@ -35,6 +35,7 @@ export function activate(context: ExtensionContext) {
             locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
             showReferences(uri, line, character, locations)),
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
+        commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject())
     );
 
@@ -150,6 +151,22 @@ async function runTest(uri: string, filter: string): Promise<void> {
         });
     } catch (error) {
         window.showErrorMessage(`Socordia test run failed: ${error}`);
+    }
+}
+
+// Runs the program of the project that holds the document, on the play button above `main`.
+async function runProgram(uri: string): Promise<void> {
+    if (!client) {
+        return;
+    }
+
+    try {
+        await client.sendRequest("workspace/executeCommand", {
+            command: "socordia.lsp.runProgram",
+            arguments: [uri]
+        });
+    } catch (error) {
+        window.showErrorMessage(`Socordia program run failed: ${error}`);
     }
 }
 

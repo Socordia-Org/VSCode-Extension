@@ -20,8 +20,9 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
 {
     public const string SortImports = "socordia.lsp.sortImports";
     public const string RunTest = "socordia.lsp.runTest";
+    public const string RunProgram = "socordia.lsp.runProgram";
 
-    public static readonly string[] Commands = [SortImports, RunTest];
+    public static readonly string[] Commands = [SortImports, RunTest, RunProgram];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -29,6 +30,10 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         // server-side commands.
         if (request.Command == RunTest)
             return RunTestAsync(request, cancellationToken);
+
+        // Running the program is the action of the play button above `main`, so it has the same standing as a test.
+        if (request.Command == RunProgram)
+            return RunProgramAsync(request, cancellationToken);
 
         if (!features.ExecuteCommands)
             return Unit.Task;
@@ -81,6 +86,23 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
             return Unit.Value;
 
         var outcome = await MSTestRunner.RunAsync(DocumentUri.Parse(uriText), filter, cancellationToken);
+
+        windowServer.ShowMessage(new ShowMessageParams
+        {
+            Type = outcome.Success ? MessageType.Info : MessageType.Error,
+            Message = outcome.Message
+        });
+
+        return Unit.Value;
+    }
+
+    private async Task<Unit> RunProgramAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        if (request.Arguments is not { Count: >= 1 } arguments
+            || arguments[0] is not JValue { Type: JTokenType.String } uriValue || uriValue.Value is not string uriText)
+            return Unit.Value;
+
+        var outcome = await ProgramRunner.RunAsync(DocumentUri.Parse(uriText), cancellationToken);
 
         windowServer.ShowMessage(new ShowMessageParams
         {

@@ -22,6 +22,9 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // The extension forwards this command to `socordia.lsp.runTest` on the server, which runs `dotnet test`.
     private const string RunTest = "socordia.runTest";
 
+    // The extension forwards this command to `socordia.lsp.runProgram` on the server, which runs `dotnet run`.
+    private const string RunProgram = "socordia.runProgram";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
@@ -51,6 +54,21 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                     }
                 }));
         }
+
+        // The play button sits above the entry point, `main`, and starts the program of the project.
+        lenses.AddRange(Declarations(buffer)
+            .OfType<FunctionDefinition>()
+            .Where(function => function.Signature.Name.Name == "main" && function.Span is not null)
+            .Select(function => new CodeLens
+            {
+                Range = workspace.RangeOf(buffer, function.Span!.Value),
+                Command = new Command
+                {
+                    Title = "▶ Run",
+                    Name = RunProgram,
+                    Arguments = new JArray { uri.ToString() }
+                }
+            }));
 
         if (settings.ReferencesCodeLens)
         {
