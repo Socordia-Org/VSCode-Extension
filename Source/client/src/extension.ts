@@ -12,6 +12,7 @@ import {
   StateChangeEvent
 } from 'vscode-languageclient/node';
 import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
+import { createProject, installTemplates, projectTypes, validateProjectName } from './newProject';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
@@ -32,7 +33,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.showReferences", (uri: string, line: number, character: number,
             locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
             showReferences(uri, line, character, locations)),
-        commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter))
+        commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
+        commands.registerCommand("socordia.newProject", () => newProject())
     );
 
     watchFeatureSettings(context);
@@ -143,6 +145,47 @@ async function runTest(uri: string, filter: string): Promise<void> {
         });
     } catch (error) {
         window.showErrorMessage(`Socordia test run failed: ${error}`);
+    }
+}
+
+// Creates a Socordia project: the user picks the type, then a name, then the parent folder. The template comes from the
+// Socordia.Templates package, which is installed first so that `dotnet new` knows the Socordia short names.
+async function newProject(): Promise<void> {
+    const picked = await window.showQuickPick(
+        projectTypes.map(type => ({ label: type.label, description: type.description, type })),
+        { title: "New Socordia project", placeHolder: "Choose the project type" });
+    if (!picked) {
+        return;
+    }
+
+    const name = await window.showInputBox({
+        title: "New Socordia project",
+        prompt: "Project name",
+        value: picked.type.label === "App" ? "App1" : `${picked.type.label}1`,
+        validateInput: validateProjectName,
+    });
+    if (name === undefined) {
+        return;
+    }
+
+    const [folder] = await window.showOpenDialog({
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        openLabel: "Create project here",
+    }) ?? [];
+    if (!folder) {
+        return;
+    }
+
+    try {
+        await window.withProgress({ location: { viewId: "explorer" }, title: "Creating Socordia project" }, async () => {
+            await installTemplates();
+            await createProject(picked.type, name, folder.fsPath);
+        });
+        window.showInformationMessage(`Created ${picked.type.label.toLowerCase()} project '${name.trim()}'.`);
+    } catch (error) {
+        window.showErrorMessage(`Could not create the project: ${error}`);
     }
 }
 

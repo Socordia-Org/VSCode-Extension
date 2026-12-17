@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.0.98",
+  "version": "1.0.99",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -60,6 +60,10 @@
       {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
+      },
+      {
+        "command": "socordia.newProject",
+        "title": "Socordia: New Project"
       }
     ],
     "debuggers": [

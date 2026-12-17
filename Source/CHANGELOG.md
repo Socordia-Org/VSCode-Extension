@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.0.99 – 2026-12-17
+
+Language server rebuilt from the compiler at `1749b456`.
+
+### Added
+- Command **Socordia: New Project** creates a library, test or app project. The user picks the type, enters a name and chooses a folder; the project is created from the Socordia.Templates package (library, mstest or console).
+
 ## 1.0.98 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.
