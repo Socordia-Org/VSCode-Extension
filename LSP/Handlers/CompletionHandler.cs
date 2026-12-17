@@ -111,6 +111,11 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.Macro:
                 return MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros);
 
+            // Inside the string of `@CallerArgumentExpression` or `@CallerArgumentName` only the parameter names of the
+            // function fit, because the marker names one of them.
+            case CaretContextKind.CallerArgumentName:
+                return CallerArgumentCompletion.GetItems(matchings);
+
             // After `@` only attribute types fit, narrowed by the target of the declaration the annotation belongs to.
             case CaretContextKind.Attribute:
                 return AttributeCompletion.GetItems(text, offset, matchings, buffer,

@@ -14,6 +14,7 @@ public enum CaretContextKind
     Import,
     ImportScope,
     Attribute,
+    CallerArgumentName,
     Macro,
     GenericArgument,
     TypePosition,
