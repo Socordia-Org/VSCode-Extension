@@ -16,6 +16,8 @@ var netcoredbgPath = NetcoredbgLocator.Find();
 Process? debugger = null;
 string? startupError = null;
 string? launchDirectory = null;
+DebuggeeProcess? debuggee = null;
+var session = new SessionState();
 
 if (netcoredbgPath is null)
 {
@@ -68,7 +70,7 @@ if (debugger is not null)
             if (message is null)
                 break;
 
-            SendClient(MapSourcePaths(message));
+            SendClient(MapSourcePaths(TrackSession(message)));
         }
     });
 
@@ -152,10 +154,57 @@ while (true)
             }
 
             launchDirectory = arguments["cwd"]?.GetValue<string>();
-            Forward(Encoding.UTF8.GetBytes(launch.ToJsonString()));
+
+            var attach = StartDebuggee(arguments, requestSequence, out var startError);
+            if (startError is not null)
+            {
+                SendOutput(startError + "\n");
+                SendError(requestSequence, "launch", startError);
+                continue;
+            }
+
+            Forward(attach is not null ? Encoding.UTF8.GetBytes(attach.ToJsonString()) : Encoding.UTF8.GetBytes(launch.ToJsonString()));
             continue;
         }
     }
+
+    if (type == "request" && command == "configurationDone" && debuggee is not null)
+    {
+        Forward(raw);
+        if (!await DiagnosticPort.ResumeAsync(debuggee.Id, TimeSpan.FromSeconds(10)))
+            SendOutput("The program could not be resumed after the debugger attached.\n");
+
+        continue;
+    }
+
+    if (type == "request" && command == "evaluate" && debuggee is not null)
+    {
+        var evaluate = ParseObject(raw);
+        if (evaluate is not null && ConsoleInputRouting.TryGetProgramInput(evaluate, session.Stopped, out var input))
+        {
+            debuggee.WriteLine(input);
+            SendResponse(requestSequence, "evaluate", new JsonObject { ["result"] = string.Empty, ["variablesReference"] = 0 });
+            continue;
+        }
+    }
+
+    if (type == "request" && command == "disconnect" && debuggee is not null)
+    {
+        var disconnect = ParseObject(raw);
+        if (disconnect is not null)
+        {
+            if (disconnect["arguments"] is not JsonObject)
+                disconnect["arguments"] = new JsonObject();
+
+            disconnect["arguments"]!["terminateDebuggee"] = true;
+            Forward(Encoding.UTF8.GetBytes(disconnect.ToJsonString()));
+            debuggee.Kill();
+            continue;
+        }
+    }
+
+    if (type == "request" && command is "continue" or "next" or "stepIn" or "stepOut")
+        session.Stopped = false;
 
     if (type == "request" && command == "setBreakpoints")
     {
@@ -170,6 +219,8 @@ while (true)
 
     Forward(raw);
 }
+
+debuggee?.Dispose();
 
 if (debugger is not null)
 {
@@ -245,7 +296,7 @@ void SendError(long requestSequence, string command, string message)
     });
 }
 
-void SendOutput(string text)
+void SendOutput(string text, string category = "stderr")
 {
     SendObject(new JsonObject
     {
@@ -254,10 +305,100 @@ void SendOutput(string text)
         ["event"] = "output",
         ["body"] = new JsonObject
         {
-            ["category"] = "stderr",
+            ["category"] = category,
             ["output"] = text
         }
     });
+}
+
+void SendResponse(long requestSequence, string command, JsonObject body)
+{
+    SendObject(new JsonObject
+    {
+        ["seq"] = NextSequence(),
+        ["type"] = "response",
+        ["request_seq"] = requestSequence,
+        ["success"] = true,
+        ["command"] = command,
+        ["body"] = body
+    });
+}
+
+// Starts the program with redirected streams and returns the `attach` request that replaces the editor's `launch`.
+// A launch that stops at the entry point, or a program that is not a DLL, stays with netcoredbg's own launch.
+JsonObject? StartDebuggee(JsonObject arguments, long requestSequence, out string? error)
+{
+    error = null;
+    var program = arguments["program"]?.GetValue<string>();
+    if (program is null
+        || !program.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+        || arguments["stopAtEntry"]?.GetValue<bool>() == true)
+        return null;
+
+    var programArguments = arguments["args"] is JsonArray array
+        ? array.Select(node => node?.GetValue<string>() ?? string.Empty).ToList()
+        : [];
+
+    Dictionary<string, string>? environment = null;
+    if (arguments["env"] is JsonObject env)
+    {
+        environment = [];
+        foreach (var (key, value) in env)
+            environment[key] = value?.GetValue<string>() ?? string.Empty;
+    }
+
+    debuggee = DebuggeeProcess.Start(program, programArguments, arguments["cwd"]?.GetValue<string>(), environment,
+        (category, text) => SendOutput(text, category), out error);
+    if (debuggee is null)
+        return null;
+
+    session.LaunchRequestSequence = requestSequence;
+    return new JsonObject
+    {
+        ["seq"] = requestSequence,
+        ["type"] = "request",
+        ["command"] = "attach",
+        ["arguments"] = new JsonObject
+        {
+            ["processId"] = debuggee.Id,
+            ["justMyCode"] = arguments["justMyCode"]?.GetValue<bool>() ?? true,
+            ["enableStepFiltering"] = arguments["enableStepFiltering"]?.GetValue<bool>() ?? true
+        }
+    };
+}
+
+// Follows whether the program is stopped and answers the editor's `launch` with the response to the `attach` request.
+byte[] TrackSession(byte[] message)
+{
+    var parsed = ParseObject(message);
+    if (parsed is null)
+        return message;
+
+    var kind = parsed["type"]?.GetValue<string>();
+    if (kind == "event")
+    {
+        switch (parsed["event"]?.GetValue<string>())
+        {
+            case "stopped":
+                session.Stopped = true;
+                break;
+            case "continued":
+                session.Stopped = false;
+                break;
+        }
+
+        return message;
+    }
+
+    var launchSequence = session.LaunchRequestSequence;
+    if (kind == "response" && launchSequence != 0 && parsed["command"]?.GetValue<string>() == "attach"
+        && parsed["request_seq"]?.GetValue<long>() == launchSequence)
+    {
+        parsed["command"] = "launch";
+        return Encoding.UTF8.GetBytes(parsed.ToJsonString());
+    }
+
+    return message;
 }
 
 static JsonObject? ParseObject(byte[] raw)

@@ -9,6 +9,7 @@ build understands in the editor.
 Language server rebuilt from the compiler at `1749b456`.
 
 ### Fixed
+- Typing into the debug console did nothing and ended with `error: 0x80131302`. netcoredbg gives the program no standard input, so `Console.ReadLine` never returned. The debug adapter now starts the program itself, attaches the debugger and passes what you type into the debug console to the program while it runs. While the program is stopped at a breakpoint, the console still evaluates expressions.
 - Starting a debug session opened an extra tab with "The source 'program.scs' could not be loaded". The debugger reports the source path relative to the project, which the editor cannot open. The debug adapter now turns it into the absolute path of the file in the launch folder.
 
 ## 1.1.5 – 2026-12-17
