@@ -25,13 +25,7 @@ public class DocumentSymbolHandler(BufferManager bufferManager, Workspace worksp
                 .Where(declaration => declaration.Span is not null)
                 .Select(declaration => (Name: Workspace.NameOf(declaration), Declaration: declaration))
                 .Where(entry => entry.Name is not null)
-                .Select(entry => new SymbolInformationOrDocumentSymbol(new DocumentSymbol
-                {
-                    Name = entry.Name!,
-                    Kind = KindOf(entry.Declaration),
-                    Range = workspace.RangeOf(buffer, entry.Declaration.Span!.Value),
-                    SelectionRange = workspace.RangeOf(buffer, entry.Declaration.Span!.Value)
-                }))
+                .Select(entry => new SymbolInformationOrDocumentSymbol(DocumentSymbolOf(buffer, entry.Name!, entry.Declaration)))
         ];
 
         return Task.FromResult(new SymbolInformationOrDocumentSymbolContainer(symbols));
@@ -46,8 +40,52 @@ public class DocumentSymbolHandler(BufferManager bufferManager, Workspace worksp
         };
     }
 
-    private static SymbolKind KindOf(Declaration declaration)
+    // A declaration is an entry of its own, and a class lists its properties and events as children, since they are
+    // members of it and not top-level declarations.
+    private DocumentSymbol DocumentSymbolOf(CompilationUnit buffer, string name, Declaration declaration)
     {
-        return declaration is FunctionDefinition ? SymbolKind.Function : SymbolKind.Class;
+        var range = workspace.RangeOf(buffer, declaration.Span!.Value);
+
+        return new DocumentSymbol
+        {
+            Name = name,
+            Kind = KindOf(declaration),
+            Range = range,
+            SelectionRange = range,
+            Children = declaration is ClassDeclaration type
+                ? new Container<DocumentSymbol>(MembersOf(buffer, type).ToList())
+                : null
+        };
     }
+
+    // The properties and events of a class, each with its own name and span.
+    private IEnumerable<DocumentSymbol> MembersOf(CompilationUnit buffer, ClassDeclaration type)
+    {
+        foreach (var member in type.Children.OfType<Declaration>())
+        {
+            if (member is not (PropertyDeclaration or EventDeclaration) || member.Span is not { } span)
+                continue;
+
+            var name = Workspace.NameOf(member);
+            if (name is null)
+                continue;
+
+            var range = workspace.RangeOf(buffer, span);
+            yield return new DocumentSymbol
+            {
+                Name = name,
+                Kind = KindOf(member),
+                Range = range,
+                SelectionRange = range
+            };
+        }
+    }
+
+    private static SymbolKind KindOf(Declaration declaration) => declaration switch
+    {
+        FunctionDefinition => SymbolKind.Function,
+        PropertyDeclaration => SymbolKind.Property,
+        EventDeclaration => SymbolKind.Event,
+        _ => SymbolKind.Class
+    };
 }
