@@ -13,7 +13,7 @@ public static partial class KeywordCompletion
     [
         "module", "import", "using", "unit_group", "unit", "rules", "macro", "func", "class", "struct",
         "interface", "enum", "union", "type", "bitfield", "delegate", "implement",
-        "const", "global", "public", "internal", "abstract", "sealed", "static", "extern", "async"
+        "const", "global", "public", "internal", "abstract", "sealed", "static", "async"
     ];
 
     private static readonly string[] StatementKeywords =
@@ -25,7 +25,7 @@ public static partial class KeywordCompletion
     private static readonly string[] MemberKeywords =
     [
         "func", "let", "prop", "constructor", "destructor", "finalizer", "operator", "get", "set", "init",
-        "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "const", "async"
+        "public", "private", "protected", "internal", "static", "abstract", "override", "const", "async"
     ];
 
     // Modifiers may already be typed before the caret, as in `public func`.

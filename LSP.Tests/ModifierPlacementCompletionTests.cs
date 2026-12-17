@@ -32,6 +32,16 @@ public class ModifierPlacementCompletionTests
         Assert.DoesNotContain(modifier, LabelsAt([], "public "));
     }
 
+    // The compiler gives `extern` no working meaning on a member and fails on a free function, so it is not offered.
+    [Theory]
+    [InlineData("")]
+    [InlineData("class")]
+    public void Extern_IsNotOffered(string context)
+    {
+        var matchings = context.Length == 0 ? new List<AstNode>() : new List<AstNode> { new ClassDeclaration("Shape", null, [], []) };
+        Assert.DoesNotContain("extern", LabelsAt(matchings, "public "));
+    }
+
     // Inside a class, the same member-only modifiers are valid and stay offered.
     [Theory]
     [InlineData("private")]
