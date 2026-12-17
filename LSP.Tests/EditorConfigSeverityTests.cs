@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.Formatting;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;

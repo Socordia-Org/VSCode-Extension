@@ -1,4 +1,5 @@
 using Socordia.LSP.Configuration;
+using Socordia.Formatting;
 using Socordia.LSP.Handlers;
 using Xunit;
 
