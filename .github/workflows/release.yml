@@ -1,8 +1,8 @@
 name: Release
 
-# Runs when a change is merged into the release branch. It computes the version with GitVersion,
-# tests the language server and extension, publishes self-contained servers for every platform,
-# packages one platform-specific VSIX per target and publishes them with Trusted Publishing.
+# Runs when a change is merged into the release branch. It computes the version with GitVersion, tests the language
+# server and extension, publishes self-contained servers for every platform, packages one platform-specific VSIX per
+# target and publishes them with Trusted Publishing.
 
 on:
   push:
@@ -21,23 +21,24 @@ jobs:
       version: ${{ steps.gitversion.outputs.semVer }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v3
+        uses: gittools/actions/gitversion/setup@v5
         with:
           versionSpec: '7.x'
 
       - name: Determine version with GitVersion
         id: gitversion
-        uses: gittools/actions/gitversion/execute@v3
+        uses: gittools/actions/gitversion/execute@v5
         with:
           useConfigFile: true
           configFilePath: GitVersion.yml
 
   test:
+    needs: version
     runs-on: ubuntu-latest
     if: github.actor != 'github-actions[bot]'
     defaults:
@@ -45,24 +46,24 @@ jobs:
         working-directory: VSCode-Extension
     steps:
       - name: Check out the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: VSCode-Extension
           fetch-depth: 0
 
-      - name: Check out the compiler next to the extension
-        uses: actions/checkout@v4
+      - name: Check out the compiler (Socordia) next to the extension
+        uses: actions/checkout@v7
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
 
@@ -108,23 +109,23 @@ jobs:
         working-directory: VSCode-Extension
     steps:
       - name: Check out the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: VSCode-Extension
 
-      - name: Check out the compiler next to the extension
-        uses: actions/checkout@v4
+      - name: Check out the compiler (Socordia) next to the extension
+        uses: actions/checkout@v7
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
 
@@ -165,7 +166,7 @@ jobs:
         run: node --test Source/test/vsixStartup.test.mjs
 
       - name: Upload ${{ matrix.vsce }} VSIX
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}
           path: VSCode-Extension/Source/socordia-${{ needs.version.outputs.version }}-${{ matrix.vsce }}.vsix
@@ -182,12 +183,12 @@ jobs:
       id-token: write
     steps:
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '20'
 
       - name: Download platform VSIX artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: socordia-${{ needs.version.outputs.version }}-*
           path: vsix
