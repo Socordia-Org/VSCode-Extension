@@ -117,6 +117,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: VSCode-Extension
+          # GitVersion reads the extension's history too, through the LSP project.
+          fetch-depth: 0
 
       - name: Check out the compiler (Socordia) next to the extension
         uses: actions/checkout@v7
