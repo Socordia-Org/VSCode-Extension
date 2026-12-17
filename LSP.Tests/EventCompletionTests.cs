@@ -184,4 +184,38 @@ public class EventCompletionTests
 
         Assert.Equal("```scs\nn: i32\n```", resolver.Describe(symbol).Split("\n\n")[0]);
     }
+
+    // A function declared in another document still gives its lambda argument the type of the parameter.
+    [Fact]
+    public void Hover_OnALambdaArgument_CalleeInAnotherDocument_ShowsTheParameterType()
+    {
+        const string library = """
+            func apply(f: Func<i32, string>) -> string {
+                return f(1);
+            }
+            """;
+        const string consumer = """
+            func main() {
+                let result = apply((n) => "x");
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var libraryPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"lib_{Guid.NewGuid():N}.scs");
+        var consumerPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"use_{Guid.NewGuid():N}.scs");
+        var libraryUnit = new DocumentParser(buffers, _ => []).Parse(libraryPath, library);
+        var consumerUnit = new DocumentParser(buffers, _ => []).Parse(consumerPath, consumer);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(libraryPath), libraryUnit);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(consumerPath), consumerUnit);
+
+        var resolver = new SymbolResolver(buffers, new Workspace(buffers));
+        var main = consumerUnit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var variable = main.Body!.Children.OfType<VariableStatement>().Single();
+        var call = (CallExpression)variable.Initializer!;
+        var lambda = (LambdaExpression)call.Arguments.Single();
+        var parameter = lambda.Parameters.Single();
+        var symbol = new ResolvedSymbol(consumerUnit, parameter, parameter.Name);
+
+        Assert.Equal("```scs\nn: i32\n```", resolver.Describe(symbol).Split("\n\n")[0]);
+    }
 }
