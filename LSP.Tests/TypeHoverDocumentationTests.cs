@@ -61,6 +61,22 @@ public class TypeHoverDocumentationTests
         Assert.Contains("A point on the plane.", localType);
     }
 
+    // The header of a generic type shows its type parameters, and a default is shown as `V = string`.
+    [Fact]
+    public void HoverOnAGenericType_ShowsItsTypeParametersWithDefaults()
+    {
+        const string path = @"C:\project\cache.scs";
+        const string text = """
+            class Cache<K, V = string> { }
+
+            func use(c: Cache<i32>) -> none { return; }
+            """;
+
+        var markup = Markup(Hover(path, text, "Cache<K"));
+
+        Assert.Contains("class Cache<K, V = string>", markup, StringComparison.Ordinal);
+    }
+
     private static Hover? Hover(string path, string text, string needle)
     {
         var buffers = new BufferManager();
