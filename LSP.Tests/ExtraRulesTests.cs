@@ -12,7 +12,7 @@ public class ExtraRulesTests
     private static IReadOnlyList<Finding> Run(IDiagnosticAnalyzer analyzer, string text)
     {
         var buffers = new BufferManager();
-        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", text);
+        var unit = new DocumentParser(buffers, _ => []).Parse(System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "main.scs")), text);
         var context = new AnalysisContext(unit, _ => []);
         analyzer.Analyze(context);
 

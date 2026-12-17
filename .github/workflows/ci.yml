@@ -44,6 +44,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Build the compiler in Debug for the documentation tests
+        run: dotnet build ../Socordia/src/SocordiaC/SocordiaC.csproj --configuration Debug --nologo
+
       - name: Run language server tests
         run: dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release --nologo
 

@@ -12,7 +12,7 @@ namespace Socordia.LSP.Tests;
 // open documents - not counting the declaration itself, comments or literals.
 public class CodeLensTests
 {
-    private const string Path = @"C:\project\use.scs";
+    private static readonly string Document = System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "use.scs"));
 
     private static (CodeLens[] Lenses, CodeLensHandler Handler) Lenses(string source, string locale = "en",
         bool enabled = true, params (string Path, string Text)[] others) =>
@@ -27,14 +27,14 @@ public class CodeLensTests
         foreach (var (path, text) in others)
             buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(path), parser.Parse(path, text));
 
-        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(Path), parser.Parse(Path, source));
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(Document), parser.Parse(Document, source));
 
         var workspace = new Workspace(buffers);
         var handler = new CodeLensHandler(buffers, workspace, new UiCulture { Locale = locale },
             new AnalysisSettings { ReferencesCodeLens = referencesEnabled, TestsCodeLens = testsEnabled });
 
         var container = handler.Handle(
-            new CodeLensParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Path) } },
+            new CodeLensParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Document) } },
             CancellationToken.None).Result;
 
         return (container?.ToArray() ?? [], handler);
@@ -90,7 +90,7 @@ public class CodeLensTests
 
         // The arguments are plain values, because `editor.action.showReferences` only takes the editor's own types and
         // the extension converts them: the document, the position, then one entry per place.
-        Assert.Equal(@"file:///c:/project/use.scs", arguments[0].Value<string>()!.ToLowerInvariant());
+        Assert.Equal(DocumentUri.FromFileSystemPath(Document).ToString().ToLowerInvariant(), arguments[0].Value<string>()!.ToLowerInvariant());
         Assert.Equal(0, arguments[1].Value<int>());
         Assert.Equal(0, arguments[2].Value<int>());
         Assert.Equal(2, arguments[3].Count());
@@ -114,7 +114,7 @@ public class CodeLensTests
 
         var location = Assert.IsType<JObject>(Assert.Single(locations));
 
-        Assert.Equal(@"file:///c:/project/use.scs", location["uri"]!.Value<string>()!.ToLowerInvariant());
+        Assert.Equal(DocumentUri.FromFileSystemPath(Document).ToString().ToLowerInvariant(), location["uri"]!.Value<string>()!.ToLowerInvariant());
         Assert.NotNull(location["startLine"]);
         Assert.NotNull(location["startCharacter"]);
         Assert.NotNull(location["endLine"]);
@@ -152,7 +152,7 @@ public class CodeLensTests
             func use() -> i32 { return triple(2); }
             """;
 
-        var (lenses, handler) = Lenses(source, "en", true, (@"C:\project\other.scs", other));
+        var (lenses, handler) = Lenses(source, "en", true, (System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "other.scs")), other));
 
         Assert.Equal("1 reference", Resolve(handler, lenses, source, "func triple").Command!.Title);
     }

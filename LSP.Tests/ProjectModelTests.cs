@@ -70,7 +70,7 @@ public sealed class ProjectModelTests : IDisposable
     {
         var assembly = ExistingAssembly;
         Project("lib/lib.scsproj", Hint(assembly));
-        var app = Project("app/app.scsproj", """<ProjectReference Include="..\lib\lib.scsproj" />""");
+        var app = Project("app/app.scsproj", """<ProjectReference Include="../lib/lib.scsproj" />""");
 
         var model = ProjectModel.Load(_root);
 
@@ -81,7 +81,7 @@ public sealed class ProjectModelTests : IDisposable
     public void ProjectOfFindsTheNearestProjectFile()
     {
         var project = Project("app/app.scsproj");
-        var document = Write(@"app\src\deep\use.scs", "func main() { }");
+        var document = Write("app/src/deep/use.scs", "func main() { }");
 
         var model = ProjectModel.Load(_root);
 
@@ -92,7 +92,7 @@ public sealed class ProjectModelTests : IDisposable
     public void ADocumentOutsideAProjectHasNoProject()
     {
         Project("app/app.scsproj");
-        var document = Write(@"elsewhere\use.scs", "func main() { }");
+        var document = Write("elsewhere/use.scs", "func main() { }");
 
         var model = ProjectModel.Load(_root);
 
@@ -105,7 +105,7 @@ public sealed class ProjectModelTests : IDisposable
     {
         Project("app/app.scsproj");
         var inner = Project("app/sub/inner.scsproj");
-        var document = Write(@"app\sub\src\use.scs", "func main() { }");
+        var document = Write("app/sub/src/use.scs", "func main() { }");
 
         var model = ProjectModel.Load(_root);
 
@@ -118,7 +118,7 @@ public sealed class ProjectModelTests : IDisposable
     public void ProjectOfIgnoresTheCasingOfThePath()
     {
         var project = Project("app/app.scsproj");
-        var document = Write(@"app\src\use.scs", "func main() { }");
+        var document = Write("app/src/use.scs", "func main() { }");
 
         var model = ProjectModel.Load(_root);
 
@@ -170,8 +170,8 @@ public sealed class ProjectModelTests : IDisposable
     public void ReachableAssembliesEndWhenProjectsReferenceEachOther()
     {
         var assembly = ExistingAssembly;
-        Project("a/a.scsproj", Hint(assembly) + """<ProjectReference Include="..\b\b.scsproj" />""");
-        Project("b/b.scsproj", Hint(assembly) + """<ProjectReference Include="..\a\a.scsproj" />""");
+        Project("a/a.scsproj", Hint(assembly) + """<ProjectReference Include="../b/b.scsproj" />""");
+        Project("b/b.scsproj", Hint(assembly) + """<ProjectReference Include="../a/a.scsproj" />""");
         var a = Path.Combine(_root, "a", "a.scsproj");
 
         var model = ProjectModel.Load(_root);
@@ -184,8 +184,8 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void ProjectDirectoriesReachReferencedProjects()
     {
-        Project("app/app.scsproj", """<ProjectReference Include="..\lib\lib.scsproj" />""");
-        Project("lib/lib.scsproj", """<ProjectReference Include="..\core\core.scsproj" />""");
+        Project("app/app.scsproj", """<ProjectReference Include="../lib/lib.scsproj" />""");
+        Project("lib/lib.scsproj", """<ProjectReference Include="../core/core.scsproj" />""");
         Project("core/core.scsproj");
         var app = Path.Combine(_root, "app", "app.scsproj");
 
@@ -200,7 +200,7 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void ProjectDirectoriesSkipAReferenceThatDoesNotExist()
     {
-        Project("app/app.scsproj", """<ProjectReference Include="..\gone\gone.scsproj" />""");
+        Project("app/app.scsproj", """<ProjectReference Include="../gone/gone.scsproj" />""");
         var app = Path.Combine(_root, "app", "app.scsproj");
 
         var directories = ProjectModel.ProjectDirectories(app).ToList();
@@ -211,8 +211,8 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void ProjectDirectoriesEndWhenProjectsReferenceEachOther()
     {
-        Project("a/a.scsproj", """<ProjectReference Include="..\b\b.scsproj" />""");
-        Project("b/b.scsproj", """<ProjectReference Include="..\a\a.scsproj" />""");
+        Project("a/a.scsproj", """<ProjectReference Include="../b/b.scsproj" />""");
+        Project("b/b.scsproj", """<ProjectReference Include="../a/a.scsproj" />""");
         var a = Path.Combine(_root, "a", "a.scsproj");
 
         var directories = ProjectModel.ProjectDirectories(a).ToList();
@@ -226,8 +226,8 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void ProjectsInsideBinOrObjAreSkipped()
     {
-        Project(@"app\app.scsproj");
-        var stale = Project(@"app\obj\Debug\stale.csproj");
+        Project("app/app.scsproj");
+        var stale = Project("app/obj/Debug/stale.csproj");
 
         var model = ProjectModel.Load(_root);
 
@@ -238,8 +238,8 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void FindProjectDirectoryFindsTheFolderOfTheDocument()
     {
-        var project = Project(@"app\src\app.scsproj");
-        var document = Write(@"app\src\nested\use.scs", "func main() { }");
+        var project = Project("app/src/app.scsproj");
+        var document = Write("app/src/nested/use.scs", "func main() { }");
 
         Assert.Equal(Path.GetDirectoryName(project), ProjectModel.FindProjectDirectory(document));
     }
@@ -248,7 +248,7 @@ public sealed class ProjectModelTests : IDisposable
     [Fact]
     public void FindProjectDirectoryOfALooseDocumentIsNull()
     {
-        var document = Write(@"loose\use.scs", "func main() { }");
+        var document = Write("loose/use.scs", "func main() { }");
 
         Assert.Null(ProjectModel.FindProjectDirectory(document));
     }
@@ -296,7 +296,7 @@ public sealed class ProjectModelTests : IDisposable
     {
         var analyzer = ExistingAssembly;
         Project("lib/lib.scsproj", $"""<SocordiaAnalyzer Include="{analyzer}" />""");
-        var app = Project("app/app.scsproj", """<ProjectReference Include="..\lib\lib.scsproj" />""");
+        var app = Project("app/app.scsproj", """<ProjectReference Include="../lib/lib.scsproj" />""");
 
         var model = ProjectModel.Load(_root);
 
