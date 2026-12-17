@@ -77,6 +77,24 @@ public class TypeHoverDocumentationTests
         Assert.Contains("class Cache<K, V = string>", markup, StringComparison.Ordinal);
     }
 
+    // A generic mixin's header shows its type parameters with their defaults, as a type's does.
+    [Fact]
+    public void HoverOnAGenericMixin_ShowsItsTypeParametersWithDefaults()
+    {
+        const string path = @"C:\project\holds.scs";
+        const string text = """
+            mixin Holds<T, U = string> for class {
+                func label() -> U {
+                    return "label";
+                }
+            }
+            """;
+
+        var markup = Markup(Hover(path, text, "Holds<T"));
+
+        Assert.Contains("mixin Holds<T, U = string>", markup, StringComparison.Ordinal);
+    }
+
     private static Hover? Hover(string path, string text, string needle)
     {
         var buffers = new BufferManager();

@@ -433,7 +433,11 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     {
         var kinds = mixin.TargetKinds.Count > 0 ? " for " + string.Join(", ", mixin.TargetKinds) : string.Empty;
 
-        return $"mixin {mixin.Name}({SymbolFormat.Parameters(mixin.Signature)}){kinds}";
+        // The type parameters come after the name, with their defaults, as they are written in the declaration.
+        var defaults = mixin.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList();
+        var typeParameters = SymbolFormat.TypeParameterList(mixin.TypeParameters, defaults);
+
+        return $"mixin {mixin.Name}{typeParameters}({SymbolFormat.Parameters(mixin.Signature)}){kinds}";
     }
 
 
