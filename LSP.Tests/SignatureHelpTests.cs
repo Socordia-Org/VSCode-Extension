@@ -69,7 +69,7 @@ public class SignatureHelpTests
         var help = await HelpAtCall(text);
 
         var signature = Assert.Single(help!.Signatures!);
-        Assert.Contains("size", signature.Label, StringComparison.Ordinal);
+        Assert.Equal("class Cache<K, V = string>(size: i32)", signature.Label);
     }
 
     [Fact]

@@ -245,13 +245,29 @@ public static partial class MemberCompletion
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
         var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
 
+        var header = TypeHeaderOf(type);
         foreach (var function in FunctionsOf(type, units, typeName))
         {
             if (function is not ConstructorDefinition)
                 continue;
 
-            yield return FunctionCatalog.FromDeclaration(function, module);
+            yield return FunctionCatalog.FromDeclaration(function, module) with { TypeHeader = header };
         }
+    }
+
+    // `class Cache<K, V = string>`: the kind and name of the type with its type parameters and their defaults.
+    private static string TypeHeaderOf(ClassDeclaration type)
+    {
+        var kind = type is StructDeclaration ? "struct" : type is InterfaceDeclaration ? "interface" : "class";
+        if (type.TypeParameters.Count == 0)
+            return $"{kind} {type.Name}";
+
+        var parts = type.TypeParameters.Select((name, index) =>
+            index < type.TypeParameterDefaults.Count && type.TypeParameterDefaults[index] is { } defaultType
+                ? $"{name} = {defaultType}"
+                : name);
+
+        return $"{kind} {type.Name}<{string.Join(", ", parts)}>";
     }
 
     private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, string name)

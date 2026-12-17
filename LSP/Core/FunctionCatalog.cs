@@ -11,13 +11,15 @@ namespace Socordia.LSP.Core;
 
 // A free function as the editor shows it: its signature and the module that declares it.
 public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module,
-    string? Documentation = null)
+    string? Documentation = null, string? TypeHeader = null)
 {
     public int ParameterCount => Parameters.Count;
 
-    public string Declaration =>
-        $"func {Name}({string.Join(", ", Parameters)})"
-        + (ReturnType is null ? string.Empty : $": {ReturnType}");
+    // A constructor is shown under its type, with the type's parameters and their defaults, such as
+    // `class Cache<K, V = string>(size: i32)`. Any other function is shown as `func name(...)`.
+    public string Declaration => TypeHeader is null
+        ? $"func {Name}({string.Join(", ", Parameters)})" + (ReturnType is null ? string.Empty : $": {ReturnType}")
+        : $"{TypeHeader}({string.Join(", ", Parameters)})";
 
     public string Detail => $"({string.Join(", ", Parameters)}): {ReturnType ?? "?"}";
 }
