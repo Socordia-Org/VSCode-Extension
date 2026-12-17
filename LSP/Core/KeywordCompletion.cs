@@ -13,7 +13,7 @@ public static partial class KeywordCompletion
     [
         "module", "import", "using", "unit_group", "unit", "rules", "macro", "func", "class", "struct",
         "interface", "enum", "union", "type", "bitfield", "delegate", "implement",
-        "const", "global", "public", "private", "protected", "internal", "abstract", "static", "extern", "override", "async"
+        "const", "global", "public", "private", "protected", "internal", "abstract", "sealed", "static", "extern", "override", "async"
     ];
 
     private static readonly string[] StatementKeywords =
@@ -31,7 +31,7 @@ public static partial class KeywordCompletion
     // Modifiers may already be typed before the caret, as in `public func`.
     private static readonly HashSet<string> PrefixWords = new(StringComparer.Ordinal)
     {
-        "public", "private", "protected", "internal", "static", "abstract", "override", "extern", "operator",
+        "public", "private", "protected", "internal", "static", "abstract", "sealed", "override", "extern", "operator",
         "global", "const", "async"
     };
 

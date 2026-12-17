@@ -10,7 +10,7 @@ public static class AttributeCompletion
 {
     private static readonly HashSet<string> Modifiers = new(StringComparer.Ordinal)
     {
-        "public", "private", "protected", "internal", "static", "abstract", "virtual", "override", "extern",
+        "public", "private", "protected", "internal", "static", "abstract", "sealed", "virtual", "override", "extern",
         "const", "global", "operator"
     };
 
