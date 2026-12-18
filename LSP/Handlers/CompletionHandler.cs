@@ -125,6 +125,11 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.UnitTypePosition:
                 return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies);
 
+            // A type position offers the type tags. Once a tag is written, only the base types it accepts follow.
+            // Ordinary type names still fit there, so they are offered alongside.
+            case CaretContextKind.TypePosition:
+                return TypePositionItems(text, offset, buffer, assemblies);
+
             // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type.
             case CaretContextKind.MixinReference:
                 return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies);
@@ -145,6 +150,26 @@ public class CompletionHandler : ICompletionHandler
                 return _completionManager.GetItems(
                     new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version));
         }
+    }
+
+    private IEnumerable<CompletionItem> TypePositionItems(string text, int offset, CompilationUnit? buffer,
+        IReadOnlyList<string> assemblies)
+    {
+        var tags = TagCompletion.AllTags(assemblies);
+        var written = TagCompletion.WrittenTags(text, offset, tags);
+        var tagItems = TagCompletion.GetItems(tags, written);
+
+        // A tag was written, so the base type follows and the ordinary type names do not fit in its place.
+        if (written.Count > 0)
+            return tagItems;
+
+        var names = buffer is null
+            ? []
+            : _completionManager.GetItems(new CompletionScopeContext(
+                new CaretContext(CaretContextKind.TypePosition, string.Empty, offset, null), buffer, [], text,
+                assemblies, _bufferManager.Version)).ToList();
+
+        return tagItems.Concat(names);
     }
 
     // The buffer is parsed on every change, so a half-typed name such as `tes` in a body can make the parser take the
