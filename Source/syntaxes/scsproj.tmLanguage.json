@@ -1,0 +1,130 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Socordia Project",
+  "scopeName": "source.scsproj",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#cdata" },
+    { "include": "#doctype" },
+    { "include": "#processing-instruction" },
+    { "include": "#tag" },
+    { "include": "#msbuild-variables" },
+    { "include": "#entities" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.block.scsproj",
+      "begin": "<!--",
+      "end": "-->",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.comment.begin.scsproj" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.comment.end.scsproj" }
+      }
+    },
+    "cdata": {
+      "name": "string.unquoted.cdata.scsproj",
+      "begin": "<!\\[CDATA\\[",
+      "end": "\\]\\]>",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.scsproj" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.scsproj" }
+      }
+    },
+    "doctype": {
+      "name": "meta.tag.doctype.scsproj",
+      "begin": "<!DOCTYPE",
+      "end": ">",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.tag.begin.scsproj" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.tag.end.scsproj" }
+      },
+      "patterns": [
+        { "include": "#string-double" },
+        { "include": "#string-single" }
+      ]
+    },
+    "processing-instruction": {
+      "name": "meta.tag.preprocessor.scsproj",
+      "begin": "<\\?",
+      "end": "\\?>",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.tag.begin.scsproj" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.tag.end.scsproj" }
+      },
+      "patterns": [
+        { "name": "entity.name.tag.scsproj", "match": "[A-Za-z_][A-Za-z0-9_.:-]*" },
+        { "name": "entity.other.attribute-name.scsproj", "match": "[A-Za-z_:][A-Za-z0-9_.:-]*(?=\\s*=)" },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#msbuild-variables" },
+        { "include": "#entities" }
+      ]
+    },
+    "tag": {
+      "begin": "(<)(/?)([A-Za-z_][A-Za-z0-9_.:-]*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.scsproj" },
+        "2": { "name": "punctuation.definition.tag.end.scsproj" },
+        "3": { "name": "entity.name.tag.scsproj" }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.end.scsproj" }
+      },
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "name": "entity.other.attribute-name.scsproj", "match": "[A-Za-z_:][A-Za-z0-9_.:-]*(?=\\s*=)" },
+        { "include": "#msbuild-variables" },
+        { "include": "#entities" }
+      ]
+    },
+    "string-double": {
+      "name": "string.quoted.double.scsproj",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "include": "#msbuild-variables" },
+        { "include": "#entities" }
+      ]
+    },
+    "string-single": {
+      "name": "string.quoted.single.scsproj",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        { "include": "#msbuild-variables" },
+        { "include": "#entities" }
+      ]
+    },
+    "msbuild-variables": {
+      "patterns": [
+        {
+          "name": "variable.other.property.msbuild.scsproj",
+          "match": "\\$\\((?:[^()\\r\\n]|\\([^()\\r\\n]*\\))*\\)"
+        },
+        {
+          "name": "variable.other.item.msbuild.scsproj",
+          "match": "@\\((?:[^()\\r\\n]|\\([^()\\r\\n]*\\))*\\)"
+        },
+        {
+          "name": "variable.other.metadata.msbuild.scsproj",
+          "match": "%\\((?:[^()\\r\\n]|\\([^()\\r\\n]*\\))*\\)"
+        }
+      ]
+    },
+    "entities": {
+      "name": "constant.character.entity.scsproj",
+      "match": "&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);"
+    }
+  }
+}
