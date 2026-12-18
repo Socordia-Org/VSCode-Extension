@@ -39,6 +39,19 @@ public class DocumentFormattingTests
             DocumentFormattingHandler.Format("let result = input |> trim() |> parse(10) |> format();", options));
     }
 
+    // `and` and `or` are the same operators as `&&` and `||`, so they are spaced and read a sign the same way.
+    [Theory]
+    [InlineData("let x = a and(b);", "let x = a and ( b );")]
+    [InlineData("let x = a&&(b);", "let x = a && ( b );")]
+    [InlineData("let x = a or-b;", "let x = a or -b;")]
+    [InlineData("let x = a||-b;", "let x = a || -b;")]
+    public void WordAndSymbolOperators_FormatTheSameWay(string input, string expected)
+    {
+        var options = new EditorFormattingOptions { SpaceAroundOperators = true, SpaceInsideParens = SpacingMode.Insert };
+
+        Assert.Equal(expected, DocumentFormattingHandler.Format(input, options));
+    }
+
     // A pipe inside the arguments of a call is part of that call, so it is not split off its line.
     [Fact]
     public void Pipeline_InsideBrackets_IsNotSplit()
