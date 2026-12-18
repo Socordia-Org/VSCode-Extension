@@ -16,6 +16,7 @@ import {
 } from 'vscode-languageclient/node';
 import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
 import { createProject, installTemplates, projectTypes, validateProjectName } from './newProject';
+import { fetchLatestSdkVersion, referencesSocordiaSdk, updateSdkVersionInProject } from './updateSdk';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
@@ -39,7 +40,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
         commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
-        commands.registerCommand("socordia.newProject", () => newProject())
+        commands.registerCommand("socordia.newProject", () => newProject()),
+        commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion())
     );
 
     watchFeatureSettings(context);
@@ -331,6 +333,51 @@ async function newProject(): Promise<void> {
         window.showInformationMessage(`Created ${picked.type.label.toLowerCase()} project '${name.trim()}'.`);
     } catch (error) {
         window.showErrorMessage(`Could not create the project: ${error}`);
+    }
+}
+
+// Updates the Socordia.Sdk version of every project in the workspace to the latest version on NuGet.
+async function updateSdkVersion(): Promise<void> {
+    const projects = await workspace.findFiles("**/*.scsproj", "**/{node_modules,bin,obj}/**");
+    if (projects.length === 0) {
+        window.showWarningMessage("No .scsproj projects found in the workspace.");
+        return;
+    }
+
+    try {
+        const version = await window.withProgress(
+            { location: ProgressLocation.Notification, title: "Reading latest Socordia.Sdk version" },
+            () => fetchLatestSdkVersion());
+
+        let references = 0;
+        const updated: string[] = [];
+        await window.withProgress(
+            { location: ProgressLocation.Notification, title: `Updating Socordia.Sdk to ${version}` },
+            async () => {
+                for (const project of projects) {
+                    const bytes = await workspace.fs.readFile(project);
+                    const text = Buffer.from(bytes).toString("utf8");
+                    if (referencesSocordiaSdk(text)) {
+                        references++;
+                    }
+                    const next = updateSdkVersionInProject(text, version);
+                    if (next === text) {
+                        continue;
+                    }
+                    await workspace.fs.writeFile(project, Buffer.from(next, "utf8"));
+                    updated.push(project.fsPath);
+                }
+            });
+
+        if (updated.length > 0) {
+            window.showInformationMessage(`Updated ${updated.length} project(s) to Socordia.Sdk ${version}.`);
+        } else if (references === 0) {
+            window.showInformationMessage("No project in the workspace references Socordia.Sdk.");
+        } else {
+            window.showInformationMessage(`All projects already use Socordia.Sdk ${version}.`);
+        }
+    } catch (error) {
+        window.showErrorMessage(`Could not update the Socordia SDK version: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
