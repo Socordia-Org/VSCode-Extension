@@ -4,6 +4,18 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.24 – 2026-12-18
+
+Language server rebuilt from the compiler at `eca64d56`.
+
+### Added
+- Completion offers properties on instances, through `self.` inside a type, and static properties (including members of a static class). Static properties appear as properties with their type as detail.
+- Syntax highlighting for `.scsproj` project files: MSBuild tags, attributes, strings, comments, CDATA, entities and `$(...)`/`@(...)`/`%(...)` expressions.
+- Command **Socordia: Update SDK Version** reads the latest `Socordia.Sdk` version from NuGet and writes it into the `Project Sdk` attribute of every `.scsproj` file in the workspace.
+- Quick fix for SOC035: inside an async function, a call to an overload with a `CancellationToken` is marked and the fix forwards the cancellation token parameter.
+- Formatter puts `where` clauses of a declaration on indented lines of their own.
+- Generic mixins support `where` constraints, and mixin `$code`/`$rule` and parameter-list `$fields` loops are built from the syntax graph.
+
 ## 1.1.23 – 2026-12-18
 
 Language server rebuilt from the compiler at `42de386`.
