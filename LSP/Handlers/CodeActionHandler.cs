@@ -19,6 +19,9 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     public override Task<CommandOrCodeActionContainer?> Handle(CodeActionParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<CommandOrCodeActionContainer?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
         if (buffer is null)
             return Task.FromResult<CommandOrCodeActionContainer?>(null);
@@ -204,6 +207,22 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
     private WorkspaceEdit FixWorkspaceEdit(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer, CodeFix fix,
         string currentPath)
     {
+        // A rename moves the current file to the new name in its folder. The editor applies the move as a file operation.
+        if (fix.RenameTo is { Length: > 0 } newName)
+        {
+            var folder = Path.GetDirectoryName(currentPath) ?? string.Empty;
+            var target = Path.Combine(folder, newName + Path.GetExtension(currentPath));
+            return new WorkspaceEdit
+            {
+                DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new RenameFile
+                {
+                    OldUri = uri,
+                    NewUri = DocumentUri.FromFileSystemPath(target),
+                    Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = true }
+                }))
+            };
+        }
+
         if (fix.NewFiles is not { Count: > 0 } newFiles)
             return new WorkspaceEdit { Changes = FixEdits(uri, buffer, fix) };
 

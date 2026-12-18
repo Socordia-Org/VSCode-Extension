@@ -51,6 +51,14 @@ public class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
+        // A declaration of a referenced type is a read-only virtual document. It belongs to no folder, so it is parsed
+        // on its own: reading the folder of its fake path would scan the root of the drive.
+        if (MetadataDeclarationRenderer.TryParse(request.TextDocument.Uri.ToString(), out var fullName, out var document))
+        {
+            OpenVirtual(request.TextDocument.Uri, fullName, document);
+            return Unit.Task;
+        }
+
         var path = request.TextDocument.Uri.GetFileSystemPath();
 
         // The editor's text wins over the file: an opened document can hold unsaved changes, for example after a
@@ -65,6 +73,20 @@ public class TextDocumentSyncHandler(
         ParseAndPublish(request.TextDocument.Uri, path, text);
 
         return Unit.Task;
+    }
+
+    // Parses the declarations of a referenced type into a buffer marked virtual. Goto definition reads it from there;
+    // searches over the open documents skip it, and nothing is published for it.
+    private void OpenVirtual(DocumentUri uri, string fullName, string document)
+    {
+        var assemblies = workspace.MetadataAssembliesFor(document).ToList();
+        var text = MetadataDeclarationRenderer.Render(assemblies, fullName);
+        if (text is null)
+            return;
+
+        bufferManager.MarkVirtual(uri);
+        bufferManager.SetText(uri, text);
+        bufferManager.AddOrUpdateBuffer(uri, new DocumentParser(bufferManager, _ => []).Parse(uri.GetFileSystemPath(), text));
     }
 
     // Parses the editor's text and publishes its diagnostics. Input the parser cannot handle yet keeps its text for

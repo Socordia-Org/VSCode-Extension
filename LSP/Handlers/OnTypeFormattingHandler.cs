@@ -19,6 +19,9 @@ public class OnTypeFormattingHandler(BufferManager bufferManager, IEditorConfigO
             return Task.FromResult<TextEditContainer?>(null);
 
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<TextEditContainer?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
         if (buffer is null)
             return Task.FromResult<TextEditContainer?>(null);

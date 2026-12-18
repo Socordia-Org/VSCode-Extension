@@ -19,6 +19,44 @@ public class MetadataDeclarationRendererTests
         Assert.Equal(@"C:\app\use.scs", document);
     }
 
+    // The editor opens the virtual document under the URI the server created. The server must recognize it, so opening it
+    // does not read the folder of its fake path.
+    [Fact]
+    public void TryParse_RecognizesTheVirtualDocumentTheEditorOpens()
+    {
+        var uri = MetadataDeclarationRenderer.UriOf("System.Collections.Generic.ICollection`1", @"C:\app\use.scs").ToString();
+
+        Assert.True(MetadataDeclarationRenderer.TryParse(uri, out var fullName, out _));
+        Assert.Equal("System.Collections.Generic.ICollection`1", fullName);
+    }
+
+    // The editor sends the URI back with its query encoded, so `doc=` arrives as `doc%3D`. That form must parse too.
+    [Fact]
+    public void TryParse_AcceptsTheEncodedQueryTheEditorSends()
+    {
+        var uri = "socordia-metadata:/System.Collections.IList.scs?doc%3Dc%3A%5Cuse.scs";
+
+        Assert.True(MetadataDeclarationRenderer.TryParse(uri, out var fullName, out var document));
+        Assert.Equal("System.Collections.IList", fullName);
+        Assert.Equal(@"c:\use.scs", document);
+    }
+
+    // A virtual document is readable by its URI for goto definition, but no search over the open documents sees it.
+    [Fact]
+    public void VirtualBuffer_IsFoundByItsUriButNotInTheSearchOverAllBuffers()
+    {
+        var buffers = new BufferManager();
+        var uri = OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.Parse(
+            "socordia-metadata:/System.Collections.IList.scs?doc%3Dc%3A%5Cuse.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse("virtual.scs", "module M;\ninterface IList { }\n");
+
+        buffers.MarkVirtual(uri);
+        buffers.AddOrUpdateBuffer(uri, unit);
+
+        Assert.NotNull(buffers.GetBuffer(uri));
+        Assert.Empty(buffers.GetBuffers());
+    }
+
     [Fact]
     public void TryParse_RejectsAnotherScheme()
     {
@@ -69,6 +107,20 @@ public class MetadataDeclarationRendererTests
 
         Assert.Empty(unit.Messages.Where(message => message.Severity == Socordia.CodeAnalysis.Parsing.MessageSeverity.Error)
             .Select(message => message.Text));
+    }
+
+    // A framework type such as ICollection<T> is found in the reference assemblies of the installed runtime. A module
+    // the document imports decides between two types of the same name.
+    [Fact]
+    public void FindFullName_FindsAFrameworkTypeInTheReferenceAssemblies()
+    {
+        Assert.NotEmpty(FrameworkReferences.Assembly);
+        var document = new Socordia.LSP.Core.DocumentParser(new BufferManager(), _ => [])
+            .Parse("use.scs", "import System.Collections.Generic;\n");
+
+        var fullName = MetadataDeclarationRenderer.FindFullName(FrameworkReferences.Assembly, "ICollection", [document]);
+
+        Assert.Equal("System.Collections.Generic.ICollection`1", fullName);
     }
 
     [Fact]

@@ -134,7 +134,8 @@ public class ExtraRulesTests
     {
         var finding = Assert.Single(Run(new TypeNameAnalyzer(), "class Other { }\n"));
 
-        Assert.Equal("main", finding.Data);
+        // The data is the type's name, which the quick fix renames the file to.
+        Assert.Equal("Other", finding.Data);
     }
 
     [Fact]

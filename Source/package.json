@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.1.7",
+  "version": "1.1.23",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -36,6 +36,16 @@
           "light": "./media/logo.png",
           "dark": "./media/logo.png"
         }
+      },
+      {
+        "id": "socordia-il",
+        "aliases": [
+          "Socordia IL",
+          "socordia-il"
+        ],
+        "extensions": [
+          ".il"
+        ]
       }
     ],
     "grammars": [
@@ -44,6 +54,11 @@
         "scopeName": "source.sc",
         "path": "./syntaxes/sc.tmLanguage.json",
         "semanticHighlighting": true
+      },
+      {
+        "language": "socordia-il",
+        "scopeName": "source.socordia-il",
+        "path": "./syntaxes/il.tmLanguage.json"
       }
     ],
     "snippets": [
@@ -56,6 +71,11 @@
       {
         "command": "socordia.restartLanguageServer",
         "title": "Socordia: Restart Language Server"
+      },
+      {
+        "command": "socordia.decompileCurrentFile",
+        "title": "Socordia: Decompile Current File",
+        "category": "Socordia"
       },
       {
         "command": "socordia.sortImports",

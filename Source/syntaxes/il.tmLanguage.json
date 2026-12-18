@@ -1,0 +1,98 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Socordia IL",
+  "scopeName": "source.socordia-il",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#methodNames" },
+    { "include": "#directives" },
+    { "include": "#labels" },
+    { "include": "#modifiers" },
+    { "include": "#types" },
+    { "include": "#opcodes" },
+    { "include": "#numbers" },
+    { "include": "#typeReferences" },
+    { "include": "#qualifiedTypes" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.il", "match": "//.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.il",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.il", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "methodNames": {
+      "patterns": [
+        { "name": "entity.name.function.il", "match": "(?<=::)\\s*[A-Za-z_.][A-Za-z0-9_.<>$`]*" }
+      ]
+    },
+    "qualifiedTypes": {
+      "patterns": [
+        { "name": "entity.name.type.il", "match": "(?<=\\])[A-Za-z_][A-Za-z0-9_.`<>+/]*" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "keyword.operator.access.il", "match": "::" },
+        { "name": "punctuation.separator.il", "match": "[,=]" }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        { "name": "keyword.other.directive.il", "match": "\\.[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)*" }
+      ]
+    },
+    "labels": {
+      "patterns": [
+        { "name": "entity.name.label.il", "match": "\\bIL_[0-9A-Fa-f]+\\b" }
+      ]
+    },
+    "modifiers": {
+      "patterns": [
+        {
+          "name": "storage.modifier.il",
+          "match": "\\b(public|private|family|assembly|famandassem|famorassem|static|instance|virtual|abstract|sealed|final|hidebysig|newslot|specialname|rtspecialname|beforefieldinit|auto|ansi|cil|managed|class|interface|valuetype|extends|implements|literal|initonly|default|init|nested|serializable|explicit|unmanaged|pinvokeimpl)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.il",
+          "match": "\\b(void|bool|char|int8|uint8|int16|uint16|int32|uint32|int64|uint64|float32|float64|native int|native unsigned int|object|string|typedref|typedref)\\b"
+        }
+      ]
+    },
+    "opcodes": {
+      "patterns": [
+        {
+          "name": "keyword.operator.il",
+          "match": "\\b(ldc|ldarg|ldarga|ldloc|ldloca|stloc|starg|ldstr|ldnull|ldfld|ldflda|stfld|ldsfld|ldsflda|stsfld|call|callvirt|newobj|ret|nop|br|brtrue|brfalse|beq|bne|bge|bgt|ble|blt|throw|dup|pop|box|unbox|castclass|isinst|newarr|ldelem|ldelema|stelem|ldlen|ceq|cgt|clt|add|sub|mul|div|rem|neg|not|and|or|xor|shl|shr|conv|leave|switch|ldtoken|tail|volatile|constrained|initobj|sizeof|readonly|ldind|stind|ldelem|stelem|ldobj|stobj|ldftn|ldvirtftn|calli|jmp|brnull|brinst|break|rethrow|endfinally|endfilter|arglist|localloc|cpobj|cpblk|initblk|mkrefany|refanyval|refanytype|ckfinite|unaligned|no|leave\\.s|br\\.s)(?:\\.[A-Za-z0-9_]+)*\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.il", "match": "\\b-?0x[0-9A-Fa-f]+\\b|-?\\b\\d+(?:\\.\\d+)?\\b" }
+      ]
+    },
+    "typeReferences": {
+      "patterns": [
+        { "name": "entity.name.type.il", "match": "\\[[A-Za-z0-9_.]+\\]" }
+      ]
+    }
+  }
+}

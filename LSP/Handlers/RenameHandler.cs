@@ -13,6 +13,9 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
     public override Task<WorkspaceEdit?> Handle(RenameParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<WorkspaceEdit?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
         var identifier = workspace.GetIdentifierAt(uri, request.Position);
 

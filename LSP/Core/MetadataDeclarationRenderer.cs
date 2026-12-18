@@ -34,7 +34,9 @@ public static class MetadataDeclarationRenderer
             return false;
 
         fullName = Uri.UnescapeDataString(path[..^".scs".Length]);
-        var value = uri[(query + 1)..];
+
+        // The editor encodes the query again when it sends the URI back, so `doc=` arrives as `doc%3D`.
+        var value = Uri.UnescapeDataString(uri[(query + 1)..]);
         if (!value.StartsWith("doc=", StringComparison.Ordinal))
             return false;
 
@@ -45,9 +47,12 @@ public static class MetadataDeclarationRenderer
     // Finds the type in the assemblies and renders it, or returns null when no assembly declares it.
     public static string? Render(IEnumerable<string> assemblies, string fullName)
     {
-        foreach (var path in assemblies.Distinct(StringComparer.OrdinalIgnoreCase))
+        var paths = assemblies.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        using var context = NewContext(paths);
+
+        foreach (var path in paths)
         {
-            var type = TryFind(path, fullName);
+            var type = TryFind(context, path, fullName);
             if (type is not null)
                 return Render(type, DecompiledBodies.Of(path, fullName));
         }
@@ -65,10 +70,12 @@ public static class MetadataDeclarationRenderer
             ? new HashSet<string>(StringComparer.Ordinal)
             : ModuleNames.ImportedModules(all[0], all).ToHashSet(StringComparer.Ordinal);
         string? fallback = null;
+        var paths = assemblies.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        using var context = NewContext(paths);
 
-        foreach (var path in assemblies.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var path in paths)
         {
-            foreach (var type in ExportedTypes(path))
+            foreach (var type in ExportedTypes(context, path))
             {
                 if (type.Name.Split('`')[0] != simpleName || type.FullName is null)
                     continue;
@@ -83,15 +90,17 @@ public static class MetadataDeclarationRenderer
         return fallback;
     }
 
-    private static IEnumerable<Type> ExportedTypes(string path)
+    // The context reads the assemblies without loading them into the server. The framework's reference assemblies
+    // resolve the types they use, such as System.Runtime, which the server already has loaded under the same name.
+    private static MetadataLoadContext NewContext(IEnumerable<string> paths) =>
+        new(new PathAssemblyResolver(paths.Concat(FrameworkReferences.Assembly)
+            .Distinct(StringComparer.OrdinalIgnoreCase)), "System.Runtime");
+
+    private static IEnumerable<Type> ExportedTypes(MetadataLoadContext context, string path)
     {
         try
         {
-            return Assembly.LoadFrom(path).GetExportedTypes();
-        }
-        catch (ReflectionTypeLoadException exception)
-        {
-            return exception.Types.Where(type => type is not null)!;
+            return context.LoadFromAssemblyPath(path).GetExportedTypes();
         }
         catch (Exception)
         {
@@ -99,11 +108,11 @@ public static class MetadataDeclarationRenderer
         }
     }
 
-    private static Type? TryFind(string path, string fullName)
+    private static Type? TryFind(MetadataLoadContext context, string path, string fullName)
     {
         try
         {
-            var assembly = Assembly.LoadFrom(path);
+            var assembly = context.LoadFromAssemblyPath(path);
             return assembly.GetType(fullName, throwOnError: false)
                    ?? assembly.GetExportedTypes().FirstOrDefault(type => type.FullName == fullName);
         }

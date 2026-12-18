@@ -13,6 +13,9 @@ public class DocumentFormattingHandler(BufferManager bufferManager, IEditorConfi
 {
     public override Task<TextEditContainer?> Handle(DocumentFormattingParams request, CancellationToken cancellationToken)
     {
+        if (bufferManager.IsVirtual(request.TextDocument.Uri))
+            return Task.FromResult<TextEditContainer?>(null);
+
         var buffer = bufferManager.GetBuffer(request.TextDocument.Uri);
         if (buffer is null)
             return Task.FromResult<TextEditContainer?>(null);

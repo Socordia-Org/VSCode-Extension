@@ -35,6 +35,27 @@ public class RenameHandlerTests
         Assert.All(edit.Changes.Values, edits => Assert.Single(edits));
     }
 
+    // A declaration document is read-only, so renaming in it changes nothing, even though its buffer exists.
+    [Fact]
+    public async Task Rename_LeavesAVirtualDocumentUnchanged()
+    {
+        var buffers = new BufferManager();
+        var parser = new DocumentParser(buffers, _ => []);
+        var virtualUri = DocumentUri.Parse("socordia-metadata:/System.Collections.IList.scs?doc%3Dc%3A%5Cuse.scs");
+        buffers.MarkVirtual(virtualUri);
+        buffers.AddOrUpdateBuffer(virtualUri, parser.Parse("virtual.scs", "module M;\ninterface IList { }\n"));
+        var workspace = new Workspace(buffers);
+
+        var edit = await new RenameHandler(buffers, workspace).Handle(new RenameParams
+        {
+            TextDocument = new TextDocumentIdentifier(virtualUri),
+            Position = new Position(1, 10),
+            NewName = "Other"
+        }, CancellationToken.None);
+
+        Assert.Null(edit);
+    }
+
     // A use in a file the editor has not opened is renamed too: the project is loaded before the search.
     [Fact]
     public async Task Rename_ReachesAUseInAFileThatIsNotOpen()

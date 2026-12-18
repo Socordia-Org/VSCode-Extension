@@ -44,7 +44,9 @@ public class CodeLensTests
     private static CodeLens Resolve(CodeLensHandler handler, CodeLens[] lenses, string source, string needle)
     {
         var line = LineOf(source, needle);
-        var lens = Assert.Single(lenses, candidate => candidate.Range.Start.Line == line);
+
+        // A declaration can also carry a decompile lens on the same line; the reference lens is the one with data.
+        var lens = Assert.Single(lenses, candidate => candidate.Range.Start.Line == line && candidate.Data is not null);
 
         return handler.Handle(lens, CancellationToken.None).Result;
     }
@@ -185,7 +187,121 @@ public class CodeLensTests
 
         var (lenses, _) = Lenses(source);
 
-        Assert.Equal(2, lenses.Length);
+        // The reference lenses carry their data; the decompile lenses carry a command and no data.
+        Assert.Equal(2, lenses.Count(lens => lens.Data is not null));
+    }
+
+    // A class gets a decompile lens for the type and one for each of its methods, and each names what it decompiles.
+    [Fact]
+    public void DecompileLens_IsShownForTheTypeAndEachMethod()
+    {
+        const string source = """
+            class Box {
+                func Get() -> i32 { return 1; }
+                func Put(value: i32) -> none { }
+            }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var decompile = lenses.Where(lens => lens.Command?.Name == "socordia.decompileMember").ToList();
+
+        // Order is not part of the contract, so each lens is identified by the member it decompiles.
+        Assert.Equal(3, decompile.Count);
+        // The type lens passes an empty method name, which the server reads as the whole type.
+        var methods = decompile.Select(lens => lens.Command!.Arguments![2]!.ToString()).ToList();
+        Assert.Contains("", methods);
+        Assert.Contains("Get", methods);
+        Assert.Contains("Put", methods);
+        Assert.All(decompile, lens => Assert.Equal("Box", lens.Command!.Arguments![1].ToString()));
+    }
+
+    // An enum and a free function get decompile lenses too. A free function is decompiled from the Globals type.
+    [Fact]
+    public void DecompileLens_IsShownForEnumsAndFreeFunctions()
+    {
+        const string source = """
+            enum Color { Red, Green }
+            func Double(value: i32) -> i32 { return value * 2; }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var decompile = lenses.Where(lens => lens.Command?.Name == "socordia.decompileMember").ToList();
+
+        Assert.Contains(decompile, lens => lens.Command!.Arguments![1]!.ToString() == "Color");
+        var free = Assert.Single(decompile, lens => lens.Command!.Arguments![1]!.ToString() == "Globals");
+        Assert.Equal("Double", free.Command!.Arguments![2]!.ToString());
+    }
+
+    // A struct and an interface are class declarations in the AST, so they get a type lens too.
+    [Fact]
+    public void DecompileLens_IsShownForStructsAndInterfaces()
+    {
+        const string source = """
+            struct Pair { }
+            interface Shape { }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var names = lenses.Where(lens => lens.Command?.Name == "socordia.decompileMember")
+            .Select(lens => lens.Command!.Arguments![1]!.ToString()).ToList();
+
+        Assert.Contains("Pair", names);
+        Assert.Contains("Shape", names);
+    }
+
+    // A property and a mixin are declarations of their own in the AST, so they get a decompile lens as well.
+    [Fact]
+    public void DecompileLens_IsShownForPropertiesAndMixins()
+    {
+        const string source = """
+            class Box {
+                prop Size: i32 { get; set; }
+            }
+            mixin Counted {
+            }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var names = lenses.Where(lens => lens.Command?.Name == "socordia.decompileMember")
+            .Select(lens => lens.Command!.Arguments![1]!.ToString() + "." + lens.Command!.Arguments![2]).ToList();
+
+        // The property is decompiled through its getter, which the compiler names get_<Name>.
+        Assert.Contains("Box.get_Size", names);
+        Assert.Contains("Counted.", names);
+    }
+
+    // A mixin gets a lens for its own type, but its members are expanded into the including types, so they get none.
+    [Fact]
+    public void DecompileLens_IsNotShownForMembersOfAMixin()
+    {
+        const string source = """
+            mixin Counted for class {
+                implement SELF {
+                    func Count() -> i32 { return 1; }
+                }
+            }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var decompile = lenses.Where(lens => lens.Command?.Name == "socordia.decompileMember").ToList();
+
+        Assert.Single(decompile);
+        Assert.Equal("Counted", decompile[0].Command!.Arguments![1]!.ToString());
+        // The type lens passes no method name; the command carries it as an empty string.
+        Assert.Equal("", decompile[0].Command!.Arguments![2]!.ToString());
+    }
+
+    // A tag is emitted as a type named Tag plus its name in PascalCase, and its condition is the Evaluate method of it.
+    [Fact]
+    public void DecompileLens_IsShownForTagsWithTheirEmittedName()
+    {
+        const string source = "tag non_zero(value: i32) where value != 0;";
+
+        var (lenses, _) = Lenses(source);
+        var tag = Assert.Single(lenses, lens => lens.Command?.Name == "socordia.decompileMember");
+
+        Assert.Equal("TagNonZero", tag.Command!.Arguments![1]!.ToString());
+        Assert.Equal("Evaluate", tag.Command!.Arguments![2]!.ToString());
     }
 
     // The editor can turn the count off, as it can in the C# extension.
@@ -194,7 +310,8 @@ public class CodeLensTests
     {
         var (lenses, _) = Lenses("func triple(v: i32) -> i32 { return v * 3; }", "en", false);
 
-        Assert.Empty(lenses);
+        // Switching the reference lens off leaves the decompile lens; only the lens with data is the reference lens.
+        Assert.Empty(lenses.Where(lens => lens.Data is not null));
     }
 
     // MSTest marks the test class with @TestClass and the test methods with @TestMethod; the method lens runs exactly

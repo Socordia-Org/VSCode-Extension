@@ -41,6 +41,11 @@ public class Workspace(BufferManager bufferManager)
         return project is null ? [] : Projects.ReachableAssemblies(project);
     }
 
+    // The assemblies goto definition searches for a type that has no source: the project's own and the framework's
+    // reference assemblies. Completion and analyzers keep to AssembliesFor.
+    public IEnumerable<string> MetadataAssembliesFor(string documentPath) =>
+        AssembliesFor(documentPath).Concat(FrameworkReferences.Assembly);
+
     // The analyzer DLLs the project of the given document lists, including those of the projects it references. Only
     // these run as analyzers; a library that is merely referenced does not.
     public IEnumerable<string> AnalyzersFor(string documentPath)

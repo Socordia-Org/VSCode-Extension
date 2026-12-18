@@ -4,6 +4,126 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.23 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- When a project has not been compiled yet, decompiling asks whether to compile it now. Accepting runs `dotnet build` on the project and then continues; declining or a failed build stops the decompile.
+
+### Fixed
+- The decompile lens of a free function looked up `Globals` without its namespace and could find the `Globals` of another namespace, which gave an empty result. The lens now passes the namespace too.
+
+## 1.1.22 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Changed
+- Syntax highlighting for the decompiled IL covers method names after `::`, qualified type names after an assembly reference, escape sequences in strings, `::` and more opcodes.
+
+## 1.1.21 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- Quick fix for SOC013 (type name does not match the file): **Rename file to 'Collection'** renames the file to the name of its type. The file is renamed on disk, its text is unchanged.
+
+## 1.1.20 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- Syntax highlighting for the decompiled IL: comments, strings, directives, labels, modifiers, types, opcodes, numbers and type references. The IL document of a decompile command or lens is opened in the `socordia-il` language.
+
+### Fixed
+- Members of a mixin, including its `implement SELF` functions, no longer get a decompile lens. The mixin itself keeps its lens.
+
+## 1.1.19 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- The decompile lens also appears on type tag declarations. It decompiles the `Evaluate` method that holds the tag's condition, from the type the compiler emits for the tag (`Tag` plus the name in PascalCase).
+
+## 1.1.18 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- The decompile lens also appears on properties (the getter's IL) and on mixins.
+
+### Fixed
+- The decompile lens showed an empty document. The query was decoded twice, which mangled the document path and the type name, so the server found nothing and returned an empty result. The query is now read once, and a type that is not in the assembly gives a message instead of an empty document.
+
+## 1.1.17 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Changed
+- Rebuild of 1.1.16 with the version number raised. No functional change.
+
+## 1.1.16 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- The decompile lenses also appear on enums, unions, units, delegates, structs and interfaces. A free function gets a **Decompile method** lens; it is decompiled from the `Globals` type of its namespace.
+
+### Fixed
+- The decompile lens of a type showed an empty document. The server only matched the full namespaced name, while the lens passes the source name. A source name now finds the type.
+
+## 1.1.15 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- A **Decompile type** lens above each class and a **Decompile method** lens above each of its methods. Each opens the IL of only that type or method beside the editor, read-only. The method lens matches the name the source gives; compiler-added accessors such as `get_Item` are not included.
+
+## 1.1.14 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- **Socordia: Decompile Current File** opens the IL of the built assembly of the active `.scs` file in a read-only document beside the editor. The assembly is the one the build writes to `bin`, the same one the launch configuration starts.
+
+### Fixed
+- Commands that change or act on text, and completion, do nothing in a declaration document. Rename, formatting, code actions, code lenses and completion are switched off for it.
+
+## 1.1.13 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Fixed
+- Goto definition on a type inside a declaration document, such as `IDictionary`, did nothing. The declaration document is now parsed when it opens and kept for goto definition only. Searches over the open documents do not see it.
+
+## 1.1.12 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Fixed
+- Goto definition on a framework type such as `ICollection<T>` opened an empty document. The editor sends the document's query with `=` encoded as `%3D`, and the server only accepted a literal `=`, so it returned no text. The server now reads the encoded query too. This is the actual cause; the change in 1.1.10 did not fix it.
+
+## 1.1.10 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Fixed
+- Goto definition on a framework type such as `ICollection<T>` took very long or kept loading. The editor opened the read-only declaration document, and the server read its fake path as a folder: the root of the drive. It then scanned the whole drive for `.scs` files. Opening a declaration document no longer reads a folder.
+
+## 1.1.9 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Fixed
+- Goto definition on a framework type such as `ICollection<T>` showed "no definition found". The search now also covers the reference assemblies of the installed .NET runtime, and it reads them without loading them into the server.
+
+## 1.1.8 – 2026-12-18
+
+Language server rebuilt from the compiler at `42de386`.
+
+### Added
+- Goto definition on a type that only a referenced assembly declares opens a read-only virtual document. It shows the module, fields, properties, constructors and methods as Socordia declarations. Method bodies decompiled from the assembly are translated where the statement is in the supported subset; any other statement is kept as a C# comment.
+
 ## 1.1.6 – 2026-12-17
 
 Language server rebuilt from the compiler at `1749b456`.

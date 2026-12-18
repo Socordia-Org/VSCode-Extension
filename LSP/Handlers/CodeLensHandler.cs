@@ -28,9 +28,15 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // The extension starts the debug session for the program, so the server only offers the lens.
     private const string DebugProgram = "socordia.debugProgram";
 
+    // The extension opens the IL of the type or method in a read-only document beside the editor.
+    private const string DecompileMember = "socordia.decompileMember";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<CodeLensContainer?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
 
         // Both lens kinds are switches of the editor; when both are off the document gets no lens at all.
@@ -57,6 +63,26 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                     }
                 }));
         }
+
+        // Each type and each method shows its IL, the same disassembly the file command gives, limited to that member.
+        // Every declaration that compiles to its own IL type gets a lens. A free function is decompiled from the
+        // Globals type of its namespace, so it gets a lens too.
+        // Declarations() lists members too, but a member is reached through the lens of its type, so it is skipped here.
+        var members = Declarations(buffer)
+            .Where(declaration => TypeNameOf(declaration) is not null)
+            .SelectMany(type => type.Children.OfType<FunctionDefinition>())
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+
+        // A mixin's `implement SELF` members are free-standing functions in the text, so they are matched by position.
+        var mixinSpans = Declarations(buffer).OfType<MixinDeclaration>()
+            .Where(mixin => mixin.Span is not null).Select(mixin => mixin.Span!.Value).ToList();
+        // The mixin itself is not one of its members, so a span equal to the mixin's is kept.
+        bool InMixin(Declaration declaration) =>
+            declaration.Span is { } span && mixinSpans.Any(mixin => span != mixin && span.Start >= mixin.Start && span.End <= mixin.End);
+
+        lenses.AddRange(Declarations(buffer)
+            .Where(declaration => declaration.Span is not null && !members.Contains(declaration) && !InMixin(declaration))
+            .SelectMany(declaration => DecompileLensesOf(buffer, uri, declaration)));
 
         // The play button sits above the entry point, `main`, and starts the program of the project.
         lenses.AddRange(Declarations(buffer)
@@ -107,6 +133,80 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lenses));
     }
+
+    // The IL of a type and of each of its methods. Each lens names the type, and the method when there is one, so the
+    // server shows only that part of the assembly.
+    private IEnumerable<CodeLens> DecompileLensesOf(CompilationUnit buffer, DocumentUri uri, Declaration declaration)
+    {
+        var span = declaration.Span!.Value;
+
+        // A free function is declared at the top level, so it sits in the Globals type of its namespace. The member
+        // functions of a type are reached through the type's own lens instead.
+        if (declaration is FunctionDefinition free)
+        {
+            // The namespace is part of the name, so the lens finds the Globals of its own namespace and not another one.
+            var module = ModuleNames.Of(buffer);
+            var globals = string.IsNullOrEmpty(module) ? "Globals" : module + ".Globals";
+            yield return DecompileLens(buffer, uri, span, globals, free.Signature.Name.Name);
+            yield break;
+        }
+
+        var typeName = TypeNameOf(declaration);
+        if (typeName is null)
+            yield break;
+
+        // A tag's type holds only its Evaluate method, which is the part worth showing; the whole type adds nothing.
+        yield return declaration is TagDeclaration
+            ? DecompileLens(buffer, uri, span, typeName, "Evaluate")
+            : DecompileLens(buffer, uri, span, typeName, null);
+
+        // A mixin's members are expanded into the types that include it, so its own type has no member to show.
+        if (declaration is MixinDeclaration)
+            yield break;
+
+        // A property is compiled to its accessors, get_<Name> and set_<Name>, so its lens names the getter.
+        foreach (var property in declaration.Children.OfType<PropertyDeclaration>().Where(property => property.Span is not null))
+        {
+            yield return DecompileLens(buffer, uri, property.Span!.Value, typeName, "get_" + property.Name);
+        }
+
+        // A method of a type is decompiled under its own name, within the type's IL.
+        foreach (var method in declaration.Children.OfType<FunctionDefinition>().Where(function => function.Span is not null))
+        {
+            yield return DecompileLens(buffer, uri, method.Span!.Value, typeName, method.Signature.Name.Name);
+        }
+    }
+
+    // The source name of a declaration that compiles to its own IL type, or null for one that does not.
+    private static string? TypeNameOf(Declaration declaration) => declaration switch
+    {
+        ClassDeclaration type => type.Name,
+        UnionDeclaration type => type.Name,
+        EnumDeclaration type => type.Name,
+        UnitDeclaration type => type.Name,
+        DelegateDeclaration type => type.Signature.Name.Name,
+        MixinDeclaration type => type.Signature.Name.Name,
+        TagDeclaration type => TagTypeNameOf(type.Name),
+        _ => null
+    };
+
+    // A tag is emitted as a type named Tag plus its name in PascalCase, the rule the compiler applies to the type
+    // that holds the tag's Evaluate method.
+    private static string TagTypeNameOf(string name) =>
+        "Tag" + string.Concat(name.Split('_', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
+
+    private CodeLens DecompileLens(CompilationUnit buffer, DocumentUri uri, (int Start, int End) span, string typeName, string? methodName) =>
+        new()
+        {
+            Range = workspace.RangeOf(buffer, span),
+            Command = new Command
+            {
+                Title = methodName is null ? "Decompile type" : "Decompile method",
+                Name = DecompileMember,
+                Arguments = new JArray { uri.ToString(), typeName, methodName }
+            }
+        };
 
     public override Task<CodeLens> Handle(CodeLens request, CancellationToken cancellationToken)
     {

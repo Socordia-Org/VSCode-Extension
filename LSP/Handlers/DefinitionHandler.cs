@@ -55,7 +55,7 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
     // that holds its declarations, which the client loads from the server.
     private LocationOrLocationLinks? MetadataLocation(DocumentUri uri, string identifier)
     {
-        var assemblies = workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
+        var assemblies = workspace.MetadataAssembliesFor(uri.GetFileSystemPath()).ToList();
         if (assemblies.Count == 0)
             return null;
 

@@ -46,6 +46,7 @@ public class BufferManager
     {
         _buffers.Remove(documentPath, out _);
         _texts.TryRemove(documentPath, out _);
+        _virtual.TryRemove(documentPath, out _);
         BumpVersion();
     }
 
@@ -56,9 +57,17 @@ public class BufferManager
         BumpVersion();
     }
 
+    // A read-only declaration document of a referenced type. It is kept for goto definition only, so the searches over
+    // all buffers never see its declarations.
+    private readonly ConcurrentDictionary<DocumentUri, bool> _virtual = new();
+
+    public void MarkVirtual(DocumentUri documentPath) => _virtual[documentPath] = true;
+
+    public bool IsVirtual(DocumentUri documentPath) => _virtual.ContainsKey(documentPath);
+
     public IEnumerable<CompilationUnit> GetBuffers()
     {
-        return _buffers.Values;
+        return _buffers.Where(pair => !_virtual.ContainsKey(pair.Key)).Select(pair => pair.Value);
     }
 
     // Every document the editor has open, including those whose text cannot be parsed yet.

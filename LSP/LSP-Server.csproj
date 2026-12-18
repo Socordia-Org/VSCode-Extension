@@ -33,6 +33,7 @@
     <ItemGroup>
         <PackageReference Include="editorconfig" />
         <PackageReference Include="ICSharpCode.Decompiler" />
+        <PackageReference Include="System.Reflection.MetadataLoadContext" />
         <PackageReference Include="Microsoft.Build" />
         <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
     </ItemGroup>

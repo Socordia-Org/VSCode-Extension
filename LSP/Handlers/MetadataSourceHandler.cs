@@ -21,7 +21,7 @@ public class MetadataSourceHandler(Workspace workspace) : IJsonRpcRequestHandler
         if (!MetadataDeclarationRenderer.TryParse(request.Uri, out var fullName, out var document))
             return Task.FromResult(new MetadataSourceResult(null));
 
-        var assemblies = workspace.AssembliesFor(document).ToList();
+        var assemblies = workspace.MetadataAssembliesFor(document).ToList();
         var text = MetadataDeclarationRenderer.Render(assemblies, fullName);
 
         return Task.FromResult(new MetadataSourceResult(text));

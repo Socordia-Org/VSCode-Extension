@@ -10,6 +10,9 @@ public class PrepareRenameHandler(BufferManager bufferManager, Workspace workspa
     public override Task<RangeOrPlaceholderRange?> Handle(PrepareRenameParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<RangeOrPlaceholderRange?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
         var identifier = workspace.GetIdentifierAt(uri, request.Position);
 

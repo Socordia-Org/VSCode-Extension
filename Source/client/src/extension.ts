@@ -1,8 +1,10 @@
 'use strict';
 
+import * as path from 'path';
+import { execFile } from 'child_process';
 import {
-  debug, ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem,
-  TextDocumentContentProvider, Uri, window, workspace, commands
+  debug, ExtensionContext, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
+  TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
 import {
@@ -44,6 +46,10 @@ export function activate(context: ExtensionContext) {
 
     // Goto definition opens a type of a referenced assembly as a virtual document. Its text comes from the server.
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(METADATA_SCHEME, new MetadataSourceProvider()));
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
+    context.subscriptions.push(commands.registerCommand("socordia.decompileCurrentFile", () => decompileCurrentFile()));
+    context.subscriptions.push(commands.registerCommand("socordia.decompileMember",
+        (uri: string, typeName: string, methodName: string | null) => decompileMember(uri, typeName, methodName)));
 
     // netcoredbg is installed before a Socordia debug session starts, so the adapter finds it.
     context.subscriptions.push(debug.registerDebugConfigurationProvider("socordia",
@@ -57,6 +63,90 @@ export function deactivate(): Thenable<void> | undefined {
 }
 
 const METADATA_SCHEME = "socordia-metadata";
+const IL_SCHEME = "socordia-il";
+const IL_LANGUAGE = "socordia-il";
+
+// Provides the IL of the built assembly of a document. The text is read-only, like a declaration document.
+class IlSourceProvider implements TextDocumentContentProvider {
+    async provideTextDocumentContent(uri: Uri): Promise<string> {
+        if (!client) {
+            return "";
+        }
+
+        // The query holds the document, and for a member also the type and method name, joined by a tab.
+        // VS Code decodes the query once when it hands the URI over, so it is split as it is.
+        const [document, typeName, methodName] = uri.query.split("\t");
+        const result = await client.sendRequest<{ text: string | null; error: string | null }>(
+            "socordia/ilSource", { document, typeName: typeName || undefined, methodName: methodName || undefined });
+        return result.text ?? result.error ?? "";
+    }
+}
+
+// Asks the server whether the document's project is built. When it is not, the user is asked to compile it first. A
+// yes builds the project and the caller continues; a no or a failed build stops the decompile.
+async function ensureBuilt(document: string): Promise<boolean> {
+    if (!client) {
+        return false;
+    }
+
+    const probe = await client.sendRequest<{ notBuilt: boolean; project: string | null }>(
+        "socordia/ilSource", { document, typeName: "" });
+    if (!probe.notBuilt) {
+        return true;
+    }
+
+    const answer = await window.showInformationMessage(
+        "This project has not been compiled yet. Compile it now to decompile?", "Compile", "Cancel");
+    if (answer !== "Compile" || !probe.project) {
+        return false;
+    }
+
+    const built = await window.withProgress(
+        { location: ProgressLocation.Notification, title: "Compiling project" },
+        () => buildProject(probe.project!));
+    if (!built) {
+        window.showErrorMessage("The project could not be compiled, so it cannot be decompiled.");
+    }
+    return built;
+}
+
+// Runs `dotnet build` on the project file and reports whether it succeeded.
+function buildProject(project: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        execFile("dotnet", ["build", project], { cwd: path.dirname(project) }, (error) => resolve(!error));
+    });
+}
+
+// Opens the IL of one type or method of a document beside the editor, read-only.
+async function decompileMember(uri: string, typeName: string, methodName: string | null): Promise<void> {
+    const document = Uri.parse(uri).fsPath;
+    if (!await ensureBuilt(document)) {
+        return;
+    }
+
+    const name = methodName ? `${typeName}.${methodName}` : typeName;
+    const query = [document, typeName, methodName ?? ""].join("\t");
+    const ilUri = Uri.parse(`${IL_SCHEME}:/${encodeURIComponent(name)}.il?${encodeURIComponent(query)}`);
+    const opened = await languages.setTextDocumentLanguage(await workspace.openTextDocument(ilUri), IL_LANGUAGE);
+    await window.showTextDocument(opened, { viewColumn: ViewColumn.Beside, preview: false, preserveFocus: true });
+}
+
+// Opens the IL of the active Socordia document beside the editor, read-only.
+async function decompileCurrentFile(): Promise<void> {
+    const active = window.activeTextEditor?.document;
+    if (!active || active.languageId !== "scs") {
+        window.showWarningMessage("Open a Socordia (.scs) file to decompile it.");
+        return;
+    }
+
+    if (!await ensureBuilt(active.fileName)) {
+        return;
+    }
+
+    const uri = Uri.parse(`${IL_SCHEME}:/${encodeURIComponent(path.parse(active.fileName).name)}.il?${encodeURIComponent(active.fileName)}`);
+    const document = await languages.setTextDocumentLanguage(await workspace.openTextDocument(uri), IL_LANGUAGE);
+    await window.showTextDocument(document, { viewColumn: ViewColumn.Beside, preview: false, preserveFocus: true });
+}
 
 // Provides the declarations of a referenced type. The document is read-only: the editor only shows its text.
 class MetadataSourceProvider implements TextDocumentContentProvider {

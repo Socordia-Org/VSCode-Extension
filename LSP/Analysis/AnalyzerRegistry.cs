@@ -19,6 +19,7 @@ public sealed class AnalyzerRegistry
     {
         _analyzers.AddRange(BuiltIn.All);
         _fixes.Add(new MissingImportCodeFix());
+        _fixes.Add(new TypeNameCodeFix());
         _fixes.Add(new DuplicateImportCodeFix());
         _fixes.Add(new UnusedImportCodeFix());
         _fixes.Add(new UnusedLocalCodeFix());

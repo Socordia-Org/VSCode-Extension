@@ -14,6 +14,9 @@ public class LinkedEditingRangeHandler(BufferManager bufferManager, Workspace wo
     public override Task<LinkedEditingRanges?> Handle(LinkedEditingRangeParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri))
+            return Task.FromResult<LinkedEditingRanges?>(null);
+
         var buffer = bufferManager.GetBuffer(uri);
 
         if (buffer is null)
