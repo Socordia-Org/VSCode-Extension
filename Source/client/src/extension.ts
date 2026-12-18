@@ -1,8 +1,8 @@
 'use strict';
 
 import {
-  debug, ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem, Uri, window,
-  workspace, commands
+  debug, ExtensionContext, Location, LogOutputChannel, Position, Range, StatusBarAlignment, StatusBarItem,
+  TextDocumentContentProvider, Uri, window, workspace, commands
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
 import {
@@ -42,6 +42,9 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
 
+    // Goto definition opens a type of a referenced assembly as a virtual document. Its text comes from the server.
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(METADATA_SCHEME, new MetadataSourceProvider()));
+
     // netcoredbg is installed before a Socordia debug session starts, so the adapter finds it.
     context.subscriptions.push(debug.registerDebugConfigurationProvider("socordia",
         new SocordiaDebugConfigurationProvider(extensionRoot)));
@@ -51,6 +54,20 @@ export function activate(context: ExtensionContext) {
 
 export function deactivate(): Thenable<void> | undefined {
     return client?.stop();
+}
+
+const METADATA_SCHEME = "socordia-metadata";
+
+// Provides the declarations of a referenced type. The document is read-only: the editor only shows its text.
+class MetadataSourceProvider implements TextDocumentContentProvider {
+    async provideTextDocumentContent(uri: Uri): Promise<string> {
+        if (!client) {
+            return "";
+        }
+
+        const result = await client.sendRequest<{ text: string | null }>("socordia/metadataSource", { uri: uri.toString() });
+        return result.text ?? "";
+    }
 }
 
 // Starts a fresh client, so project files that changed since the last start are read again.

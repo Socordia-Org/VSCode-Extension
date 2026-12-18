@@ -64,6 +64,7 @@ public static class Program
                 .WithHandler<CodeLensHandler>()
                 .WithHandler<InlayHintHandler>()
                 .WithHandler<EditorConfigChangeHandler>()
+                .WithHandler<MetadataSourceHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 

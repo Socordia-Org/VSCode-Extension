@@ -32,6 +32,7 @@
 
     <ItemGroup>
         <PackageReference Include="editorconfig" />
+        <PackageReference Include="ICSharpCode.Decompiler" />
         <PackageReference Include="Microsoft.Build" />
         <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
     </ItemGroup>

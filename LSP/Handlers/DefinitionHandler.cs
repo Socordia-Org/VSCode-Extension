@@ -25,7 +25,7 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
         var symbol = resolver.Resolve(buffer, cursorNode, identifier);
 
         if (symbol is null)
-            return Task.FromResult<LocationOrLocationLinks?>(null);
+            return Task.FromResult<LocationOrLocationLinks?>(MetadataLocation(uri, identifier));
 
         // A generated member stands nowhere in the text of its own document; its tag names the node of the mixin it
         // was written as, which is where the editor should jump.
@@ -49,6 +49,28 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
 
         return Task.FromResult<LocationOrLocationLinks?>(
             new LocationOrLocationLinks(new LocationOrLocationLink(location)));
+    }
+
+    // A type that only a referenced assembly declares has no document to jump to. The location is a virtual document
+    // that holds its declarations, which the client loads from the server.
+    private LocationOrLocationLinks? MetadataLocation(DocumentUri uri, string identifier)
+    {
+        var assemblies = workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
+        if (assemblies.Count == 0)
+            return null;
+
+        var documents = bufferManager.GetBuffers().ToList();
+        var fullName = MetadataDeclarationRenderer.FindFullName(assemblies, identifier, documents);
+        if (fullName is null)
+            return null;
+
+        var location = new Location
+        {
+            Uri = DocumentUri.From(MetadataDeclarationRenderer.UriOf(fullName, uri.GetFileSystemPath())),
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 0, 0)
+        };
+
+        return new LocationOrLocationLinks(new LocationOrLocationLink(location));
     }
 
     protected override DefinitionRegistrationOptions CreateRegistrationOptions(DefinitionCapability capability,
