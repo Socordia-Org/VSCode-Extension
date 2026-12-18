@@ -19,6 +19,17 @@ public class ExtraRulesTests
         return context.Findings;
     }
 
+    // Runs with one library type known, `IList` from `System.Collections.Generic`, so a missing import can be reported.
+    private static IReadOnlyList<Finding> RunWithNamespaces(IDiagnosticAnalyzer analyzer, string text)
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "main.scs")), text);
+        var context = new AnalysisContext(unit, name => name == "IList" ? ["System.Collections.Generic"] : []);
+        analyzer.Analyze(context);
+
+        return context.Findings;
+    }
+
     [Fact]
     public void UnusedParameter_IsReported()
     {
@@ -113,17 +124,48 @@ public class ExtraRulesTests
     }
 
     [Fact]
-    public void ModuleNameMatchingTheFile_IsNotReported()
+    public void TypeNameMatchingTheFile_IsNotReported()
     {
-        Assert.Empty(Run(new ModuleNameAnalyzer(), "module main;\n"));
+        Assert.Empty(Run(new TypeNameAnalyzer(), "class main { }\n"));
     }
 
     [Fact]
-    public void ModuleNameNotMatchingTheFile_IsReported()
+    public void TypeNameNotMatchingTheFile_IsReported()
     {
-        var finding = Assert.Single(Run(new ModuleNameAnalyzer(), "module other;\n"));
+        var finding = Assert.Single(Run(new TypeNameAnalyzer(), "class Other { }\n"));
 
         Assert.Equal("main", finding.Data);
+    }
+
+    [Fact]
+    public void ModuleNameIsIgnored_OnlyTheTypeCounts()
+    {
+        Assert.Empty(Run(new TypeNameAnalyzer(), "module Socordia.Base;\nclass main { }\n"));
+    }
+
+    [Fact]
+    public void QualifiedGenericType_IsNotReportedAsMissingImport()
+    {
+        var findings = RunWithNamespaces(new MissingImportAnalyzer(),
+            "tag not_empty<T>(value: System.Collections.Generic.IList<T>) where value.Count > 0;\n");
+
+        Assert.DoesNotContain(findings, finding => finding.Message.Contains("'IList' is not imported"));
+    }
+
+    [Fact]
+    public void UnqualifiedGenericType_IsReportedAsMissingImport()
+    {
+        var findings = RunWithNamespaces(new MissingImportAnalyzer(),
+            "tag not_empty<T>(value: IList<T>) where value.Count > 0;\n");
+
+        Assert.Contains(findings, finding => finding.Message.Contains("'IList' is not imported"));
+    }
+
+    [Fact]
+    public void FileOfTagDeclarationsOnly_IsNotReported()
+    {
+        Assert.Empty(Run(new TypeNameAnalyzer(),
+            "module Socordia.Base;\ntag not_empty(value: string) where value != none;\n"));
     }
 
     [Fact]
