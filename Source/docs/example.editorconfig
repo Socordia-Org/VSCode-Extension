@@ -207,3 +207,7 @@ socordia_align_assignments = false
 
 # Sort consecutive import lines alphabetically when formatting. Default: false.
 socordia_sort_imports_on_save = false
+
+# Lay out a pipeline "value |> f() |> g()": "multiline" puts each step on its own line, "inline" keeps the chain on
+# one line. Default: multiline.
+socordia_pipe_style = multiline

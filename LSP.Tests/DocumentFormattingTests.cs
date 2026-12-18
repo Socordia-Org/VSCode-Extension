@@ -21,6 +21,32 @@ public class DocumentFormattingTests
         Assert.Equal("public class Point {", DocumentFormattingHandler.Format("public class Point   {"));
     }
 
+    // By default each step of a pipeline sits on a line of its own, and the steps after the first sit under the value.
+    [Fact]
+    public void Pipeline_ByDefault_PutsEachStepOnItsOwnLine()
+    {
+        Assert.Equal(
+            "let result = input\n    |> trim()\n    |> parse(10)\n    |> format();",
+            DocumentFormattingHandler.Format("let result = input |> trim() |> parse(10) |> format();"));
+    }
+
+    [Fact]
+    public void Pipeline_InlineStyle_KeepsTheChainOnOneLine()
+    {
+        var options = new EditorFormattingOptions { PipeStyle = PipeStyle.Inline };
+
+        Assert.Equal("let result = input |> trim() |> parse(10) |> format();",
+            DocumentFormattingHandler.Format("let result = input |> trim() |> parse(10) |> format();", options));
+    }
+
+    // A pipe inside the arguments of a call is part of that call, so it is not split off its line.
+    [Fact]
+    public void Pipeline_InsideBrackets_IsNotSplit()
+    {
+        Assert.Equal("let result = wrap(input |> trim());",
+            DocumentFormattingHandler.Format("let result = wrap(input |> trim());"));
+    }
+
     // A type that includes mixins ends with the last mixin name, which still belongs to the declaration.
     [Fact]
     public void DeclarationWithIncludes_KeepsOneSpaceBeforeTheBrace()
