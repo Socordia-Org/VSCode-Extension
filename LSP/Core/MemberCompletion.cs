@@ -171,6 +171,18 @@ public static partial class MemberCompletion
     private static string? TypeNameOf(string receiver, IReadOnlyList<AstNode> matchings,
         IEnumerable<CompilationUnit> units, int offset)
     {
+        // `self.` completes the members of the type the caret stands in.
+        if (receiver == "self")
+        {
+            for (var i = matchings.Count - 1; i >= 0; i--)
+            {
+                if (matchings[i] is ClassDeclaration type)
+                    return type.Name;
+            }
+
+            return null;
+        }
+
         for (var i = matchings.Count - 1; i >= 0; i--)
         {
             switch (matchings[i])
@@ -345,7 +357,7 @@ public static partial class MemberCompletion
 
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => implementation.Target.ToString() == typeName)
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == typeName)
             .SelectMany(implementation => implementation.Members.OfType<PropertyDeclaration>());
 
         return declared.Concat(implemented);

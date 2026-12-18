@@ -39,9 +39,18 @@ public static partial class StaticMemberCompletion
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
         var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
 
+        // Every member of a static class is static, like `static func` or `static prop` in any other class.
+        var staticClass = type.HasModifier(Modifier.Static);
+        var implemented = units
+            .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Where(implementation => implementation.Target.ToString() == typeName
+                                      || LastSegment(implementation.Target.ToString()) == type.Name)
+            .SelectMany(implementation => implementation.Members.OfType<Declaration>());
+
         var members = type.Children
             .OfType<Declaration>()
-            .Where(member => member.HasModifier(Modifier.Static))
+            .Concat(implemented)
+            .Where(member => member.HasModifier(Modifier.Static) || staticClass)
             .Select(member => (Name: DeclarationNames.Of(member), Member: member))
             .Where(entry => entry.Name is not null)
             .Select(entry => new CompletionItem
@@ -50,12 +59,14 @@ public static partial class StaticMemberCompletion
                 Kind = entry.Member switch
                 {
                     FunctionDefinition => CompletionItemKind.Method,
+                    PropertyDeclaration => CompletionItemKind.Property,
                     EventDeclaration => CompletionItemKind.Event,
                     _ => CompletionItemKind.Field
                 },
                 Detail = entry.Member switch
                 {
                     FunctionDefinition method => SymbolFormat.Detail(method.Signature),
+                    PropertyDeclaration property => SymbolFormat.TypeName(property.Type) ?? "property",
                     VariableStatement variable => SymbolFormat.TypeName(variable.Type),
                     // A static event is subscribed with `+=`, so its delegate type is what the user needs to see.
                     EventDeclaration evt => SymbolFormat.TypeName(evt.HandlerType),
@@ -79,6 +90,12 @@ public static partial class StaticMemberCompletion
         return members
             .DistinctBy(item => (item.Label, item.Detail))
             .OrderBy(item => item.Label, StringComparer.Ordinal);
+    }
+
+    private static string LastSegment(string qualified)
+    {
+        var dot = qualified.LastIndexOf('.');
+        return dot < 0 ? qualified : qualified[(dot + 1)..];
     }
 
     // A dotted name first matches a type in the same document, then one in the named module, then any type.
