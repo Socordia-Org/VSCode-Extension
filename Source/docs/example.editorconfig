@@ -128,6 +128,10 @@ socordia_diagnostic.SOC032.severity = warning
 socordia_diagnostic.SOC028.severity = error
 # SOC033 - Operator function named after a name that is not an overloadable operator. Default: error.
 socordia_diagnostic.SOC033.severity = error
+# SOC034 - Operator applied to a field of a mixin. Default: warning.
+socordia_diagnostic.SOC034.severity = warning
+# SOC035 - Inside an async function, a call does not pass the CancellationToken although an overload takes one. Default: warning.
+socordia_diagnostic.SOC035.severity = warning
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -
