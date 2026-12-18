@@ -402,6 +402,51 @@ public class DocumentFormattingTests
             DocumentFormattingHandler.Format("import Beta;\nimport Alpha;\nlet x = 1;", options));
     }
 
+    // `where` clauses of a declaration always stand indented on their own lines, one clause per line. With the brace on
+    // its own line the declaration opens below them.
+    [Fact]
+    public void WhereClauses_StandOnIndentedLines()
+    {
+        var formatted = DocumentFormattingHandler.Format(
+            "public class Box<T> where T : class where U : new()\n{\nlet Value: T;\n}", BraceStyle("types"));
+
+        Assert.Equal(
+            "public class Box<T>\n    where T : class\n    where U : new()\n{\n    let Value: T;\n}",
+            formatted);
+    }
+
+    [Fact]
+    public void WhereClause_OnMixinAndFunction_SitsUnderTheHeader()
+    {
+        Assert.Equal(
+            "public mixin Tagged<T> for class\n    where T : IMarker {",
+            DocumentFormattingHandler.Format("public mixin Tagged<T> for class where T : IMarker {"));
+
+        Assert.Equal(
+            "func Check<T>(value: T) -> T\n    where T : class {",
+            DocumentFormattingHandler.Format("func Check<T>(value: T) -> T where T : class {"));
+    }
+
+    [Fact]
+    public void WhereClause_NestedInAType_IndentsOneLevelDeeperThanTheHeader()
+    {
+        var formatted = DocumentFormattingHandler.Format(
+            "public class Outer {\nfunc Check<T>(value: T) -> T where T : class {\nreturn value;\n}\n}");
+
+        Assert.Equal(
+            "public class Outer {\n    func Check<T>(value: T) -> T\n        where T : class {\n        return value;\n    }\n}",
+            formatted);
+    }
+
+    [Fact]
+    public void WhereClause_AlreadyOnItsOwnLine_KeepsItsLine()
+    {
+        var formatted = DocumentFormattingHandler.Format(
+            "class Box<T>\nwhere T : class\n{\nlet Value: T;\n}", BraceStyle("types"));
+
+        Assert.Equal("class Box<T>\n    where T : class\n{\n    let Value: T;\n}", formatted);
+    }
+
     // The formatter may change spacing, but a change of the tokens themselves would change the code. The check passes
     // spacing-only changes and rejects a changed string or a dropped token.
     [Fact]
