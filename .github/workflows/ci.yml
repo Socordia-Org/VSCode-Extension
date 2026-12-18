@@ -91,6 +91,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: VSCode-Extension
+          # GitVersion reads the version of the language server from the full history; a shallow clone fails the build.
+          fetch-depth: 0
 
       - name: Check out the compiler next to the extension
         uses: actions/checkout@v4
