@@ -134,6 +134,10 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.MixinReference:
                 return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies);
 
+            // The name of an operator function is one of the names the language overloads.
+            case CaretContextKind.OperatorName:
+                return OperatorNameCompletion.GetItems();
+
             // `receiver.` offers the members of the receiver's type.
             case CaretContextKind.MemberAccess:
                 return MemberCompletion.TryGetReceiver(text, offset, out var receiver)

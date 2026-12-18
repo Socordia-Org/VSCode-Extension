@@ -126,6 +126,8 @@ socordia_diagnostic.SOC027.severity = warning
 socordia_diagnostic.SOC032.severity = warning
 # SOC028 - await inside a function that is not async. Default: error.
 socordia_diagnostic.SOC028.severity = error
+# SOC033 - Operator function named after a name that is not an overloadable operator. Default: error.
+socordia_diagnostic.SOC033.severity = error
 
 # Naming per kind of name (class, struct, union, interface, enum, function, property, field, variable).
 # prefix: the text the name starts with. suffix: the text it ends with. casing: the casing of the part between them -

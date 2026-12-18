@@ -60,6 +60,10 @@ public static class CaretContextResolver
         if (StaticMemberCompletion.TryGetTypeName(text, offset, out _))
             return new(CaretContextKind.StaticMemberAccess, word, offset, container);
 
+        // The name of an operator function is one of the names the language overloads, not a free name.
+        if (OperatorNameCompletion.IsOperatorName(text, offset))
+            return new(CaretContextKind.OperatorName, word, offset, container);
+
         // A caret inside an import node that the line check did not catch still only offers module segments.
         if (matchings.Any(node => node is ImportStatement))
             return new(CaretContextKind.ImportScope, word, offset, container);

@@ -40,8 +40,10 @@ public static partial class MemberCompletion
 
         var type = FindType(units, typeName);
 
+        // A type of another assembly is not declared in an open document, so only the members that an implement
+        // block adds to it are offered: those are the extension methods of that type.
         if (type is null)
-            return [];
+            return ForeignTypeMembers(typeName, units);
 
         // The module of the type's own document is what the member belongs to, which need not be the open document.
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
@@ -104,6 +106,36 @@ public static partial class MemberCompletion
             });
 
         return fields.Concat(properties).Concat(events).Concat(functions).DistinctBy(item => (item.Label, item.Detail));
+    }
+
+    // The members an implement block adds to a type of another assembly: its extension methods, offered as methods.
+    private static IEnumerable<CompletionItem> ForeignTypeMembers(string typeName, IEnumerable<CompilationUnit> units)
+    {
+        var functions = units
+            .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == typeName)
+            .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>())
+            .Where(function => function is not ConstructorDefinition and not DestructorDefinition and not FinalizerDefinition)
+            .Select(function => new CompletionItem
+            {
+                Label = function.Signature.Name.Name,
+                Kind = CompletionItemKind.Method,
+                Detail = SymbolFormat.Detail(function.Signature),
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = SymbolFormat.Detail(function.Signature),
+                    Description = typeName
+                }
+            });
+
+        return functions.DistinctBy(item => (item.Label, item.Detail));
+    }
+
+    // The type name without its namespace: `System.Text.StringBuilder` names the type a receiver is declared with.
+    private static string LastSegment(string qualified)
+    {
+        var dot = qualified.LastIndexOf('.');
+        return dot < 0 ? qualified : qualified[(dot + 1)..];
     }
 
     // The overloads of a member call on a receiver, for signature help. The receiver's type is read from the

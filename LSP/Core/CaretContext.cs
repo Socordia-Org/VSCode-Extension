@@ -21,7 +21,8 @@ public enum CaretContextKind
     UnitTypePosition,
     MixinReference,
     MemberAccess,
-    StaticMemberAccess
+    StaticMemberAccess,
+    OperatorName
 }
 
 public sealed record CaretContext(
