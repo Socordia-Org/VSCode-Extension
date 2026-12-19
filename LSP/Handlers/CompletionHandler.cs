@@ -71,7 +71,8 @@ public class CompletionHandler : ICompletionHandler
         buffer = ParseWithoutTypedWord(uri, text, offset, buffer);
 
         var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
-        var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer);
+        var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer,
+            _workspace.AssembliesFor(uri.GetFileSystemPath()));
 
         return Task.FromResult(new CompletionList(
             GetItems(caret, request.Position, text, offset, matchings, buffer, uri)));
@@ -137,6 +138,12 @@ public class CompletionHandler : ICompletionHandler
             // The name of an operator function is one of the names the language overloads.
             case CaretContextKind.OperatorName:
                 return OperatorNameCompletion.GetItems();
+
+            // `Namespace.` offers the sub-namespaces and the public types of that namespace.
+            case CaretContextKind.NamespaceAccess:
+                return NamespaceCompletion.TryGetNamespace(text, offset, assemblies, out var namespaceName)
+                    ? NamespaceCompletion.GetItems(namespaceName, assemblies)
+                    : [];
 
             // `receiver.` offers the members of the receiver's type.
             case CaretContextKind.MemberAccess:

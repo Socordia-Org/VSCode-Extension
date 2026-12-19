@@ -44,6 +44,36 @@ public class CaretContextResolverTests
             Collect(child, offset, matchings);
     }
 
+    // The namespace check needs the assemblies of the project, so the core libraries are passed in as the editor does.
+    private static CaretContext ResolveWithAssemblies(string textWithCaret)
+    {
+        var normalized = textWithCaret.Replace("\r\n", "\n");
+        var offset = normalized.IndexOf('|');
+        var text = normalized.Remove(offset, 1);
+
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", text);
+
+        var before = text[..offset];
+        var position = new Position(before.Count(c => c == '\n'), offset - before.LastIndexOf('\n') - 1);
+
+        return CaretContextResolver.Resolve(text, offset, position, [], unit,
+            [typeof(System.Console).Assembly.Location]);
+    }
+
+    [Fact]
+    public void DotAfterANamespace_IsNamespaceAccess()
+    {
+        Assert.Equal(CaretContextKind.NamespaceAccess, ResolveWithAssemblies("let x = System.|").Kind);
+    }
+
+    [Fact]
+    public void DotAfterAValue_StaysMemberAccess()
+    {
+        Assert.Equal(CaretContextKind.MemberAccess,
+            ResolveWithAssemblies("let text = \"a\";\nlet n = text.|").Kind);
+    }
+
     [Fact]
     public void InsideString_IsNone()
     {

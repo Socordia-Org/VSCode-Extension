@@ -9,7 +9,7 @@ namespace Socordia.LSP.Core;
 public static class CaretContextResolver
 {
     public static CaretContext Resolve(string text, int offset, Position position, IReadOnlyList<AstNode> matchings,
-        CompilationUnit? buffer)
+        CompilationUnit? buffer, IEnumerable<string>? assemblies = null)
     {
         var word = TypedWord(text, offset);
         var container = matchings.LastOrDefault();
@@ -53,6 +53,10 @@ public static class CaretContextResolver
         // so a broken tree does not hide a type position.
         if (TypePositionDetector.IsTypePosition(text, offset))
             return new(CaretContextKind.TypePosition, word, offset, container);
+
+        // A dotted name that names a namespace is checked before a value, so `System.` offers the namespace.
+        if (assemblies is not null && NamespaceCompletion.TryGetNamespace(text, offset, assemblies, out _))
+            return new(CaretContextKind.NamespaceAccess, word, offset, container);
 
         if (MemberCompletion.TryGetReceiver(text, offset, out _))
             return new(CaretContextKind.MemberAccess, word, offset, container);
