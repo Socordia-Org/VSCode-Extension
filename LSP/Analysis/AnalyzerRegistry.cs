@@ -42,6 +42,7 @@ public sealed class AnalyzerRegistry
 
         _refactorings.Add(new SortImportsRefactoring());
         _refactorings.Add(new CallChainToPipeRefactoring());
+        _refactorings.Add(new BreakChainedCallsRefactoring());
     }
 
     // Loads the analyzers and fixes of every assembly that is not loaded yet, so each DLL is read only once.
