@@ -15,6 +15,15 @@ public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parame
 {
     public int ParameterCount => Parameters.Count;
 
+    public IReadOnlyList<string> ParameterNames => Parameters.Select(ParameterName).ToList();
+
+    private static string ParameterName(string parameter)
+    {
+        var colon = parameter.IndexOf(':');
+        var name = (colon < 0 ? parameter : parameter[..colon]).Trim();
+        return name.StartsWith("out ", StringComparison.Ordinal) ? name[4..].Trim() : name;
+    }
+
     // A constructor is shown under its type, with the type's parameters and their defaults, such as
     // `class Cache<K, V = string>(size: i32)`. A generic function is shown with its type parameters, such as
     // `func pick<T, U = string>(first: T)`. Any other function is shown as `func name(...)`.

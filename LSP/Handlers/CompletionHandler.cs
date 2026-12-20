@@ -46,9 +46,9 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            // `#` starts a macro call, `@` starts an annotation, `::` selects a static member and `<` opens a
-            // generic argument list, so the editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", "#", ":", "@", "<" }
+            // `#` starts a macro call, `@` starts an annotation, `::` selects a static member, `<` opens a
+            // generic argument list and `,` starts the next argument, so the editor asks as soon as they are typed.
+            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<" }
         };
     }
 
@@ -158,8 +158,11 @@ public class CompletionHandler : ICompletionHandler
                     : [];
 
             default:
-                return _completionManager.GetItems(
+                var namedArguments = NamedArgumentCompletion.GetItems(
+                    text, offset, buffer, _bufferManager, _workspace, assemblies);
+                var completions = _completionManager.GetItems(
                     new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version));
+                return namedArguments.Count == 0 ? completions : namedArguments.Concat(completions);
         }
     }
 

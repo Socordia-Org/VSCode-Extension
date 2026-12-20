@@ -57,8 +57,15 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);
 
-        // Prefer the first overload that has a parameter for the argument being typed.
-        var activeSignature = overloads.FindIndex(signature => signature.ParameterCount > activeParameter);
+        var callInfo = NamedArgumentCompletion.TryGetCallInfo(buffer.Document.Text, offset, out var info)
+            ? info
+            : null;
+
+        // Prefer an overload that fits the named arguments already written, then one that has a parameter for the
+        // argument being typed.
+        var activeSignature = callInfo is null ? -1 : overloads.FindIndex(signature => FitsNamed(signature, callInfo));
+        if (activeSignature < 0)
+            activeSignature = overloads.FindIndex(signature => signature.ParameterCount > activeParameter);
         if (activeSignature < 0)
             activeSignature = overloads.Count - 1;
 
@@ -70,7 +77,8 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             Documentation = DocumentationOf(signature)
         }).ToList();
 
-        var activeParameterInSignature = Math.Min(activeParameter,
+        var activeParameterInSignature = Math.Min(
+            ActiveParameterIn(overloads[activeSignature], callInfo, activeParameter),
             Math.Max(overloads[activeSignature].ParameterCount - 1, 0));
 
         return Task.FromResult<SignatureHelp?>(new SignatureHelp
@@ -79,6 +87,61 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             ActiveParameter = activeParameterInSignature,
             Signatures = Container.From(signatures)
         });
+    }
+
+    private static bool FitsNamed(FunctionSignature signature, NamedArgumentCallInfo info)
+    {
+        var names = signature.ParameterNames;
+        if (info.PositionalCount > names.Count)
+            return false;
+
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < info.PositionalCount; i++)
+            used.Add(names[i]);
+
+        foreach (var name in info.NamedArguments)
+        {
+            if (!names.Contains(name) || !used.Add(name))
+                return false;
+        }
+
+        if (info.CurrentNamedArgument is { } current)
+        {
+            if (!names.Contains(current) || !used.Add(current))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static int ActiveParameterIn(FunctionSignature signature, NamedArgumentCallInfo? info, int fallback)
+    {
+        if (info is null || signature.ParameterCount == 0)
+            return fallback;
+
+        var names = signature.ParameterNames;
+        if (info.CurrentNamedArgument is { } current)
+        {
+            for (var i = 0; i < names.Count; i++)
+                if (names[i] == current)
+                    return i;
+            return fallback;
+        }
+
+        if (!info.AtArgumentNamePosition)
+            return fallback;
+
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < info.PositionalCount && i < names.Count; i++)
+            used.Add(names[i]);
+        foreach (var name in info.NamedArguments)
+            used.Add(name);
+
+        for (var i = 0; i < names.Count; i++)
+            if (!used.Contains(names[i]))
+                return i;
+
+        return fallback;
     }
 
     // The documentation under the signature: its XML doc comment when there is one, and the module it comes from.

@@ -143,6 +143,36 @@ public class SignatureHelpTests
     }
 
     [Fact]
+    public async Task NamedArgument_Reordered_SelectsFittingOverloadAndNextFreeParameter()
+    {
+        var text = """
+            func pick(alpha: i32, beta: i32) { }
+            func pick(gamma: i32, delta: i32) { }
+            func main() { pick(gamma: 1, 
+            """;
+
+        var help = await HelpAtCall(text);
+
+        Assert.NotNull(help);
+        Assert.Equal(1, help!.ActiveSignature);
+        Assert.Equal(1, help.ActiveParameter);
+    }
+
+    [Fact]
+    public async Task NamedArgument_InValue_MapsActiveParameterToItsName()
+    {
+        var text = """
+            func connect(host: string, port: i32, timeout: i32) { }
+            func main() { connect(host: "localhost", timeout: 1
+            """;
+
+        var help = await HelpAtCall(text);
+
+        Assert.NotNull(help);
+        Assert.Equal(2, help!.ActiveParameter);
+    }
+
+    [Fact]
     public async Task ParamRef_KeepsTheNameInTheDocComment()
     {
         var text = """
