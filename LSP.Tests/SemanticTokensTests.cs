@@ -189,6 +189,23 @@ public class SemanticTokensTests : IDisposable
         Assert.Single(Named(source, "Point"));
     }
 
+    // `yield` is a keyword of the iterator syntax, in both of its forms.
+    [Fact]
+    public void YieldKeyword_IsPaintedAsKeyword()
+    {
+        const string source = """
+            func values() -> none
+            {
+                yield return 1;
+                yield break;
+            }
+            """;
+
+        var tokens = Named(source, "yield");
+        Assert.Equal(2, tokens.Count);
+        Assert.All(tokens, token => Assert.Equal("keyword", token.Type));
+    }
+
     // A variable is a local, not a type, so its name does not take the color of a class.
     [Fact]
     public void VariableName_IsNoClass()

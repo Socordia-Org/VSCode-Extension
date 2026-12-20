@@ -30,6 +30,9 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
 
         var offset = workspace.OffsetAt(uri, request.Position);
         var identifierSpan = workspace.GetIdentifierSpanAt(uri, request.Position);
+
+        if (KeywordDocumentation.For(identifier) is { } keywordDoc)
+            return Task.FromResult<Hover?>(CreateHover(keywordDoc, buffer, identifierSpan));
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var symbol = resolver.Resolve(buffer, cursorNode, identifier);
 

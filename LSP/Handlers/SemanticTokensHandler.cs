@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
 
@@ -290,6 +291,14 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             {
                 Add(start, end - start, FunctionToken);
             }
+        }
+
+        // `yield` introduces a suspension point of an iterator. Painting it keeps the keyword's color even where a
+        // surrounding name or macro template would otherwise take it.
+        foreach (var statement in Descendants(buffer.Declarations).OfType<YieldStatement>())
+        {
+            if (statement.Span is { } span)
+                AddKeyword(span.Start, "yield", KeywordToken);
         }
 
         // `unit` in a type position, as in `x: unit A`, is the unit type and not the `unit` declaration keyword.
