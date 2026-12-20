@@ -52,6 +52,13 @@ public static partial class KeywordCompletion
         if (before == "let")
             return [Keyword("mut", sortText)];
 
+        // `for await` and `await for` name an asynchronous loop, so the other keyword is offered in an async body.
+        if (before == "for" && IsInAsyncBody(matchings))
+            return [Keyword("await", sortText)];
+
+        if (before == "await" && IsInAsyncBody(matchings))
+            return [Keyword("for", sortText)];
+
         // A `using` alias continues with `as` before the aliased type.
         if (IsUsingAliasContinuation(before))
             return [Keyword("as", sortText)];
@@ -84,6 +91,19 @@ public static partial class KeywordCompletion
 
         placement = PlacementOf(matchings);
         return placement != CompletionPlacement.None;
+    }
+
+    // The innermost enclosing function decides whether an async loop fits, so a nested non-async function does not
+    // inherit the async context of its outer function.
+    private static bool IsInAsyncBody(IReadOnlyList<AstNode> matchings)
+    {
+        for (var i = matchings.Count - 1; i >= 0; i--)
+        {
+            if (matchings[i] is FunctionDefinition function)
+                return function.HasModifier(Modifier.Async);
+        }
+
+        return false;
     }
 
     private static bool IsUsingAliasContinuation(string before) =>

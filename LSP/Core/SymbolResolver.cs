@@ -217,7 +217,15 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
                 var receiverType = TypeOf(binary.Left, unit, visiting);
                 var memberOf = receiverType is null ? null : FindType(unit, receiverType);
                 var rightName = MemberNameOf(binary.Right);
-                if (memberOf is null || rightName is null)
+                if (rightName is null)
+                    return null;
+
+                // `WithCancellation` is an extension on an async sequence that keeps its element type, so a loop over
+                // the result still knows the loop variable's type.
+                if (rightName == "WithCancellation" && receiverType is not null)
+                    return receiverType;
+
+                if (memberOf is null)
                     return null;
 
                 var right = FindMember(memberOf, rightName);
@@ -536,9 +544,52 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
         _ => null
     };
 
-    // The type of a for-loop variable over an array is the element type, not the array type.
-    private static string? ElementType(string? type) =>
-        type is not null && type.EndsWith("[]", StringComparison.Ordinal) ? type[..^2] : type;
+    // The type of a for-loop variable is the element type: an array's element type or the single type argument of a
+    // generic sequence such as IAsyncEnumerable<T>, IEnumerable<T> or List<T>.
+    private static string? ElementType(string? type)
+    {
+        if (type is null)
+            return null;
+
+        var trimmed = type.Trim();
+
+        if (trimmed.EndsWith("[]", StringComparison.Ordinal))
+            return trimmed[..^2];
+
+        var open = trimmed.IndexOf('<');
+        if (open < 0 || !trimmed.EndsWith('>'))
+            return trimmed;
+
+        var arguments = SplitTypeArguments(trimmed[(open + 1)..^1]);
+        return arguments.Count == 1 ? arguments[0].Trim() : trimmed;
+    }
+
+    private static List<string> SplitTypeArguments(string text)
+    {
+        var arguments = new List<string>();
+        var depth = 0;
+        var start = 0;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            switch (text[i])
+            {
+                case '<':
+                    depth++;
+                    break;
+                case '>':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    arguments.Add(text[start..i]);
+                    start = i + 1;
+                    break;
+            }
+        }
+
+        arguments.Add(text[start..]);
+        return arguments;
+    }
 
     private static string? MemberNameOf(AstNode node) => node switch
     {
