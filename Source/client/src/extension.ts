@@ -37,6 +37,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.showReferences", (uri: string, line: number, character: number,
             locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
             showReferences(uri, line, character, locations)),
+        commands.registerCommand("socordia.configureSeverity", (uri: string, rule: string, currentSeverity: string) =>
+            configureSeverity(uri, rule, currentSeverity)),
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
         commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
@@ -245,6 +247,42 @@ function showReferences(uri: string, line: number, character: number,
         new Range(location.startLine, location.startCharacter, location.endLine, location.endCharacter)));
 
     commands.executeCommand("editor.action.showReferences", Uri.parse(uri), position, converted);
+}
+
+// Asks for the severity of a rule and forwards it to the language server, which writes it into the nearest
+// .editorconfig. One quick pick keeps the code action list short, instead of one action per severity level.
+async function configureSeverity(uri: string, rule: string, currentSeverity: string): Promise<void> {
+    if (!client) {
+        return;
+    }
+
+    const levels = [
+        { label: "None", severity: "none", detail: "Turn the rule off" },
+        { label: "Warning", severity: "warning", detail: "Show findings of the rule as warnings" },
+        { label: "Error", severity: "error", detail: "Show findings of the rule as errors" }
+    ];
+
+    const picked = await window.showQuickPick(
+        levels.map(level => ({
+            label: level.label,
+            description: level.severity === currentSeverity ? "current" : undefined,
+            detail: level.detail,
+            severity: level.severity
+        })),
+        { title: `Set ${rule} severity in .editorconfig`, placeHolder: "Choose the severity" });
+
+    if (!picked || picked.severity === currentSeverity) {
+        return;
+    }
+
+    try {
+        await client.sendRequest("workspace/executeCommand", {
+            command: "socordia.lsp.setSeverity",
+            arguments: [uri, rule, picked.severity]
+        });
+    } catch (error) {
+        window.showErrorMessage(`Could not set the ${rule} severity: ${error}`);
+    }
 }
 
 // Forwards a "Run test" lens to the language server, which invokes `dotnet test` with the MSTest filter and reports

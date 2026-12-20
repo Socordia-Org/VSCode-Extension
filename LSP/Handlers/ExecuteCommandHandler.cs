@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using MediatR;
 using Newtonsoft.Json.Linq;
+using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 using Socordia.LSP.Testing;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -16,13 +17,15 @@ namespace Socordia.LSP.Handlers;
 // Commands the server offers the editor by name. Each command has the prefix `socordia.lsp.`, so it does not collide with
 // the commands the client registers itself. The edit is sent to the editor, which applies it to the document.
 public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLanguageServer workspaceServer,
-    IWindowLanguageServer windowServer, FeatureSettings features) : ExecuteCommandHandlerBase
+    IWindowLanguageServer windowServer, FeatureSettings features, IEditorConfigOptionsProvider editorConfig,
+    TextDocumentSyncHandler documents) : ExecuteCommandHandlerBase
 {
     public const string SortImports = "socordia.lsp.sortImports";
     public const string RunTest = "socordia.lsp.runTest";
     public const string RunProgram = "socordia.lsp.runProgram";
+    public const string SetSeverity = "socordia.lsp.setSeverity";
 
-    public static readonly string[] Commands = [SortImports, RunTest, RunProgram];
+    public static readonly string[] Commands = [SortImports, RunTest, RunProgram, SetSeverity];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -34,6 +37,11 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         // Running the program is the action of the play button above `main`, so it has the same standing as a test.
         if (request.Command == RunProgram)
             return RunProgramAsync(request, cancellationToken);
+
+        // Setting a severity is the action of the quick fix that picks the level, so it is not hidden by the switch
+        // either.
+        if (request.Command == SetSeverity)
+            return SetSeverityAsync(request);
 
         if (!features.ExecuteCommands)
             return Unit.Task;
@@ -76,6 +84,83 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         workspaceServer.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams { Edit = edit, Label = "Sort imports" });
 
         return Unit.Task;
+    }
+
+    // Writes the chosen severity of a rule into the nearest .editorconfig, or creates one next to the document when there
+    // is none. The argument order is the one the quick fix sends: document, rule, level.
+    private async Task<Unit> SetSeverityAsync(ExecuteCommandParams request)
+    {
+        if (request.Arguments is not { Count: >= 3 } arguments
+            || arguments[0] is not JValue { Type: JTokenType.String } uriValue || uriValue.Value is not string uriText
+            || arguments[1] is not JValue { Type: JTokenType.String } ruleValue || ruleValue.Value is not string rule
+            || arguments[2] is not JValue { Type: JTokenType.String } severityValue || severityValue.Value is not string severity)
+            return Unit.Value;
+
+        severity = severity.ToLowerInvariant();
+        if (severity is not ("none" or "warning" or "error"))
+            return Unit.Value;
+
+        var documentPath = DocumentUri.Parse(uriText).GetFileSystemPath();
+        var config = EditorConfigWriter.NearestConfig(documentPath);
+        var edit = config is null
+            ? CreateConfig(documentPath, rule, severity)
+            : ChangeConfig(config, rule, severity);
+
+        var response = await workspaceServer.ApplyWorkspaceEdit(new ApplyWorkspaceEditParams
+        {
+            Edit = edit,
+            Label = $"Set {rule} to {severity}"
+        });
+
+        // The editor's file watcher may report the saved .editorconfig only later, or not at all when the edit comes from
+        // the server itself. Refresh here, so the open documents show the new severity right away.
+        if (response?.Applied != false)
+        {
+            editorConfig.Invalidate();
+            documents.RepublishOpenDocuments();
+        }
+
+        return Unit.Value;
+    }
+
+    // Rewrites the nearest existing .editorconfig with the new severity.
+    private static WorkspaceEdit ChangeConfig(string config, string rule, string severity)
+    {
+        var uri = DocumentUri.FromFileSystemPath(config);
+        var text = File.ReadAllText(config);
+        var updated = EditorConfigWriter.SetSeverity(text, rule, severity);
+        var lines = text.Split('\n');
+        var range = new Range(0, 0, lines.Length - 1, lines[^1].Length);
+
+        return new WorkspaceEdit
+        {
+            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+            {
+                [uri] = [new TextEdit { Range = range, NewText = updated }]
+            }
+        };
+    }
+
+    // Creates an .editorconfig next to the document that holds only the severity of the rule.
+    private static WorkspaceEdit CreateConfig(string documentPath, string rule, string severity)
+    {
+        var folder = Path.GetDirectoryName(documentPath) ?? string.Empty;
+        var uri = DocumentUri.FromFileSystemPath(Path.Combine(folder, ".editorconfig"));
+
+        return new WorkspaceEdit
+        {
+            DocumentChanges = new Container<WorkspaceEditDocumentChange>(
+                new WorkspaceEditDocumentChange(new CreateFile { Uri = uri, Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = true } }),
+                new WorkspaceEditDocumentChange(new TextDocumentEdit
+                {
+                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = uri, Version = null },
+                    Edits = new TextEditContainer(new TextEdit
+                    {
+                        Range = new Range(0, 0, 0, 0),
+                        NewText = EditorConfigWriter.SetSeverity(string.Empty, rule, severity)
+                    })
+                }))
+        };
     }
 
     private async Task<Unit> RunTestAsync(ExecuteCommandParams request, CancellationToken cancellationToken)

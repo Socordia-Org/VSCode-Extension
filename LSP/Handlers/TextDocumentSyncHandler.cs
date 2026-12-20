@@ -188,8 +188,9 @@ public class TextDocumentSyncHandler(
             ParseAndPublish(uri, uri.GetFileSystemPath(), text);
         }
 
+        // SendDiagnosticRefresh is generated as a notification, but the client only answers server-to-client refresh requests.
         if (features.PullDiagnostics && features.SupportsDiagnosticRefresh)
-            protocolProxy.Workspace.SendDiagnosticRefresh(new DiagnosticRefreshParams());
+            _ = protocolProxy.Workspace.SendRequest(new DiagnosticRefreshParams(), CancellationToken.None);
     }
 
     public Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)

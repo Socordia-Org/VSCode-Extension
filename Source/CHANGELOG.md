@@ -4,6 +4,21 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.28 – 2026-12-20
+
+Language server rebuilt from the compiler at `628d7572`.
+
+### Fixed
+- Changing a diagnostic's severity through the quick fix refreshes open documents immediately instead of waiting for the editor's file watcher.
+- The language server sends `workspace/diagnostic/refresh` as a request, as VS Code expects, so diagnostics are re-pulled after `.editorconfig` changes.
+
+## 1.1.27 – 2026-12-20
+
+Language server rebuilt from the compiler at `628d7572`.
+
+### Changed
+- Each diagnostic now configures its `.editorconfig` severity through one quick fix that opens a QuickPick instead of three separate severity entries per rule.
+
 ## 1.1.26 – 2026-12-20
 
 Language server rebuilt from the compiler at `628d7572`.

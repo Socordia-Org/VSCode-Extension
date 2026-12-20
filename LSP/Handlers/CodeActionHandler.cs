@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
@@ -48,10 +49,27 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             }
         }
 
-        // Each finding can be switched to another severity in the nearest .editorconfig. The current level is not offered.
+        // Each rule can be switched to another severity in the nearest .editorconfig. One action per rule opens a quick
+        // pick of the levels in the editor and then runs the server command that writes the file.
+        var configuredRules = new HashSet<string>(StringComparer.Ordinal);
         foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
         {
-            actions.AddRange(SeverityActions(uri, buffer, resolved));
+            var rule = resolved.Finding.Descriptor.Id;
+            if (!configuredRules.Add(rule))
+                continue;
+
+            var title = $"Set {rule} severity in .editorconfig...";
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.QuickFix,
+                Command = new Command
+                {
+                    Title = title,
+                    Name = "socordia.configureSeverity",
+                    Arguments = new JArray { uri.ToString(), rule, resolved.Severity.ToString().ToLowerInvariant() }
+                }
+            }));
         }
 
         // Refactorings do not depend on a finding, so they are offered for every request on the document.
@@ -87,77 +105,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return Task.FromResult(request);
     }
 
-// One quick fix per other severity level. The edit sets the rule in the nearest .editorconfig, or creates one next to
-    // the document when there is none.
-    private IEnumerable<CommandOrCodeAction> SeverityActions(DocumentUri uri, Socordia.CodeAnalysis.AST.CompilationUnit buffer,
-        ResolvedFinding resolved)
-    {
-        var rule = resolved.Finding.Descriptor.Id;
-        var documentPath = uri.GetFileSystemPath();
-        var config = EditorConfigWriter.NearestConfig(documentPath);
-
-        foreach (var level in new[] { ConfiguredSeverity.None, ConfiguredSeverity.Warning, ConfiguredSeverity.Error })
-        {
-            if (level == resolved.Severity)
-                continue;
-
-            var severity = level.ToString().ToLowerInvariant();
-            var title = $"Set {rule} to {severity} in .editorconfig";
-
-            var edit = config is null
-                ? CreateConfig(documentPath, rule, severity)
-                : ChangeConfig(config, rule, severity);
-
-            yield return new CommandOrCodeAction(new CodeAction
-            {
-                Title = title,
-                Kind = CodeActionKind.QuickFix,
-                Edit = edit
-            });
-        }
-    }
-
-    // Rewrites the nearest existing .editorconfig with the new severity.
-    private static WorkspaceEdit ChangeConfig(string config, string rule, string severity)
-    {
-        var uri = DocumentUri.FromFileSystemPath(config);
-        var text = File.ReadAllText(config);
-        var updated = EditorConfigWriter.SetSeverity(text, rule, severity);
-        var lines = text.Split('\n');
-        var range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, lines.Length - 1, lines[^1].Length);
-
-        return new WorkspaceEdit
-        {
-            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
-            {
-                [uri] = [new TextEdit { Range = range, NewText = updated }]
-            }
-        };
-    }
-
-    // Creates an .editorconfig next to the document that holds only the severity of the rule.
-    private static WorkspaceEdit CreateConfig(string documentPath, string rule, string severity)
-    {
-        var folder = Path.GetDirectoryName(documentPath) ?? string.Empty;
-        var uri = DocumentUri.FromFileSystemPath(Path.Combine(folder, ".editorconfig"));
-
-        return new WorkspaceEdit
-        {
-            DocumentChanges = new Container<WorkspaceEditDocumentChange>(
-                new WorkspaceEditDocumentChange(new CreateFile { Uri = uri, Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = true } }),
-                new WorkspaceEditDocumentChange(new TextDocumentEdit
-                {
-                    TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = uri, Version = null },
-                    Edits = new TextEditContainer(new TextEdit
-                    {
-                        Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 0, 0),
-                        NewText = EditorConfigWriter.SetSeverity(string.Empty, rule, severity)
-                    })
-                }))
-        };
-    }
-
-    // Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
+// Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
     // no fixes; a silent one keeps its fixes even though it is not in the problems.
     private IEnumerable<ResolvedFinding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, string filePath,
         Range requested)

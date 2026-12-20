@@ -129,6 +129,166 @@ public class PullDiagnosticsServerTests
         Assert.Contains(items, item => item["code"]?.Value<string>() == "SOC006");
     }
 
+    // Changing a severity through the server command writes the .editorconfig and must refresh the open documents right
+    // away, without waiting for the editor's file watcher to report the saved file.
+    [Fact]
+    public async Task Server_RefreshesDiagnosticsAfterSeverityChange()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"lsp_{Guid.NewGuid():N}")).FullName;
+        var document = Path.Combine(root, "main.scs");
+        var config = Path.Combine(root, ".editorconfig");
+
+        File.WriteAllText(document, "func Run() {\n    return 1;\n    let x: i32 = 1;\n}\n");
+        File.WriteAllText(Path.Combine(root, "Socordia.scsproj"), "<Project Sdk=\"Socordia.Sdk\" />");
+        File.WriteAllText(config, "root = true\n[*.scs]\n");
+
+        using var toServer = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.None, 1 << 20);
+        using var fromServer = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None, 1 << 20);
+        using var serverIn = new AnonymousPipeClientStream(PipeDirection.In, toServer.ClientSafePipeHandle);
+        using var serverOut = new AnonymousPipeClientStream(PipeDirection.Out, fromServer.ClientSafePipeHandle);
+
+        var starting = LSP.Program.CreateServer(serverIn, serverOut);
+        LanguageServer? server = null;
+
+        try
+        {
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "initialize",
+                @params = new
+                {
+                    processId = Environment.ProcessId,
+                    rootUri = new Uri(root).AbsoluteUri,
+                    capabilities = new
+                    {
+                        textDocument = new
+                        {
+                            diagnostic = new { dynamicRegistration = true },
+                            codeLens = new { dynamicRegistration = true }
+                        },
+                        workspace = new { diagnostics = new { refreshSupport = true } }
+                    }
+                }
+            });
+
+            var initialize = await Step("initialize Antwort", ReadMessage(fromServer));
+            Assert.Equal("Socordia LSP", initialize["result"]?["serverInfo"]?["name"]?.Value<string>());
+
+            await Send(toServer, new { jsonrpc = "2.0", method = "initialized", @params = new { } });
+            server = await Step("Serverstart", starting);
+
+            var registration = await Step("Registrierung", ReadMessage(fromServer));
+            Assert.Equal("client/registerCapability", registration["method"]?.Value<string>());
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                id = registration["id"]!.Value<int>(),
+                result = (object?)null
+            });
+
+            var documentUri = new Uri(document).AbsoluteUri;
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                method = "textDocument/didOpen",
+                @params = new
+                {
+                    textDocument = new
+                    {
+                        uri = documentUri,
+                        languageId = "socordia",
+                        version = 1,
+                        text = File.ReadAllText(document)
+                    }
+                }
+            });
+
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                id = 2,
+                method = "workspace/executeCommand",
+                @params = new { command = "socordia.lsp.setSeverity", arguments = new object[] { documentUri, "SOC006", "none" } }
+            });
+
+            var refreshed = false;
+            while (true)
+            {
+                var message = await Step("Befehl Antwort", ReadMessage(fromServer));
+                var method = message["method"]?.Value<string>();
+
+                if (method == "workspace/applyEdit" && message["id"] is not null)
+                {
+                    var changes = Assert.IsType<JObject>(message["params"]?["edit"]?["changes"]);
+                    foreach (var change in changes.Properties())
+                    {
+                        foreach (var textEdit in Assert.IsType<JArray>(change.Value).Children<JObject>())
+                        {
+                            var newText = (string?)textEdit["newText"];
+                            Assert.NotNull(newText);
+                            File.WriteAllText(new Uri(change.Name).LocalPath, newText!);
+                        }
+                    }
+
+                    await Send(toServer, new { jsonrpc = "2.0", id = message["id"]!.Value<object>(), result = new { applied = true } });
+                    continue;
+                }
+
+                if (method == "workspace/diagnostic/refresh" && message["id"] is not null)
+                {
+                    refreshed = true;
+                    await Send(toServer, new { jsonrpc = "2.0", id = message["id"]!.Value<object>(), result = (object?)null });
+                    continue;
+                }
+
+                if (message["id"] is not null && method is not null)
+                {
+                    await Send(toServer, new { jsonrpc = "2.0", id = message["id"]!.Value<object>(), result = (object?)null });
+                    continue;
+                }
+
+                if (message["id"]?.Value<int>() == 2)
+                    break;
+            }
+
+            Assert.True(refreshed, "Der Server hat kein workspace/diagnostic/refresh gesendet.");
+            Assert.Contains("socordia_diagnostic.SOC006.severity = none", File.ReadAllText(config));
+
+            await Send(toServer, new
+            {
+                jsonrpc = "2.0",
+                id = 3,
+                method = "textDocument/diagnostic",
+                @params = new { textDocument = new { uri = documentUri } }
+            });
+
+            while (true)
+            {
+                var message = await Step("diagnostic Antwort", ReadMessage(fromServer));
+
+                if (message["id"] is not null && message["method"] is not null)
+                {
+                    await Send(toServer, new { jsonrpc = "2.0", id = message["id"]!.Value<object>(), result = (object?)null });
+                    continue;
+                }
+
+                if (message["id"]?.Value<int>() != 3)
+                    continue;
+
+                var items = message["result"]?["items"]?.Children<JObject>() ?? [];
+                Assert.DoesNotContain(items, item => item["code"]?.Value<string>() == "SOC006");
+                return;
+            }
+        }
+        finally
+        {
+            server?.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static async Task<T> Step<T>(string label, Task<T> task)
     {
         try
