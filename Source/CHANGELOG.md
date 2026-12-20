@@ -4,6 +4,14 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.26 – 2026-12-20
+
+Language server rebuilt from the compiler at `628d7572`.
+
+### Fixed
+- Diagnostics in the editor are shown only once. The server pushed diagnostics and also served them through pull requests, so VS Code displayed both collections.
+- Async iterators no longer get the SOC024 warning for not awaiting when they only use `yield return`.
+
 ## 1.1.25 – 2026-12-20
 
 Language server rebuilt from the compiler at `438ee6ce`.

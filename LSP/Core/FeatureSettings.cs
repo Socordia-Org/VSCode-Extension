@@ -20,6 +20,8 @@ public sealed class FeatureSettings
     public bool CallHierarchy { get; set; } = true;
     public bool TypeHierarchy { get; set; } = true;
     public bool PullDiagnostics { get; set; } = true;
+    // Set from the client's capabilities in SettingsInitializer; the client must announce refresh support.
+    public bool SupportsDiagnosticRefresh { get; set; }
     public bool FileRenames { get; set; } = true;
     public bool InlineValues { get; set; } = true;
     public bool ConfigurationChanges { get; set; } = true;

@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Macros;
 using Socordia.CodeAnalysis.Parsing;
@@ -20,7 +21,8 @@ public class TextDocumentSyncHandler(
     ILanguageServerFacade protocolProxy,
     Workspace workspace,
     AnalysisRunner analysis,
-    DiagnosticsSource diagnosticsSource)
+    DiagnosticsSource diagnosticsSource,
+    FeatureSettings features)
     : ITextDocumentSyncHandler
 {
     public static readonly TextDocumentSelector DocumentSelector = new(
@@ -162,6 +164,11 @@ public class TextDocumentSyncHandler(
 
         diagnosticsSource.Store(uri, diagnostics);
 
+        // Pull diagnostics are served from the store above; pushing them as well would duplicate every problem in
+        // editors that show push and pull diagnostics in separate collections.
+        if (features.PullDiagnostics)
+            return;
+
         protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
         {
             Diagnostics = diagnostics,
@@ -180,11 +187,15 @@ public class TextDocumentSyncHandler(
 
             ParseAndPublish(uri, uri.GetFileSystemPath(), text);
         }
+
+        if (features.PullDiagnostics && features.SupportsDiagnosticRefresh)
+            protocolProxy.Workspace.SendDiagnosticRefresh(new DiagnosticRefreshParams());
     }
 
     public Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
     {
         bufferManager.Remove(request.TextDocument.Uri.GetFileSystemPath());
+        diagnosticsSource.Forget(request.TextDocument.Uri);
 
         return Unit.Task;
     }

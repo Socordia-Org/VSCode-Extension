@@ -31,6 +31,16 @@ public class AsyncRulesTests
     }
 
     [Fact]
+    public void AsyncIteratorWithYieldReturn_IsNotReported()
+    {
+        var findings = Run(new AsyncWithoutAwaitAnalyzer(),
+            "import System.Collections.Generic;\n"
+            + "async func Values(): IAsyncEnumerable<i32> {\n    yield return 1;\n}\n");
+
+        Assert.Empty(findings);
+    }
+
+    [Fact]
     public void AsyncFunctionWithAwait_IsNotReported()
     {
         var findings = Run(new AsyncWithoutAwaitAnalyzer(),
