@@ -182,7 +182,8 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             Message = resolved.Finding.Message,
             Source = "Socordia",
             Range = workspace.RangeOf(buffer, resolved.Finding.Span),
-            Severity = SeverityMap.Of(resolved.Severity) ?? DiagnosticSeverity.Hint
+            Severity = SeverityMap.Of(resolved.Severity) ?? DiagnosticSeverity.Hint,
+            Tags = DiagnosticTags.For(resolved.Finding.Descriptor.Id)
         };
     }
 

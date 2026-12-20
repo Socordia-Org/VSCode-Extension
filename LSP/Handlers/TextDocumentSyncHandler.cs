@@ -155,7 +155,8 @@ public class TextDocumentSyncHandler(
                 Message = resolved.Finding.Message,
                 Source = "Socordia",
                 Range = workspace.RangeOf(cu, resolved.Finding.Span),
-                Severity = severity
+                Severity = severity,
+                Tags = DiagnosticTags.For(resolved.Finding.Descriptor.Id)
             });
         }
 
