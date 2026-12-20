@@ -4,6 +4,19 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.25 – 2026-12-20
+
+Language server rebuilt from the compiler at `438ee6ce`.
+
+### Added
+- `yield` is offered in completion, highlighted in the grammar and painted as a keyword by semantic tokens. Hover explains `yield return` and `yield break`, and the language server understands `yield` iterators including inside `try`/`catch`/`finally` and `defer`.
+- Completion after a namespace dot offers the sub-namespaces and public types of that namespace. A namespace is checked before a value of the same name.
+- The language server understands async loops.
+- Unreachable code is grayed out with the `unnecessary` diagnostic tag.
+
+### Fixed
+- The break-chained-calls code fix keeps the dot and uses the document's line ending instead of always inserting `\n`.
+
 ## 1.1.24 – 2026-12-18
 
 Language server rebuilt from the compiler at `eca64d56`.
