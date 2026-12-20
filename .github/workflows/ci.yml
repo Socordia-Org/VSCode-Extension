@@ -21,13 +21,13 @@ jobs:
         working-directory: VSCode-Extension
     steps:
       - name: Check out the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: VSCode-Extension
           fetch-depth: 0
 
       - name: Check out the compiler next to the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
@@ -88,14 +88,14 @@ jobs:
         working-directory: VSCode-Extension
     steps:
       - name: Check out the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: VSCode-Extension
           # GitVersion reads the version of the language server from the full history; a shallow clone fails the build.
           fetch-depth: 0
 
       - name: Check out the compiler next to the extension
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Socordia-Org/Socordia
           path: Socordia
