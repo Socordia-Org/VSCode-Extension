@@ -38,6 +38,9 @@ public static partial class KeywordCompletion
     [GeneratedRegex(@"^(\s*@\w+(\([^)]*\))?)+")]
     private static partial Regex AnnotationPrefix();
 
+    [GeneratedRegex(@"^catch\s*\([^)]*\)$")]
+    private static partial Regex CatchSignature();
+
     public static IEnumerable<CompletionItem> ItemsFor(IReadOnlyList<AstNode> matchings, string text, int offset,
         string? sortText = null)
     {
@@ -51,6 +54,10 @@ public static partial class KeywordCompletion
         // `let` is followed by `mut` before the variable name, and nothing else fits between them.
         if (before == "let")
             return [Keyword("mut", sortText)];
+
+        // A `catch` signature continues with an optional `when` filter.
+        if (CatchSignature().IsMatch(before))
+            return [Keyword("when", sortText)];
 
         // `for await` and `await for` name an asynchronous loop, so the other keyword is offered in an async body.
         if (before == "for" && IsInAsyncBody(matchings))

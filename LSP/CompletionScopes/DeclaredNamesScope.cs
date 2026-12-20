@@ -179,9 +179,24 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
 
     private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset, bool statement)
     {
-        return VisibleNames(current, offset)
-            .Where(entry => !statement || FitsInStatement(entry.Declaration))
-            .Select(entry => ToItem(entry.Name, entry.Declaration, current, CompletionSortText.Local));
+        foreach (var entry in VisibleNames(current, offset))
+        {
+            if (entry.Declaration is { } declaration)
+            {
+                if (!statement || FitsInStatement(declaration))
+                    yield return ToItem(entry.Name, declaration, current, CompletionSortText.Local);
+            }
+            else
+            {
+                yield return new CompletionItem
+                {
+                    Label = entry.Name,
+                    Kind = CompletionItemKind.Variable,
+                    Detail = entry.Detail,
+                    SortText = CompletionSortText.Local
+                };
+            }
+        }
     }
 
     private static IEnumerable<CompletionItem> TopLevelItemsCore(CompilationUnit current,
@@ -235,8 +250,10 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         };
     }
 
-    // Walks from the cursor outward and collects every name bound in an enclosing scope.
-    private static IEnumerable<(string Name, Declaration Declaration)> VisibleNames(CompilationUnit unit, int offset)
+    // Walks from the cursor outward and collects every name bound in an enclosing scope. A catch variable has no
+    // declaration node, so it carries its type as detail instead.
+    private static IEnumerable<(string Name, Declaration? Declaration, string? Detail)> VisibleNames(
+        CompilationUnit unit, int offset)
     {
         var cursorNode = ScopeResolver.Innermost(unit.Declarations, offset);
 
@@ -246,8 +263,11 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             if (node is FunctionDefinition function)
             {
                 foreach (var parameter in function.Signature.Parameters)
-                    yield return (parameter.Name, parameter);
+                    yield return (parameter.Name, parameter, null);
             }
+
+            if (node is CatchStatement catchStatement)
+                yield return (catchStatement.ExceptionValueName.Name, null, catchStatement.ExceptionType.Name);
 
             // The root block holds the top-level declarations, which the caller adds separately so they can be
             // filtered by imports and ranked behind local names.
@@ -257,7 +277,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
                 {
                     var name = DeclarationNames.Of(declaration);
                     if (name is not null && declaration.Span is { } span && span.Start <= offset)
-                        yield return (name, declaration);
+                        yield return (name, declaration, null);
                 }
             }
         }
