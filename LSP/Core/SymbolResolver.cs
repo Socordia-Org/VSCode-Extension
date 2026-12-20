@@ -616,7 +616,7 @@ public sealed class SymbolResolver(BufferManager bufferManager, Workspace worksp
     // reported as generated even when it stands beside a generated one.
     private static MixinDeclaration? MixinOf(AstNode node)
     {
-        if (node.Span is not null || node.Tag is not AstNode origin)
+        if (node.Span is not null || node.Origin is not { } origin)
             return null;
 
         for (var current = origin; current is not null; current = current.HasParent ? current.Parent : null)
