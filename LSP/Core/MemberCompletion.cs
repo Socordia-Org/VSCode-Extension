@@ -347,8 +347,8 @@ public static partial class MemberCompletion
     public static IEnumerable<FunctionSignature> GetConstructorOverloads(string typeName,
         IEnumerable<CompilationUnit> units)
     {
-        var type = FindType(units, typeName);
-        if (type is null)
+        // An enum has no constructor, so only a class is looked at here.
+        if (FindType(units, typeName) is not ClassDeclaration type)
             yield break;
 
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
@@ -365,15 +365,15 @@ public static partial class MemberCompletion
     }
 
 
-    private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, string name)
+    private static Declaration? FindType(IEnumerable<CompilationUnit> units, string name)
     {
         return units
-            .SelectMany(unit => unit.Declarations.Children.OfType<ClassDeclaration>())
-            .FirstOrDefault(type => type.Name == name);
+            .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>())
+            .FirstOrDefault(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == name);
     }
 
     // The functions of the type are its members plus the members an implement block adds to it.
-    private static IEnumerable<FunctionDefinition> FunctionsOf(ClassDeclaration type, IEnumerable<CompilationUnit> units,
+    private static IEnumerable<FunctionDefinition> FunctionsOf(Declaration type, IEnumerable<CompilationUnit> units,
         string typeName)
     {
         var declared = type.Children.OfType<FunctionDefinition>();
@@ -387,7 +387,7 @@ public static partial class MemberCompletion
     }
 
     // The events of the type, declared on it or added by an implement block.
-    private static IEnumerable<EventDeclaration> EventsOf(ClassDeclaration type, IEnumerable<CompilationUnit> units,
+    private static IEnumerable<EventDeclaration> EventsOf(Declaration type, IEnumerable<CompilationUnit> units,
         string typeName)
     {
         var declared = type.Children.OfType<EventDeclaration>();
@@ -401,7 +401,7 @@ public static partial class MemberCompletion
     }
 
     // The properties of the type, declared on it or added by an implement block — which is where a mixin puts them.
-    private static IEnumerable<PropertyDeclaration> PropertiesOf(ClassDeclaration type, IEnumerable<CompilationUnit> units,
+    private static IEnumerable<PropertyDeclaration> PropertiesOf(Declaration type, IEnumerable<CompilationUnit> units,
         string typeName)
     {
         var declared = type.Children.OfType<PropertyDeclaration>();

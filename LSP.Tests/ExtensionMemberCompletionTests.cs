@@ -44,6 +44,43 @@ public class ExtensionMemberCompletionTests
         Assert.Equal(CompletionItemKind.Method, shout.Kind);
     }
 
+    // An enum has no methods of its own, but what an implement block adds to it is offered after a value of the enum.
+    [Fact]
+    public void MemberCompletion_OffersTheMembersAnImplementBlockAddsToAnEnum()
+    {
+        const string text = """
+            enum Color { Red, Green }
+
+            implement Color
+            {
+                func Next() -> Color
+                {
+                    return Color::Green;
+                }
+
+                prop IsRed: bool
+                {
+                    get { return self == Color::Red; }
+                }
+            }
+
+            func use(color: Color)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"enum_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single(f => f.Signature.Name.Name == "use");
+        var items = MemberCompletion.GetItems("color", [function], [unit], unit, text.Length).ToList();
+
+        Assert.Equal(CompletionItemKind.Method, Assert.Single(items, item => item.Label == "Next").Kind);
+        Assert.Equal(CompletionItemKind.Property, Assert.Single(items, item => item.Label == "IsRed").Kind);
+    }
+
     // A referenced library type offers its instance methods and properties after the dot, not only extension members.
     [Fact]
     public void LibraryType_OffersItsInstanceMethodsAndProperties()
