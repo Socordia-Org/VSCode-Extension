@@ -25,21 +25,31 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
         var newText = request.NewName;
         var workspaceEdits = new Dictionary<DocumentUri, IEnumerable<TextEdit>>();
 
-        var localScope = LocalScopeOf(buffer.Declarations, workspace.OffsetAt(uri, request.Position), identifier);
+        var offset = workspace.OffsetAt(uri, request.Position);
+        var declaring = DeclaringNodeOf(buffer.Declarations, offset, identifier);
+        var localScope = declaring is null || buffer.Declarations.Children.Contains(declaring)
+            ? null
+            : ScopeOf(declaring);
 
         if (localScope is not null)
         {
             // A local binding is renamed only inside the scope that declares it, so same-named symbols elsewhere stay untouched.
-            var edits = IdentifiersIn(localScope, identifier)
+            var spans = IdentifiersIn(localScope, identifier)
                 .Where(node => node.Span is not null)
-                .Select(node => new TextEdit
-                {
-                    NewText = newText,
-                    Range = workspace.RangeOf(buffer, node.Span!.Value)
-                })
+                .Select(node => node.Span!.Value)
                 .ToList();
 
-            workspaceEdits[uri] = edits;
+            // A `let` keeps its name as a property of the statement rather than as an identifier node, so the name of
+            // the declaration is added from the text of the declaring node.
+            if (declaring is not Identifier && workspace.SpanOfName(buffer, declaring, identifier) is { } declared
+                && !spans.Contains(declared))
+            {
+                spans.Insert(0, declared);
+            }
+
+            workspaceEdits[uri] = spans
+                .Select(span => new TextEdit { NewText = newText, Range = workspace.RangeOf(buffer, span) })
+                .ToList();
         }
         else
         {
@@ -68,22 +78,21 @@ public class RenameHandler(BufferManager bufferManager, Workspace workspace) : R
         });
     }
 
-    // The scope that declares the identifier under the cursor, or null when it is a top-level declaration.
-    private static AstNode? LocalScopeOf(RootBlock root, int offset, string identifier)
+    // The node that declares the identifier under the cursor, or null when nothing in the document declares it.
+    private static AstNode? DeclaringNodeOf(RootBlock root, int offset, string identifier)
     {
         var cursorNode = ScopeResolver.Innermost(root, offset);
-        var declaring = ScopeResolver.Resolve(root, cursorNode, identifier);
+        return ScopeResolver.Resolve(root, cursorNode, identifier);
+    }
 
-        if (declaring is null || root.Children.Contains(declaring))
-            return null;
-
-        return declaring.Parent switch
+    // The scope a local declaration is visible in: the function or block that holds it.
+    private static AstNode ScopeOf(AstNode declaring) =>
+        declaring.Parent switch
         {
             FunctionDefinition function => function,
             Block block => block,
             _ => declaring.Parent
         };
-    }
 
     // Every identifier with the given name inside a node.
     private static IEnumerable<Identifier> IdentifiersIn(AstNode node, string name)

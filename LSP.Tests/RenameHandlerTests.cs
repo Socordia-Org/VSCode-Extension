@@ -56,6 +56,29 @@ public class RenameHandlerTests
         Assert.Null(edit);
     }
 
+    // A local `let` keeps its name on the statement, not as an identifier node, so its declaration is renamed too.
+    [Fact]
+    public async Task Rename_ChangesTheDeclarationOfATypedLocal()
+    {
+        const string source = "func main() -> none {\n    let count: i32 = 1;\n    let y = count + 1;\n}\n";
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(DeclaringPath, source);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(DeclaringPath), unit);
+        var workspace = new Workspace(buffers);
+
+        var edit = await new RenameHandler(buffers, workspace).Handle(new RenameParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.FromFileSystemPath(DeclaringPath)),
+            Position = new Position(1, 8),
+            NewName = "total"
+        }, CancellationToken.None);
+
+        var edits = edit!.Changes!.Values.SelectMany(e => e).ToList();
+        Assert.Equal(2, edits.Count);
+        Assert.Contains(edits, e => e.Range.Start.Line == 1 && e.Range.Start.Character == 8);
+        Assert.Contains(edits, e => e.Range.Start.Line == 2 && e.Range.Start.Character == 12);
+    }
+
     // A use in a file the editor has not opened is renamed too: the project is loaded before the search.
     [Fact]
     public async Task Rename_ReachesAUseInAFileThatIsNotOpen()
