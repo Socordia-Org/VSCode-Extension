@@ -50,8 +50,14 @@ public static partial class MemberCompletion
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
         var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
 
+        // A private member is only visible inside the type's own code, so it is offered only from an implement block
+        // of that type, where the caret stands within the type's code.
+        var inImplement = matchings.OfType<ImplementationDeclaration>()
+            .Any(implementation => LastSegment(implementation.Target.ToString()) == typeName);
+
         var fields = type.Children
             .OfType<VariableStatement>()
+            .Where(field => inImplement || !field.HasModifier(Modifier.Private))
             .Select(field => new CompletionItem
             {
                 Label = field.Name,
@@ -66,6 +72,7 @@ public static partial class MemberCompletion
 
         var functions = FunctionsOf(type, units, typeName)
             .Where(function => function is not ConstructorDefinition and not DestructorDefinition and not FinalizerDefinition)
+            .Where(function => inImplement || !function.HasModifier(Modifier.Private))
             .Select(function => new CompletionItem
             {
                 Label = LabelOf(function),
@@ -81,6 +88,7 @@ public static partial class MemberCompletion
             });
 
         var properties = PropertiesOf(type, units, typeName)
+            .Where(property => inImplement || !property.HasModifier(Modifier.Private))
             .Select(property => new CompletionItem
             {
                 Label = property.Name,
@@ -95,6 +103,7 @@ public static partial class MemberCompletion
 
         // An event is a member too: `obj.Event` subscribes with `+=`, so it is offered with its delegate type as detail.
         var events = EventsOf(type, units, typeName)
+            .Where(evt => inImplement || !evt.HasModifier(Modifier.Private))
             .Select(evt => new CompletionItem
             {
                Label = evt.Name,
@@ -188,6 +197,10 @@ public static partial class MemberCompletion
             {
                 if (matchings[i] is ClassDeclaration type)
                     return type.Name;
+
+                // Inside an implement block `self` is the type the block implements.
+                if (matchings[i] is ImplementationDeclaration implementation)
+                    return LastSegment(implementation.Target.ToString());
             }
 
             return null;

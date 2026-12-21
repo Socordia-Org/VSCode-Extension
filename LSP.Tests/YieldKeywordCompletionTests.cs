@@ -56,4 +56,27 @@ public class YieldKeywordCompletionTests
 
         Assert.DoesNotContain("yield", labels);
     }
+
+    // `self` and `super` are keywords of a body, so they are offered there, and not at the root.
+    [Fact]
+    public void FunctionBody_OffersSelfAndSuper()
+    {
+        var labels = LabelsAt("""
+            func values() -> none {
+                ^
+            }
+            """);
+
+        Assert.Contains("self", labels);
+        Assert.Contains("super", labels);
+    }
+
+    [Fact]
+    public void Root_DoesNotOfferSelfOrSuper()
+    {
+        var labels = LabelsAt("^");
+
+        Assert.DoesNotContain("self", labels);
+        Assert.DoesNotContain("super", labels);
+    }
 }

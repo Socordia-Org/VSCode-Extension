@@ -44,6 +44,67 @@ public class ExtensionMemberCompletionTests
         Assert.Equal(CompletionItemKind.Method, shout.Kind);
     }
 
+    // A private member is offered only where the caret is in the type's own code, which is an implement block of it.
+    [Fact]
+    public void MemberCompletion_HidesAPrivateMemberOutsideItsImplementBlock()
+    {
+        const string text = """
+            class Vector
+            {
+                private let Secret: i32;
+                let Public: i32;
+            }
+
+            func use(v: Vector)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"private_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var labels = MemberCompletion.GetItems("v", [function], [unit], unit, text.Length)
+            .Select(item => item.Label).ToList();
+
+        Assert.Contains("Public", labels);
+        Assert.DoesNotContain("Secret", labels);
+    }
+
+    [Fact]
+    public void MemberCompletion_OffersAPrivateMemberInsideItsImplementBlock()
+    {
+        const string text = """
+            class Vector
+            {
+                private let Secret: i32;
+            }
+
+            implement Vector
+            {
+                func Peek() -> i32
+                {
+                    return self.Secret;
+                }
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"private_in_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var implement = unit.Declarations.Children.OfType<ImplementationDeclaration>().Single();
+        var peek = implement.Members.OfType<FunctionDefinition>().Single();
+        var offset = text.IndexOf("self.Secret", StringComparison.Ordinal);
+        var labels = MemberCompletion.GetItems("self", [implement, peek], [unit], unit, offset)
+            .Select(item => item.Label).ToList();
+
+        Assert.Contains("Secret", labels);
+    }
+
     // An operator function is offered by its symbol, which is what is written and inserted: `add` reads as `+`.
     [Fact]
     public void MemberCompletion_OffersAnOperatorFunctionBySymbol()
