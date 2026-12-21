@@ -141,10 +141,10 @@ public class MixinNavigationTests
         Assert.Contains("From mixin `Shout`", Text(hover), StringComparison.Ordinal);
     }
 
-    // A library's source lives in its assembly, so there is no file the editor could open. Hover still names the
-    // mixin; the jump stays empty. Should a virtual document ever make this work, this test is what has to change.
+    // Without a referenced assembly there is no rendered source to open; Hover still names the mixin. A real library
+    // mixin is covered by MixinDefinitionTests.DefinitionOnAGeneratedMemberOfALibraryMixin_OpensTheMixinSource.
     [Fact]
-    public void DefinitionOnAGeneratedMemberOfALibraryMixin_HasNoTarget()
+    public void DefinitionOnAGeneratedMemberOfALibraryMixin_WithoutAnAssembly_HasNoTarget()
     {
         var session = Session.Open(PointWithShout, string.Empty, ShoutMixin);
 

@@ -3,6 +3,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -32,10 +33,18 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
         var node = symbol.Node;
         var unit = symbol.Unit;
 
-        if (node.Origin is { } origin && workspace.UnitOf(origin) is { } originUnit)
+        if (node.Origin is { } origin)
         {
-            node = origin;
-            unit = originUnit;
+            if (workspace.UnitOf(origin) is { } originUnit)
+            {
+                node = origin;
+                unit = originUnit;
+            }
+            else if (LibraryMixinLocation(uri, origin, symbol.Name) is { } virtualLocation)
+            {
+                return Task.FromResult<LocationOrLocationLinks?>(
+                    new LocationOrLocationLinks(new LocationOrLocationLink(virtualLocation)));
+            }
         }
 
         if (workspace.SpanOfName(unit, node, symbol.Name) is not { } span)
@@ -49,6 +58,37 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
 
         return Task.FromResult<LocationOrLocationLinks?>(
             new LocationOrLocationLinks(new LocationOrLocationLink(location)));
+    }
+
+    // A generated member of a mixin that only a referenced assembly declares has no open source document. Its origin
+    // points into the mixin source rendered from the template, and the jump opens that source as a virtual document.
+    private Location? LibraryMixinLocation(DocumentUri uri, AstNode origin, string name)
+    {
+        var mixin = EnclosingMixin(origin);
+        if (mixin is null)
+            return null;
+
+        var document = uri.GetFileSystemPath();
+        var text = MixinSourceRenderer.Render(workspace.AssembliesFor(document), mixin);
+        if (text is null || workspace.SpanOfName(text, origin, name) is not { } span)
+            return null;
+
+        return new Location
+        {
+            Uri = DocumentUri.From(MixinSourceRenderer.UriOf(mixin, document)),
+            Range = workspace.RangeOfText(text, span)
+        };
+    }
+
+    private static string? EnclosingMixin(AstNode node)
+    {
+        for (var current = node; current is not null; current = current.HasParent ? current.Parent : null)
+        {
+            if (current is MixinDeclaration mixin)
+                return mixin.Name;
+        }
+
+        return null;
     }
 
     // A type that only a referenced assembly declares has no document to jump to. The location is a virtual document

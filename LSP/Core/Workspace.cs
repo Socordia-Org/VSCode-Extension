@@ -253,10 +253,12 @@ public class Workspace(BufferManager bufferManager)
 
     // The span that spells the name of a resolved node. Declarations that keep their name in a property have no
     // identifier node of their own, so the name is looked up inside the declaration's span.
-    public (int Start, int End)? SpanOfName(CompilationUnit unit, AstNode node, string name)
-    {
-        var text = unit.Document.Text;
+    public (int Start, int End)? SpanOfName(CompilationUnit unit, AstNode node, string name) =>
+        SpanOfName(unit.Document.Text, node, name);
 
+    // The same lookup in the text of a virtual document, whose tree a referenced library's mixin was expanded from.
+    public (int Start, int End)? SpanOfName(string text, AstNode node, string name)
+    {
         if (node is Identifier identifier)
         {
             if (identifier.Span is { } identifierSpan)
@@ -280,7 +282,7 @@ public class Workspace(BufferManager bufferManager)
             case DelegateDeclaration @delegate when @delegate.Children.FirstOrDefault() is Signature signature:
                 return signature.Name.Span ?? FindSpan(text, @delegate, name);
             case ParameterDeclaration parameter:
-                return SpanOfParameter(unit, parameter);
+                return SpanOfParameter(text, parameter);
         }
 
         if (FindSpan(text, node, name) is { } found)
@@ -307,15 +309,14 @@ public class Workspace(BufferManager bufferManager)
 
     // The parser records the parameter's own text, so its name is searched only there. Input that predates that or
     // comes from a generated node falls back to matching the parameters in order.
-    private static (int Start, int End)? SpanOfParameter(CompilationUnit unit, ParameterDeclaration parameter)
+    private static (int Start, int End)? SpanOfParameter(string text, ParameterDeclaration parameter)
     {
-        if (parameter.Span is not null && FindSpan(unit.Document.Text, parameter, parameter.Name) is { } inOwn)
+        if (parameter.Span is not null && FindSpan(text, parameter, parameter.Name) is { } inOwn)
             return inOwn;
 
         if (parameter.Parent is not Signature signature)
-            return FindSpan(unit.Document.Text, parameter, parameter.Name);
+            return FindSpan(text, parameter, parameter.Name);
 
-        var text = unit.Document.Text;
         var limit = signature.Parent is FunctionDefinition { Span: { } body } ? body.End : text.Length;
         var position = signature.Name.Span?.End ?? 0;
 
@@ -386,10 +387,14 @@ public class Workspace(BufferManager bufferManager)
     }
 
     // Converts a span of character offsets in a document to an LSP range of line and character positions.
-    public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(CompilationUnit unit, (int Start, int End) span)
+    public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(CompilationUnit unit, (int Start, int End) span) =>
+        RangeOfText(unit.Document.Text, span);
+
+    // Converts a span in a text that is not held by an open document, such as a rendered library mixin.
+    public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOfText(string text, (int Start, int End) span)
     {
-        var start = PositionOf(unit.Document.Text, span.Start);
-        var end = PositionOf(unit.Document.Text, span.End);
+        var start = PositionOf(text, span.Start);
+        var end = PositionOf(text, span.End);
 
         return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(start.Line, start.Character, end.Line, end.Character);
     }

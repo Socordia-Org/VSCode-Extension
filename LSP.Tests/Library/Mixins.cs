@@ -8,11 +8,25 @@ namespace Socordia.LSP.Tests.Library;
 [Mixin(MixinKinds.Class | MixinKinds.Struct)]
 public abstract class Print
 {
+    private const string PrintSource = """
+        mixin Print
+        {
+            implement SELF
+            {
+                func Print() -> string
+                {
+                    return "hi";
+                }
+            }
+        }
+        """;
+
     [Template]
     public static MixinTemplate Describe()
     {
         var builder = new MixinTemplateBuilder();
         builder.Name("Print");
+        builder.Source(PrintSource);
         builder.Kinds((int)(MixinKinds.Class | MixinKinds.Struct));
         builder.Member((int)MixinMemberKind.Function);
         builder.Literal("func Print() -> string\n{\n    return \"hi\";\n}");

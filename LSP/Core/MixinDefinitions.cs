@@ -19,26 +19,13 @@ public static class MixinDefinitions
                 if (!string.Equals(mixin.Name, name, StringComparison.Ordinal))
                     continue;
 
-                if (Source(mixin, text) is { } source)
-                    return source;
+                return MixinSourceText.DeclarationSource(mixin, text);
             }
         }
 
         return MixinCatalog.FromAssemblies(assemblies)
             .FirstOrDefault(mixin => string.Equals(mixin.Name, name, StringComparison.Ordinal))
             ?.Template?.ToSource();
-    }
-
-    // The declaration as written, with the annotations that precede it: they are what the target gains as well.
-    private static string? Source(MixinDeclaration mixin, string text)
-    {
-        if (mixin.Span is not { } span || span.Start < 0 || span.End > text.Length)
-            return null;
-
-        var annotations = string.Concat(mixin.Annotations.Select(annotation =>
-            MixinSourceText.AnnotationText(annotation) + "\n"));
-
-        return annotations + text[span.Start..span.End];
     }
 
     // The definition as a code block, so the editor highlights it as Socordia source.

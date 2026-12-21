@@ -51,8 +51,10 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
 
-    // Goto definition opens a type of a referenced assembly as a virtual document. Its text comes from the server.
+    // Goto definition opens a type of a referenced assembly or a library mixin as a virtual document. Their text comes
+    // from the server.
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(METADATA_SCHEME, new MetadataSourceProvider()));
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(MIXIN_SCHEME, new MetadataSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileCurrentFile", () => decompileCurrentFile()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileMember",
@@ -98,6 +100,7 @@ export function deactivate(): Thenable<void> | undefined {
 }
 
 const METADATA_SCHEME = "socordia-metadata";
+const MIXIN_SCHEME = "socordia-mixin";
 const IL_SCHEME = "socordia-il";
 const IL_LANGUAGE = "socordia-il";
 

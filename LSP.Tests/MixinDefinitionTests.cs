@@ -1,5 +1,6 @@
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
 using Socordia.LSP.Handlers;
 using Xunit;
@@ -107,5 +108,50 @@ public class MixinDefinitionTests
 
         Assert.StartsWith("```scs\nmixin Print", markup, StringComparison.Ordinal);
         Assert.Contains("func Print", markup, StringComparison.Ordinal);
+    }
+
+    // A member generated from a library mixin points into the mixin source the template carries. The jump opens that
+    // source as a virtual document, at the line of the member inside the mixin.
+    [Fact]
+    public async Task DefinitionOnAGeneratedMemberOfALibraryMixin_OpensTheMixinSource()
+    {
+        const string source = """
+            class Pipe includes Print
+            {
+                let X: i32;
+            }
+
+            func call(p: Pipe) {
+                let text = p.Print();
+            }
+            """;
+
+        var path = InProject(source, typeof(Library.Print).Assembly.Location);
+        var buffers = new BufferManager();
+        var uri = DocumentUri.FromFileSystemPath(path);
+
+        // The buffer gives the workspace its project; the parser then expands the project's library mixins.
+        buffers.AddOrUpdateBuffer(uri, CompilationUnit.FromText(path, source));
+        var workspace = new Workspace(buffers);
+        var unit = new DocumentParser(buffers, workspace.MacroSourcesFor).Parse(path, source);
+        buffers.AddOrUpdateBuffer(uri, unit);
+
+        var resolver = new SymbolResolver(buffers, workspace);
+        var definition = await new DefinitionHandler(buffers, workspace, resolver)
+            .Handle(new DefinitionParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = uri },
+                Position = At(source, "p.Print()", extra: 2)
+            }, CancellationToken.None);
+
+        var location = Assert.Single(definition!.Select(item => item.Location));
+        Assert.Contains("socordia-mixin:/Print.scs", location!.Uri.ToString(), StringComparison.Ordinal);
+        Assert.Equal(4, location.Range.Start.Line);
+
+        var served = await new MetadataSourceHandler(workspace)
+            .Handle(new MetadataSourceParams(location.Uri.ToString()), CancellationToken.None);
+
+        Assert.NotNull(served.Text);
+        Assert.Contains("func Print() -> string", served.Text, StringComparison.Ordinal);
     }
 }

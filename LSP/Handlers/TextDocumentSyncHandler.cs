@@ -61,6 +61,12 @@ public class TextDocumentSyncHandler(
             return Unit.Task;
         }
 
+        if (MixinSourceRenderer.TryParse(request.TextDocument.Uri.ToString(), out var mixinName, out var mixinDocument))
+        {
+            OpenMixinVirtual(request.TextDocument.Uri, mixinName, mixinDocument);
+            return Unit.Task;
+        }
+
         var path = request.TextDocument.Uri.GetFileSystemPath();
 
         // The editor's text wins over the file: an opened document can hold unsaved changes, for example after a
@@ -83,6 +89,19 @@ public class TextDocumentSyncHandler(
     {
         var assemblies = workspace.MetadataAssembliesFor(document).ToList();
         var text = MetadataDeclarationRenderer.Render(assemblies, fullName);
+        if (text is null)
+            return;
+
+        bufferManager.MarkVirtual(uri);
+        bufferManager.SetText(uri, text);
+        bufferManager.AddOrUpdateBuffer(uri, new DocumentParser(bufferManager, _ => []).Parse(uri.GetFileSystemPath(), text));
+    }
+
+    // Parses the source of a referenced library's mixin into a buffer marked virtual, so goto definition can jump into
+    // the mixin and searches skip it.
+    private void OpenMixinVirtual(DocumentUri uri, string name, string document)
+    {
+        var text = MixinSourceRenderer.Render(workspace.AssembliesFor(document), name);
         if (text is null)
             return;
 
