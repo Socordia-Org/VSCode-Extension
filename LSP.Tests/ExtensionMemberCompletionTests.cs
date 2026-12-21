@@ -43,4 +43,43 @@ public class ExtensionMemberCompletionTests
         var shout = Assert.Single(items, item => item.Label == "Shout");
         Assert.Equal(CompletionItemKind.Method, shout.Kind);
     }
+
+    // An operator function is offered by its symbol, which is what is written and inserted: `add` reads as `+`.
+    [Fact]
+    public void MemberCompletion_OffersAnOperatorFunctionBySymbol()
+    {
+        const string text = """
+            class Vector
+            {
+                operator func add(left: Vector, right: Vector) -> Vector
+                {
+                    return left;
+                }
+
+                func Length() -> i32
+                {
+                    return 0;
+                }
+            }
+
+            func use(v: Vector)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"operator_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var items = MemberCompletion.GetItems("v", [function], [unit], unit, text.Length).ToList();
+
+        var plus = Assert.Single(items, item => item.Label == "+");
+        Assert.Equal("+", plus.InsertText);
+        Assert.DoesNotContain(items, item => item.Label == "add");
+
+        // A function that is no operator keeps its name.
+        Assert.Contains(items, item => item.Label == "Length" && item.InsertText is null);
+    }
 }

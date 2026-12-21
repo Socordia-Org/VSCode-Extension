@@ -6,6 +6,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.CodeAnalysis.Operators;
 
 namespace Socordia.LSP.Core;
 
@@ -67,7 +68,8 @@ public static partial class MemberCompletion
             .Where(function => function is not ConstructorDefinition and not DestructorDefinition and not FinalizerDefinition)
             .Select(function => new CompletionItem
             {
-                Label = function.Signature.Name.Name,
+                Label = LabelOf(function),
+                InsertText = SymbolOfOperator(function),
                 Kind = CompletionItemKind.Method,
                 Detail = SymbolFormat.Detail(function.Signature),
                 LabelDetails = new CompletionItemLabelDetails
@@ -118,7 +120,8 @@ public static partial class MemberCompletion
             .Where(function => function is not ConstructorDefinition and not DestructorDefinition and not FinalizerDefinition)
             .Select(function => new CompletionItem
             {
-                Label = function.Signature.Name.Name,
+                Label = LabelOf(function),
+                InsertText = SymbolOfOperator(function),
                 Kind = CompletionItemKind.Method,
                 Detail = SymbolFormat.Detail(function.Signature),
                 LabelDetails = new CompletionItemLabelDetails
@@ -130,6 +133,13 @@ public static partial class MemberCompletion
 
         return functions.DistinctBy(item => (item.Label, item.Detail));
     }
+
+    // An operator function is offered by its symbol, so `operator func add` reads as `+`. Other functions keep their name.
+    private static string LabelOf(FunctionDefinition function) =>
+        SymbolOfOperator(function) ?? function.Signature.Name.Name;
+
+    private static string? SymbolOfOperator(FunctionDefinition function) =>
+        OperatorNames.SymbolOf(function.Signature.Name.Name);
 
     // The type name without its namespace: `System.Text.StringBuilder` names the type a receiver is declared with.
     private static string LastSegment(string qualified)
