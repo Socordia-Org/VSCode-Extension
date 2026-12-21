@@ -14,7 +14,8 @@ public sealed class LibraryFunctionScope : ContextCompletionHandler
         CaretContextKind.Root,
         CaretContextKind.Statements,
         CaretContextKind.Members,
-        CaretContextKind.Value
+        CaretContextKind.Value,
+        CaretContextKind.SpreadSource
     };
 
     public override IEnumerable<CompletionItem> GetItems(CompletionScopeContext context)
@@ -29,15 +30,23 @@ public sealed class LibraryFunctionScope : ContextCompletionHandler
                 _cache.Clear();
             }
 
-            if (_cache.TryGetValue(path, out var cached))
-                return cached;
+            IReadOnlyList<CompletionItem> items;
+            if (!_cache.TryGetValue(path, out items!))
+            {
+                items = FunctionCatalog.FromAssemblies(context.Assemblies, ModuleNames.ImportsOf(context.Buffer))
+                    .Select(FunctionCatalog.ToCompletionItem)
+                    .ToList();
 
-            var items = FunctionCatalog.FromAssemblies(context.Assemblies, ModuleNames.ImportsOf(context.Buffer))
-                .Select(FunctionCatalog.ToCompletionItem)
+                _cache[path] = items;
+            }
+
+            if (context.Caret.Kind != CaretContextKind.SpreadSource)
+                return items;
+
+            var expected = context.Caret.ExpectedSequenceElementType;
+            return items
+                .Where(item => SpreadCompletion.IsSpreadSourceItem(item, expected))
                 .ToList();
-
-            _cache[path] = items;
-            return items;
         }
     }
 }

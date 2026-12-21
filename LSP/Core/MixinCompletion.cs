@@ -12,7 +12,7 @@ public static class MixinCompletion
     // A type declaration's keyword and name, followed by whitespace and the word typed so far (possibly empty) up to
     // the caret.
     private static readonly Regex HeaderPattern = new(
-        @"\b(class|struct|interface)\s+[A-Za-z_]\w*(?:<[^<>]*>)?\s+([A-Za-z_]\w*)?$", RegexOptions.Compiled);
+        @"\b(class|struct|interface|enum|union)\s+[A-Za-z_]\w*(?:<[^<>]*>)?\s+([A-Za-z_]\w*)?$", RegexOptions.Compiled);
 
     // True when the caret stands in an `includes` clause, so only mixin names fit there.
     public static bool IsMixinReference(string text, Position position)
@@ -131,6 +131,10 @@ public static class MixinCompletion
                     return "struct";
                 case ClassDeclaration:
                     return "class";
+                case EnumDeclaration:
+                    return "enum";
+                case UnionDeclaration:
+                    return "union";
                 case ImplementationDeclaration:
                     return null;
             }

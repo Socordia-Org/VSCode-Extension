@@ -23,12 +23,38 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
     {
         var uri = request.TextDocument.Uri;
         var buffer = bufferManager.GetBuffer(uri);
-        var identifier = workspace.GetIdentifierAt(uri, request.Position);
+        var text = buffer?.Document.Text.ToString() ?? bufferManager.GetText(uri);
 
-        if (buffer is null || identifier is null)
+        if (text is null)
             return Task.FromResult<Hover?>(null);
 
-        var offset = workspace.OffsetAt(uri, request.Position);
+        var offset = buffer is null ? Workspace.OffsetAt(text, request.Position) : workspace.OffsetAt(uri, request.Position);
+
+        if (MixinTemplateCompletion.DocumentationAt(text, offset) is { } templateDoc)
+        {
+            if (buffer is not null)
+                return Task.FromResult<Hover?>(CreateHover(templateDoc.Documentation, buffer,
+                    (templateDoc.Start, templateDoc.End)));
+
+            // Template hover works from the text alone, so it stays available while the declaration fails to parse.
+            return Task.FromResult<Hover?>(new Hover
+            {
+                Contents = new MarkedStringsOrMarkupContent(new MarkupContent
+                {
+                    Value = templateDoc.Documentation,
+                    Kind = MarkupKind.Markdown
+                })
+            });
+        }
+
+        if (buffer is null)
+            return Task.FromResult<Hover?>(null);
+
+        var identifier = workspace.GetIdentifierAt(uri, request.Position);
+
+        if (identifier is null)
+            return Task.FromResult<Hover?>(null);
+
         var identifierSpan = workspace.GetIdentifierSpanAt(uri, request.Position);
 
         if (KeywordDocumentation.For(identifier) is { } keywordDoc)
@@ -39,7 +65,6 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         // A mixin name shows the declaration it stands for, rendered as the code it is: what a type gains by including
         // the mixin. A mixin of a library has no declaration in the text, so its definition comes from the template of
         // the type the declaration compiles to.
-        var text = buffer.Document.Text.ToString();
         var isMixinName = MixinCompletion.IsMixinReference(text, request.Position)
                           || symbol is not null && IsWithinMixin(symbol.Node);
 

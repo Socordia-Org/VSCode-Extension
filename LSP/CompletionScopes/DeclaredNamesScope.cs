@@ -24,6 +24,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         CaretContextKind.Statements,
         CaretContextKind.Members,
         CaretContextKind.Value,
+        CaretContextKind.SpreadSource,
         CaretContextKind.TypePosition
     };
 
@@ -40,10 +41,26 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
                 _visibleCache.Clear();
             }
 
-            return context.Caret.Kind == CaretContextKind.TypePosition
-                ? GetTypeItems(context)
-                : GetItemsCached(context.Buffer, context.Caret.Offset, context.Caret.Kind == CaretContextKind.Statements);
+            return context.Caret.Kind switch
+            {
+                CaretContextKind.TypePosition => GetTypeItems(context),
+                CaretContextKind.SpreadSource => GetSpreadItems(context),
+                _ => GetItemsCached(context.Buffer, context.Caret.Offset,
+                    context.Caret.Kind == CaretContextKind.Statements)
+            };
         }
+    }
+
+    private IEnumerable<CompletionItem> GetSpreadItems(CompletionScopeContext context)
+    {
+        var expected = context.Caret.ExpectedSequenceElementType;
+
+        return VisibleItemsCore(context.Buffer, context.Caret.Offset, statement: false,
+                declaration => SpreadCompletion.IsSpreadSource(declaration, expected))
+            .Concat(TopLevelItemsCore(context.Buffer, _allUnits, statement: false,
+                declaration => SpreadCompletion.IsSpreadSource(declaration, expected)))
+            .DistinctBy(item => (item.Label, item.Detail))
+            .ToList();
     }
 
     private IEnumerable<CompletionItem> GetItemsCached(CompilationUnit current, int offset, bool statement)
@@ -177,16 +194,20 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             .DistinctBy(item => (item.Label, item.Detail));
     }
 
-    private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset, bool statement)
+    private static IEnumerable<CompletionItem> VisibleItemsCore(CompilationUnit current, int offset, bool statement,
+        Func<Declaration, bool>? filter = null)
     {
         foreach (var entry in VisibleNames(current, offset))
         {
             if (entry.Declaration is { } declaration)
             {
+                if (filter is not null && !filter(declaration))
+                    continue;
+
                 if (!statement || FitsInStatement(declaration))
                     yield return ToItem(entry.Name, declaration, current, CompletionSortText.Local);
             }
-            else
+            else if (filter is null)
             {
                 yield return new CompletionItem
                 {
@@ -200,7 +221,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
     }
 
     private static IEnumerable<CompletionItem> TopLevelItemsCore(CompilationUnit current,
-        IReadOnlyList<CompilationUnit> all, bool statement)
+        IReadOnlyList<CompilationUnit> all, bool statement, Func<Declaration, bool>? filter = null)
     {
         var currentModule = ModuleNames.Of(current);
         var imports = ModuleNames.ImportedModules(current, all);
@@ -209,6 +230,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>()
                 .Where(declaration => declaration is not MacroDeclaration and not ModuleDeclaration
                                       and not ImportStatement)
+                .Where(declaration => filter is null || filter(declaration))
                 .Where(declaration => !statement || FitsInStatement(declaration))
                 .Select(declaration => (Unit: unit, Declaration: declaration)))
             .Where(entry => entry.Declaration is not FunctionDefinition ||

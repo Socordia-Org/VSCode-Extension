@@ -78,6 +78,8 @@ public class MixinCompletionTests
     [InlineData("class Pipe ", "class")]
     [InlineData("struct Point ", "struct")]
     [InlineData("interface Paint ", "interface")]
+    [InlineData("enum Color ", "enum")]
+    [InlineData("union Shape ", "union")]
     [InlineData("class Box<T> ", "class")]
     [InlineData("class Pipe Pr", "class")]
     [InlineData("class Pipe incl", null)]
@@ -88,6 +90,65 @@ public class MixinCompletionTests
         var position = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(0, before.Length);
 
         Assert.Equal(expected, MixinCompletion.HeaderKeyword(before, position));
+    }
+
+    // Enums and unions are mixin targets too, so the kind of the declaration filters them the same way.
+    [Fact]
+    public void MixinForEnums_IsOfferedOnAnEnum()
+    {
+        Assert.Contains("Tag",
+            Labels("""
+                mixin Tag for enum
+                {
+                }
+
+                enum Color includes Tag
+                {
+                    Red
+                }
+                """));
+    }
+
+    [Fact]
+    public void MixinForUnions_IsOfferedOnAUnion()
+    {
+        Assert.Contains("Tag",
+            Labels("""
+                mixin Tag for union
+                {
+                }
+
+                union Shape(Circle, Square) includes Tag;
+
+                class Circle
+                {
+                }
+
+                class Square
+                {
+                }
+                """));
+    }
+
+    [Fact]
+    public void MixinForClasses_IsNotOfferedOnAUnion()
+    {
+        Assert.DoesNotContain("Tag",
+            Labels("""
+                mixin Tag for class
+                {
+                }
+
+                union Shape(Circle, Square) includes Tag;
+
+                class Circle
+                {
+                }
+
+                class Square
+                {
+                }
+                """));
     }
 
     // Without the project's libraries only what the documents declare is known, so no library name appears.

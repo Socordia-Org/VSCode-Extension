@@ -11,7 +11,7 @@ public static partial class KeywordCompletion
 {
     private static readonly string[] RootKeywords =
     [
-        "module", "import", "using", "unit_group", "unit", "rules", "macro", "func", "class", "struct",
+        "module", "import", "using", "unit_group", "unit", "rules", "macro", "mixin", "func", "class", "struct",
         "interface", "enum", "union", "type", "bitfield", "delegate", "implement",
         "const", "global", "public", "internal", "abstract", "sealed", "static", "async"
     ];
@@ -147,6 +147,7 @@ public static partial class KeywordCompletion
 
                 case ClassDeclaration:
                 case ImplementationDeclaration:
+                case MixinDeclaration:
                     return CompletionPlacement.Members;
 
                 case FunctionDefinition:

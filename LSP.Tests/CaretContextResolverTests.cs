@@ -132,6 +132,37 @@ public class CaretContextResolverTests
         Assert.Equal(CaretContextKind.MixinReference, Resolve("class C includes | { }").Kind);
     }
 
+    [Fact]
+    public void MixinIncludesClause_IsStillMixinReference()
+    {
+        Assert.Equal(CaretContextKind.MixinReference, Resolve("mixin M includes | { }").Kind);
+    }
+
+    // Inside a mixin the template tokens, the target kinds, the requirements and the rule selectors are completed.
+    [Fact]
+    public void MixinTemplateToken_IsMixinTemplate()
+    {
+        Assert.Equal(CaretContextKind.MixinTemplate, Resolve("mixin M\n{\n    $|\n}").Kind);
+    }
+
+    [Fact]
+    public void MixinTargetKinds_IsMixinTemplate()
+    {
+        Assert.Equal(CaretContextKind.MixinTemplate, Resolve("mixin M for |\n{\n}").Kind);
+    }
+
+    [Fact]
+    public void MixinRequirements_IsMixinTemplate()
+    {
+        Assert.Equal(CaretContextKind.MixinTemplate, Resolve("mixin M requires |\n{\n}").Kind);
+    }
+
+    [Fact]
+    public void MixinBodyRequirements_IsMixinTemplate()
+    {
+        Assert.Equal(CaretContextKind.MixinTemplate, Resolve("mixin M\n{\n    requires |\n}").Kind);
+    }
+
     // The name of a type is followed by the mixins its `includes` clause can name, before the keyword is written.
     [Fact]
     public void AfterTypeName_IsMixinReference()

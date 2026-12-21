@@ -17,9 +17,11 @@ public enum CaretContextKind
     CallerArgumentName,
     Macro,
     GenericArgument,
+    SpreadSource,
     TypePosition,
     UnitTypePosition,
     MixinReference,
+    MixinTemplate,
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,
@@ -30,7 +32,8 @@ public sealed record CaretContext(
     CaretContextKind Kind,
     string TypedWord,
     int Offset,
-    AstNode? Container);
+    AstNode? Container,
+    string? ExpectedSequenceElementType = null);
 
 // The input a completion handler works on: the caret context plus the document's tree, the nodes that contain the
 // caret, the project assemblies and the buffer version the caches are keyed on.

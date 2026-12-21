@@ -6,6 +6,9 @@
       "include": "#comments"
     },
     {
+      "include": "#mixin-template"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -58,6 +61,54 @@
           },
           "end": "\\*/",
           "name": "comment.line.block.sc"
+        }
+      ]
+    },
+    "mixin-template": {
+      "patterns": [
+        {
+          "name": "meta.mixin.transform.sc",
+          "match": "(?<![\\w$])(\\$[_a-zA-Z][_a-zA-Z0-9]*)((?:\\s*\\|\\s*[A-Za-z_][A-Za-z0-9_]*)+)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.placeholder.sc"
+            },
+            "2": {
+              "name": "support.function.mixin.transform.sc"
+            }
+          }
+        },
+        {
+          "name": "support.function.mixin.sc",
+          "match": "(?<![\\w$])\\$(?:upper|lower|pascal|camel|snake|prefix|suffix|concat|length|trim|replace|gensym)(?![\\w])"
+        },
+        {
+          "name": "keyword.control.mixin.sc",
+          "match": "(?<![\\w$])\\$(?:if|when|else|let|const|init|rule|code)(?![\\w])"
+        },
+        {
+          "name": "keyword.control.mixin.loop.sc",
+          "match": "(?<![\\w$])\\$(?:fields|properties|methods|parameters|constructors|indexers|annotations|constants)(?![\\w])"
+        },
+        {
+          "name": "support.function.mixin.sc",
+          "match": "(?<![\\w$])\\$(?:hasAnnotation|has|implements|is|param)(?![\\w])"
+        },
+        {
+          "name": "variable.other.mixin.sc",
+          "match": "(?<![\\w$])\\$(?:targetName|memberType|propertyType|elementType|isReadOnly|isStatic|fieldType|target|annotations|annotation|constructor|parameter|property|constant|indexer|count|first|index|method|value|kind|last|name|type|SELF|field)(?![\\w])"
+        },
+        {
+          "name": "variable.parameter.mixin.sc",
+          "match": "(?<![\\w$])(where|order|descending|separator)(?=\\s*:)"
+        },
+        {
+          "name": "keyword.other.mixin.selector.sc",
+          "match": "\\?(?:class|struct|enum|union|interface)\\b"
+        },
+        {
+          "name": "keyword.other.mixin.selector.sc",
+          "match": "\\*\\[\\]|\\*:[A-Za-z_][A-Za-z0-9_]*"
         }
       ]
     },

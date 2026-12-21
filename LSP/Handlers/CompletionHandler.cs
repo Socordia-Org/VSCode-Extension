@@ -47,8 +47,9 @@ public class CompletionHandler : ICompletionHandler
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
             // `#` starts a macro call, `@` starts an annotation, `::` selects a static member, `<` opens a
-            // generic argument list and `,` starts the next argument, so the editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<" }
+            // generic argument list, `$` starts a mixin template token and `|` starts a transform chain, so the
+            // editor asks as soon as they are typed.
+            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|" }
         };
     }
 
@@ -100,6 +101,9 @@ public class CompletionHandler : ICompletionHandler
             return GenericTypeCompletion.GetItems(buffer, _bufferManager.GetBuffers(), text, offset,
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
+
+        if (caret.Kind == CaretContextKind.MixinTemplate)
+            return MixinTemplateCompletion.GetItems(text, offset);
 
         if (buffer is null)
             return [];

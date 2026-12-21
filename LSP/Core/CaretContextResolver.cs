@@ -30,6 +30,11 @@ public static class CaretContextResolver
             && GenericTypeCompletion.IsGenericArgumentList(text, offset))
             return new(CaretContextKind.GenericArgument, word, offset, container);
 
+        // Mixin template directives, loops, transforms and selectors are not parsed until expansion. Recognizing
+        // them from the text keeps completion and hover working while the mixin declaration is still incomplete.
+        if (MixinTemplateCompletion.IsTemplateContext(text, offset))
+            return new(CaretContextKind.MixinTemplate, word, offset, container);
+
         if (buffer is null)
             return new(CaretContextKind.None, word, offset, container);
 
@@ -68,6 +73,10 @@ public static class CaretContextResolver
         // The name of an operator function is one of the names the language overloads, not a free name.
         if (OperatorNameCompletion.IsOperatorName(text, offset))
             return new(CaretContextKind.OperatorName, word, offset, container);
+
+        // A spread source must be a sequence whose element type matches the collection's expected element type.
+        if (SpreadCompletion.TryGetContext(text, offset, buffer, out var spread))
+            return new(CaretContextKind.SpreadSource, word, offset, container, spread.ExpectedElementType);
 
         // A caret inside an import node that the line check did not catch still only offers module segments.
         if (matchings.Any(node => node is ImportStatement))
