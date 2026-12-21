@@ -131,9 +131,11 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.TypePosition:
                 return TypePositionItems(text, offset, buffer, assemblies);
 
-            // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type.
+            // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type. Right after
+            // a type's name the mixins fit too, and the `includes` keyword is written in front of the chosen one.
             case CaretContextKind.MixinReference:
-                return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies);
+                return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies,
+                    MixinCompletion.HeaderKeyword(text, position));
 
             // The name of an operator function is one of the names the language overloads.
             case CaretContextKind.OperatorName:

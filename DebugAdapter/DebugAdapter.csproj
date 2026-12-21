@@ -16,4 +16,14 @@
     <PackageReference Include="OmniSharp.Extensions.DebugAdapter.Server" />
   </ItemGroup>
 
+  <!-- A .scs file without a project is compiled by the Socordia compiler, the same one the `scc` tool runs. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Socordia\src\SocordiaC\SocordiaC.csproj" />
+    <!-- The base library every loose program references, copied beside the compiler. -->
+    <Reference Include="Socordia.Base">
+      <HintPath>..\..\Socordia\src\Socordia.Base\bin\$(Configuration)\net11.0\Socordia.Base.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
 </Project>

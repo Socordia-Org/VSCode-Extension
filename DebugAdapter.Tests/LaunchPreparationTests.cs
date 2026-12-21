@@ -72,6 +72,24 @@ public class LaunchPreparationTests : IDisposable
         Assert.Equal(Path.GetFullPath(dll), args["program"]!.GetValue<string>());
     }
 
+    // A .scs file with no project around it is compiled on its own and launched from its compiled assembly.
+    [Fact]
+    public async Task LooseScsFile_IsCompiledAndLaunched()
+    {
+        var source = Path.Combine(_directory, "loose.scs");
+        File.WriteAllText(source, "func main()\n{\n    print(\"Hello World\");\n}\n");
+        var args = new JsonObject { ["program"] = source };
+
+        var result = await LaunchPreparation.PrepareAsync(args);
+
+        Assert.True(result.Success, result.Error);
+        var program = args["program"]!.GetValue<string>();
+        Assert.EndsWith(".dll", program);
+        Assert.True(File.Exists(program));
+        Assert.True(File.Exists(Path.ChangeExtension(program, ".runtimeconfig.json")));
+        Assert.Equal(_directory, args["cwd"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task MissingDll_IsReported()
     {

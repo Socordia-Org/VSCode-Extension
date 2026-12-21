@@ -23,6 +23,11 @@
 
     <ItemGroup>
         <ProjectReference Include="..\LSP\LSP-Server.csproj" />
+        <!-- Loose programs reference the base library beside the compiler, so the test output carries it too. -->
+        <Reference Include="Socordia.Base">
+            <HintPath>..\..\Socordia\src\Socordia.Base\bin\$(Configuration)\net11.0\Socordia.Base.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
     </ItemGroup>
 
 </Project>

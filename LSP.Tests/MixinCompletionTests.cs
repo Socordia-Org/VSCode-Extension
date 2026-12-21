@@ -51,6 +51,45 @@ public class MixinCompletionTests
             Labels("interface Paint includes Print\n{\n}\n", LibraryAssembly));
     }
 
+    // Right after a type's name the mixin is written with the `includes` keyword in front of it.
+    [Fact]
+    public void AfterTypeName_MixinInsertsTheIncludesKeyword()
+    {
+        var items = MixinCompletion.GetItems([], [], [LibraryAssembly], "class");
+
+        var print = Assert.Single(items, item => item.Label == "Print");
+        Assert.Equal("includes Print", print.InsertText);
+    }
+
+    // In an `includes` clause the name is already written, so the item inserts only the mixin's name.
+    [Fact]
+    public void InsideIncludesClause_MixinInsertsOnlyTheName()
+    {
+        var unit = new DocumentParser(new BufferManager(), _ => []).Parse(@"C:\project\use.scs",
+            "class Pipe includes Print\n{\n    let X: i32;\n}\n");
+        var items = MixinCompletion.GetItems([unit], [], [LibraryAssembly]);
+
+        Assert.All(items, item => Assert.Null(item.InsertText));
+    }
+
+    // The header keyword is only offered where a clause can start: not after `includes` has been written, and not
+    // while the word typed is the keyword itself.
+    [Theory]
+    [InlineData("class Pipe ", "class")]
+    [InlineData("struct Point ", "struct")]
+    [InlineData("interface Paint ", "interface")]
+    [InlineData("class Box<T> ", "class")]
+    [InlineData("class Pipe Pr", "class")]
+    [InlineData("class Pipe incl", null)]
+    [InlineData("class Pipe includes ", null)]
+    [InlineData("let x = 1 ", null)]
+    public void HeaderKeyword_IsTheDeclarationKeywordOnlyAfterATypeName(string before, string? expected)
+    {
+        var position = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Position(0, before.Length);
+
+        Assert.Equal(expected, MixinCompletion.HeaderKeyword(before, position));
+    }
+
     // Without the project's libraries only what the documents declare is known, so no library name appears.
     [Fact]
     public void WithoutLibraries_NoLibraryMixinIsOffered()

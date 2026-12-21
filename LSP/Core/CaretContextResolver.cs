@@ -46,7 +46,8 @@ public static class CaretContextResolver
         if (UnitCompletion.IsUnitTypePosition(text, offset))
             return new(CaretContextKind.UnitTypePosition, word, offset, container);
 
-        if (MixinCompletion.IsMixinReference(text, position))
+        // Right after the name of a type declaration the `includes` clause may start, so mixins fit there too.
+        if (MixinCompletion.IsMixinReference(text, position) || MixinCompletion.HeaderKeyword(text, position) is not null)
             return new(CaretContextKind.MixinReference, word, offset, container);
 
         // After `:`, `->`, `as`, `of`, `|` and a comma in a type list only types fit. This works from the tokens,

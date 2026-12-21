@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using Socordia.LSP.Core;
+using SocordiaC;
 
 namespace Socordia.LSP.Testing;
 
@@ -22,17 +23,40 @@ public static class ProgramRunner
     public static async Task<TestRunOutcome> RunAsync(string documentPath, CancellationToken cancellationToken = default)
     {
         var projectFile = ProjectModel.FindProjectFile(documentPath);
-        if (projectFile is null)
+
+        // A .scs file without a project is compiled on its own and its assembly is run with `dotnet`.
+        var looseSource = projectFile is null && Path.GetExtension(documentPath)
+            .Equals(".scs", StringComparison.OrdinalIgnoreCase);
+
+        if (projectFile is null && !looseSource)
             return new TestRunOutcome(false, "No Socordia project file was found for this document.");
+
+        IReadOnlyList<string> arguments;
+        string workingDirectory;
+        if (projectFile is null)
+        {
+            var build = await LooseProgram.BuildAsync(documentPath, cancellationToken);
+            if (!build.Success)
+                return new TestRunOutcome(false, $"Compiling the program failed:{Environment.NewLine}{build.Error}");
+
+            arguments = [build.Assembly!];
+            workingDirectory = Path.GetDirectoryName(documentPath)!;
+        }
+        else
+        {
+            arguments = BuildArguments(projectFile);
+            workingDirectory = Path.GetDirectoryName(projectFile)!;
+        }
 
         var startInfo = new ProcessStartInfo("dotnet")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory
         };
 
-        foreach (var argument in BuildArguments(projectFile))
+        foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }

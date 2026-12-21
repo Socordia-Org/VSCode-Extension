@@ -132,6 +132,13 @@ public class CaretContextResolverTests
         Assert.Equal(CaretContextKind.MixinReference, Resolve("class C includes | { }").Kind);
     }
 
+    // The name of a type is followed by the mixins its `includes` clause can name, before the keyword is written.
+    [Fact]
+    public void AfterTypeName_IsMixinReference()
+    {
+        Assert.Equal(CaretContextKind.MixinReference, Resolve("class C |{ }").Kind);
+    }
+
     // A mixin reference may name its type arguments, as in `includes Holds<i32>`.
     [Fact]
     public void IncludesClauseWithTypeArguments_IsMixinReference()

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using SocordiaC;
 
 namespace Socordia.DebugAdapter;
 
@@ -49,8 +50,20 @@ public static class LaunchPreparation
 
             if (project is null)
             {
-                return new(false,
-                    $"No .scsproj was found for '{program}'. Build the project first or point 'program' at the compiled DLL.");
+                // A .scs file without a project is compiled on its own, so it can be debugged like a project.
+                if (!extension.Equals(".scs", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new(false,
+                        $"No .scsproj was found for '{program}'. Build the project first or point 'program' at the compiled DLL.");
+                }
+
+                var loose = await LooseProgram.BuildAsync(program);
+                if (!loose.Success)
+                    return new(false, $"Compiling '{program}' failed:\n{loose.Error}");
+
+                args["program"] = loose.Assembly;
+                EnsureCwd(args, Path.GetDirectoryName(program)!);
+                return Complete(args, loose.Assembly!);
             }
 
             var build = await BuildAsync(project);
