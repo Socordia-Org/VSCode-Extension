@@ -7,6 +7,8 @@ import {
   TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
+import { assetFor, isInstalledBeside } from './netcoredbg';
+import { isDotnetCommandAvailable } from './tools';
 import {
   LanguageClient,
   LanguageClientOptions,
@@ -41,6 +43,7 @@ export function activate(context: ExtensionContext) {
             configureSeverity(uri, rule, currentSeverity)),
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
         commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
+        commands.registerCommand("socordia.runLooseFile", () => runLooseFile()),
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject()),
         commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion())
@@ -60,6 +63,34 @@ export function activate(context: ExtensionContext) {
         new SocordiaDebugConfigurationProvider(extensionRoot)));
 
     void startClient();
+    void reportMissingTools(context);
+}
+
+// Shows a warning in the status bar when a tool Socordia needs is missing, so the problem stays visible after the
+// one-time message at startup. The dotnet command and netcoredbg are checked; a missing tool does not stop the editor.
+async function reportMissingTools(context: ExtensionContext): Promise<void> {
+    const missing: string[] = [];
+
+    if ((await isDotnetCommandAvailable()).isErr) {
+        missing.push("dotnet");
+    }
+
+    const asset = assetFor(process.platform, process.arch);
+    const adapterDirectory = path.join(extensionRoot ?? resolveExtensionRoot(context.extensionPath), "debugAdapter");
+    if (asset && !(await isInstalledBeside(adapterDirectory, asset))) {
+        missing.push("netcoredbg");
+    }
+
+    if (missing.length === 0) {
+        return;
+    }
+
+    if (statusBar) {
+        statusBar.text = `$(warning) Socordia: ${missing.join(", ")} missing`;
+        statusBar.tooltip = `Socordia needs ${missing.join(" and ")}. Click to restart the language server after installing.`;
+        statusBar.command = "socordia.restartLanguageServer";
+        statusBar.show();
+    }
 }
 
 export function deactivate(): Thenable<void> | undefined {
@@ -316,6 +347,18 @@ async function runProgram(uri: string): Promise<void> {
     } catch (error) {
         window.showErrorMessage(`Socordia program run failed: ${error}`);
     }
+}
+
+// Runs the active .scs file on its own, without a project around it. The server compiles it, so the same run path
+// works for a single file as for a project.
+async function runLooseFile(): Promise<void> {
+    const active = window.activeTextEditor?.document;
+    if (!active || active.languageId !== "scs") {
+        window.showWarningMessage("Open a Socordia (.scs) file to run it.");
+        return;
+    }
+
+    await runProgram(active.uri.toString());
 }
 
 // Debugs the program of the document, on the debug button above `main`. The debug adapter builds the project in Debug

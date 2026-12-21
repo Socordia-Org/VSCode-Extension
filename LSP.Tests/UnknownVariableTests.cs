@@ -26,6 +26,16 @@ public class UnknownVariableTests
         _ => []
     };
 
+    // The implicit System module provides `Console`, so a read of it is known without an import.
+    [Fact]
+    public void ImplicitSystemName_IsKnownWithoutAnImport()
+    {
+        var assembly = typeof(System.Console).Assembly.Location;
+        var names = SocordiaC.Analysis.LibraryNames.In("System", [assembly]).ToList();
+
+        Assert.Contains("Console", names);
+    }
+
     // A name a referenced library declares is known, so a call to it is not reported.
     [Fact]
     public void NameFromAReferencedLibrary_IsNotReported()

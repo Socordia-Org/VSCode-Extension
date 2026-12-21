@@ -108,6 +108,50 @@
       {
         "command": "socordia.runProgram",
         "title": "Socordia: Run Program"
+      },
+      {
+        "command": "socordia.runLooseFile",
+        "title": "Socordia: Run File Without Project",
+        "category": "Socordia",
+        "enablement": "resourceExtname == .scs"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "socordia.runLooseFile",
+          "when": "resourceExtname == .scs",
+          "group": "navigation"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "socordia",
+        "required": ["file"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The .scs file or .scsproj to build with scc."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "socordia",
+        "owner": "socordia",
+        "fileLocation": ["absolute"],
+        "severity": "error",
+        "pattern": {
+          "regexp": "^(Error|Warning): (.+?):(\\d+):(\\d+) (\\w+): (.+)$",
+          "severity": 1,
+          "file": 2,
+          "line": 3,
+          "column": 4,
+          "code": 5,
+          "message": 6
+        }
       }
     ],
     "breakpoints": [

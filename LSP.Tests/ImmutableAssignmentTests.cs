@@ -40,6 +40,13 @@ public class ImmutableAssignmentTests
         Assert.Empty(Run("func main(count: i32) -> none {\n    count = 2;\n}\n"));
     }
 
+    // An assignment before the `let` is not to that binding, so it is not judged here.
+    [Fact]
+    public void AssignmentBeforeTheLet_IsNotReported()
+    {
+        Assert.Empty(Run("func main() -> none {\n    count = 2;\n    let count = 1;\n}\n"));
+    }
+
     // A name declared twice in the function could mean either declaration, so it is not judged.
     [Fact]
     public void NameDeclaredTwice_IsNotReported()
