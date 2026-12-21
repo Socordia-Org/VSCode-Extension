@@ -44,6 +44,33 @@ public class ExtensionMemberCompletionTests
         Assert.Equal(CompletionItemKind.Method, shout.Kind);
     }
 
+    // A referenced library type offers its instance methods and properties after the dot, not only extension members.
+    [Fact]
+    public void LibraryType_OffersItsInstanceMethodsAndProperties()
+    {
+        const string text = """
+            import System.Text;
+
+            func use(builder: StringBuilder)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"library_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var assembly = typeof(System.Text.StringBuilder).Assembly.Location;
+        var labels = MemberCompletion.GetItems("builder", [function], [unit], unit, text.Length, [assembly])
+            .ToList();
+
+        var length = Assert.Single(labels, item => item.Label == "Length");
+        Assert.Equal(CompletionItemKind.Property, length.Kind);
+        Assert.Contains(labels, item => item.Label == "Append" && item.Kind == CompletionItemKind.Method);
+    }
+
     // A private member is offered only where the caret is in the type's own code, which is an implement block of it.
     [Fact]
     public void MemberCompletion_HidesAPrivateMemberOutsideItsImplementBlock()

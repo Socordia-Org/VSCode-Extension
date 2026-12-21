@@ -153,7 +153,9 @@ public static class Utils
         IReadOnlySet<string> InstanceMethods,
         IReadOnlySet<string> StaticMethods,
         IReadOnlySet<string> InstanceValues,
-        IReadOnlySet<string> StaticValues);
+        IReadOnlySet<string> StaticValues,
+        IReadOnlySet<string>? StaticProperties = null,
+        IReadOnlySet<string>? InstanceProperties = null);
 
     // True when the core libraries or the libraries of the project declare a public type with that simple name.
     public static bool DeclaresType(string typeName, IEnumerable<string> projectAssemblies)
@@ -242,7 +244,12 @@ public static class Utils
             if (!TypesByName.TryGetValue(typeName, out var types) || types.Count == 0)
                 return null;
 
-            return MembersOfType(types[0]);
+            // Several libraries can declare a type with the same simple name, and an internal type of the runtime may be
+            // indexed first. The public type of a namespace the user can name is the one whose members are offered.
+            var chosen = types.FirstOrDefault(type => type.IsPublic && type.Namespace?.StartsWith("Internal", StringComparison.Ordinal) != true)
+                         ?? types[0];
+
+            return MembersOfType(chosen);
         }
     }
 
@@ -274,10 +281,15 @@ public static class Utils
             (method.IsStatic ? staticMethods : instanceMethods).Add(method.Name);
         }
 
+        HashSet<string> staticProperties = new(StringComparer.Ordinal);
+        HashSet<string> instanceProperties = new(StringComparer.Ordinal);
+
         foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
         {
             var isStatic = property.GetMethod?.IsStatic ?? property.SetMethod?.IsStatic ?? false;
             (isStatic ? staticValues : instanceValues).Add(property.Name);
+
+            (isStatic ? staticProperties : instanceProperties).Add(property.Name);
         }
 
         foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
@@ -285,7 +297,8 @@ public static class Utils
             (field.IsStatic ? staticValues : instanceValues).Add(field.Name);
         }
 
-        MembersByType[type] = known = new LibraryMembers(instanceMethods, staticMethods, instanceValues, staticValues);
+        MembersByType[type] = known = new LibraryMembers(instanceMethods, staticMethods, instanceValues, staticValues,
+            staticProperties, instanceProperties);
 
         return known;
     }

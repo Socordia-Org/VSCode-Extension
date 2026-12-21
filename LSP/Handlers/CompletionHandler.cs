@@ -150,13 +150,13 @@ public class CompletionHandler : ICompletionHandler
             // `receiver.` offers the members of the receiver's type.
             case CaretContextKind.MemberAccess:
                 return MemberCompletion.TryGetReceiver(text, offset, out var receiver)
-                    ? MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset)
+                    ? MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset, assemblies)
                     : [];
 
             // After `Type::` only the static members of that type fit.
             case CaretContextKind.StaticMemberAccess:
                 return StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName)
-                    ? StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName)
+                    ? StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies)
                     : [];
 
             default:

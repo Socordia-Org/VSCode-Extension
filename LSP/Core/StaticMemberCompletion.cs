@@ -28,12 +28,14 @@ public static partial class StaticMemberCompletion
     }
 
     public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
-        string typeName)
+        string typeName, IEnumerable<string>? assemblies = null)
     {
         var type = FindType(units, current, typeName);
 
+        // A type of a referenced library, such as System.Console, is not declared in an open document, so its static
+        // members come from the library's metadata.
         if (type is null)
-            return [];
+            return LibraryStaticMembers(typeName, assemblies ?? []);
 
         // The module of the type's own document is what the static member belongs to.
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
@@ -89,6 +91,37 @@ public static partial class StaticMemberCompletion
 
         return members
             .DistinctBy(item => (item.Label, item.Detail))
+            .OrderBy(item => item.Label, StringComparer.Ordinal);
+    }
+
+    // The static methods and values of a referenced library type. Its name may be written with its namespace, and the
+    // last segment is what the library index knows the type by.
+    private static IEnumerable<CompletionItem> LibraryStaticMembers(string typeName, IEnumerable<string> assemblies)
+    {
+        var members = Utils.MembersOf(LastSegment(typeName), assemblies);
+        if (members is null)
+            return [];
+
+        var methods = members.StaticMethods.Select(name => new CompletionItem
+        {
+            Label = name,
+            Kind = CompletionItemKind.Method,
+            Detail = "static",
+            LabelDetails = new CompletionItemLabelDetails { Description = typeName }
+        });
+
+        // A public static property is offered as a property, a static field as a field.
+        var properties = members.StaticProperties ?? new HashSet<string>(StringComparer.Ordinal);
+        var values = members.StaticValues.Select(name => new CompletionItem
+        {
+            Label = name,
+            Kind = properties.Contains(name) ? CompletionItemKind.Property : CompletionItemKind.Field,
+            Detail = "static",
+            LabelDetails = new CompletionItemLabelDetails { Description = typeName }
+        });
+
+        return methods.Concat(values)
+            .DistinctBy(item => item.Label)
             .OrderBy(item => item.Label, StringComparer.Ordinal);
     }
 

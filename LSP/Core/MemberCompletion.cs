@@ -31,8 +31,36 @@ public static partial class MemberCompletion
         return true;
     }
 
+    // The instance methods and properties of a referenced library type, such as the `Length` of a `string`.
+    private static IEnumerable<CompletionItem> LibraryInstanceMembers(string typeName, IEnumerable<string>? assemblies)
+    {
+        var members = Utils.MembersOf(LastSegment(typeName), assemblies ?? []);
+        if (members is null)
+            return [];
+
+        var properties = members.InstanceProperties ?? new HashSet<string>(StringComparer.Ordinal);
+
+        var methods = members.InstanceMethods.Select(name => new CompletionItem
+        {
+            Label = name,
+            Kind = CompletionItemKind.Method,
+            Detail = "method",
+            LabelDetails = new CompletionItemLabelDetails { Description = typeName }
+        });
+
+        var values = members.InstanceValues.Select(name => new CompletionItem
+        {
+            Label = name,
+            Kind = properties.Contains(name) ? CompletionItemKind.Property : CompletionItemKind.Field,
+            Detail = "property",
+            LabelDetails = new CompletionItemLabelDetails { Description = typeName }
+        });
+
+        return methods.Concat(values).DistinctBy(item => item.Label);
+    }
+
     public static IEnumerable<CompletionItem> GetItems(string receiver, IReadOnlyList<AstNode> matchings,
-        IEnumerable<CompilationUnit> units, CompilationUnit current, int offset)
+        IEnumerable<CompilationUnit> units, CompilationUnit current, int offset, IEnumerable<string>? assemblies = null)
     {
         var typeName = TypeNameOf(receiver, matchings, units, offset);
 
@@ -44,7 +72,7 @@ public static partial class MemberCompletion
         // A type of another assembly is not declared in an open document, so only the members that an implement
         // block adds to it are offered: those are the extension methods of that type.
         if (type is null)
-            return ForeignTypeMembers(typeName, units);
+            return ForeignTypeMembers(typeName, units).Concat(LibraryInstanceMembers(typeName, assemblies));
 
         // The module of the type's own document is what the member belongs to, which need not be the open document.
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
