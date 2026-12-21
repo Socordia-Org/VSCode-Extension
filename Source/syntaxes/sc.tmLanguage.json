@@ -65,7 +65,7 @@
       "patterns": [
         {
           "name": "keyword.other.sc",
-          "match": "\\b(abstract|async|await|bitfield|break|case|catch|class|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|for|from|func|get|global|if|implement|implements|import|in|includes|init|interface|internal|let|macro|match|mixin|module|mut|of|operator|out|override|private|prop|protected|public|requires|return|rules|sealed|self|set|sizeof|static|struct|super|switch|tag|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|finalizer)\\b"
+          "match": "\\b(abstract|async|await|bitfield|break|case|catch|class|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|event|for|from|func|get|global|if|implement|implements|import|in|includes|init|interface|internal|let|macro|match|mixin|module|mut|of|operator|out|override|private|prop|protected|public|requires|return|rules|sealed|self|set|sizeof|static|struct|super|switch|tag|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|finalizer)\\b"
         }
       ]
     },
