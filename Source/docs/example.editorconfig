@@ -147,6 +147,9 @@ socordia_diagnostic.SOC040.severity = error
 # SOC041 - A call of a function of the document passes fewer or more arguments than it takes. Default: error.
 socordia_diagnostic.SOC041.severity = error
 
+# SOC042 - A mixin rule is not used by any placeholder of the mixin. Default: warning.
+socordia_diagnostic.SOC042.severity = warning
+
 # SOC034 - Operator applied to a field of a mixin. Default: warning.
 socordia_diagnostic.SOC034.severity = warning
 # SOC035 - Inside an async function, a call does not pass the CancellationToken although an overload takes one. Default: warning.

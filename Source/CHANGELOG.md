@@ -4,6 +4,24 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.30 – 2026-12-21
+
+Language server rebuilt from the compiler at `f4d0df8d`.
+
+### Added
+- Completion, hover and syntax highlighting for mixin templates, member loops, `$doc` comments, spreads and template placeholders.
+- Generated-code preview through CodeLens and the command **Socordia: Show Generated Code**.
+- Completion for library and static members, operator functions, `self`/`super`, spread members and the members an `implement` block adds to an enum.
+- **Socordia: Run File Without Project** for loose `.scs` files, including debug adapter support without a project file.
+- Build problem matcher, missing-tools warning and **Socordia: Update SDK Version** for `.scsproj` projects, plus syntax highlighting for `.scsproj` files.
+- Windows `.scs` file association on first activation, with the Socordia icon and the command **Socordia: Register .scs File Association (Windows)**.
+
+### Fixed
+- Go to definition on a library mixin opens the mixin source in a virtual document.
+- Rename updates the declaration of a local `let` binding with a type.
+- Private members are hidden outside their `implement` block, and semantic warnings cover unknown members, unknown variables, wrong argument counts and assignments to immutable values.
+- Diagnostics no longer appear twice, and `.editorconfig` severity changes refresh open documents immediately.
+
 ## 1.1.29 – 2026-12-20
 
 Language server rebuilt from the compiler at `f2f97b20`.
