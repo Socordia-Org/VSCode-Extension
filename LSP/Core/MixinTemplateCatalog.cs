@@ -72,7 +72,14 @@ internal static class MixinTemplateCatalog
             ```
 
             Replaced by the body of the rule of `side` that fits the declared type of the member the loop repeats for.
-            """, InsertText: "$code(")
+            """, InsertText: "$code("),
+        new("$doc", "doc comment", """
+            ```scs
+            $doc("<summary>Text</summary>")
+            ```
+
+            Generates a doc comment for the next member. Placeholders inside the text are expanded, and plain text without XML markup is wrapped in `<summary>`.
+            """, InsertText: "$doc(\"")
     ];
 
     public static readonly IReadOnlyList<MixinTemplateEntry> Loops =

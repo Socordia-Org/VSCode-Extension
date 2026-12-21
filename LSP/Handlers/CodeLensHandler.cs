@@ -31,6 +31,9 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // The extension opens the IL of the type or method in a read-only document beside the editor.
     private const string DecompileMember = "socordia.decompileMember";
 
+    // The extension opens the generated mixin code of a type in a read-only preview beside the editor.
+    private const string ShowGeneratedCode = "socordia.showGeneratedCode";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
@@ -39,8 +42,8 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
 
         var buffer = bufferManager.GetBuffer(uri);
 
-        // Both lens kinds are switches of the editor; when both are off the document gets no lens at all.
-        if (buffer is null || (!settings.ReferencesCodeLens && !settings.TestsCodeLens))
+        // The lens kinds are switches of the editor; when all of them are off the document gets no lens at all.
+        if (buffer is null || (!settings.ReferencesCodeLens && !settings.TestsCodeLens && !settings.GeneratedCodeLens))
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
 
         List<CodeLens> lenses = [];
@@ -83,6 +86,24 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         lenses.AddRange(Declarations(buffer)
             .Where(declaration => declaration.Span is not null && !members.Contains(declaration) && !InMixin(declaration))
             .SelectMany(declaration => DecompileLensesOf(buffer, uri, declaration)));
+
+        // A type that includes mixins gets a lens that opens the code those mixins generated for it.
+        if (settings.GeneratedCodeLens)
+        {
+            lenses.AddRange(Declarations(buffer)
+                .Where(declaration => declaration.Span is not null && !InMixin(declaration)
+                                      && MixinTargetOf(declaration) is not null && IncludesMixin(declaration))
+                .Select(declaration => new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, declaration.Span!.Value),
+                    Command = new Command
+                    {
+                        Title = "Show generated code",
+                        Name = ShowGeneratedCode,
+                        Arguments = new JArray { uri.ToString(), MixinTargetOf(declaration)! }
+                    }
+                }));
+        }
 
         // The play button sits above the entry point, `main`, and starts the program of the project.
         lenses.AddRange(Declarations(buffer)
@@ -176,6 +197,26 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
             yield return DecompileLens(buffer, uri, method.Span!.Value, typeName, method.Signature.Name.Name);
         }
     }
+
+    // The target name whose generated mixin code the lens previews, or null for a declaration that cannot include
+    // mixins.
+    private static string? MixinTargetOf(Declaration declaration) => declaration switch
+    {
+        ClassDeclaration type => type.Name,
+        EnumDeclaration type => type.Name,
+        UnionDeclaration type => type.Name,
+        ImplementationDeclaration implementation => implementation.Target.ToString(),
+        _ => null
+    };
+
+    private static bool IncludesMixin(Declaration declaration) => declaration switch
+    {
+        ClassDeclaration type => type.Includes.Count > 0,
+        EnumDeclaration type => type.Includes.Count > 0,
+        UnionDeclaration type => type.Includes.Count > 0,
+        ImplementationDeclaration implementation => implementation.Includes.Count > 0,
+        _ => false
+    };
 
     // The source name of a declaration that compiles to its own IL type, or null for one that does not.
     private static string? TypeNameOf(Declaration declaration) => declaration switch

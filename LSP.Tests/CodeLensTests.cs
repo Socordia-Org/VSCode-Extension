@@ -411,4 +411,71 @@ public class CodeLensTests
 
         Assert.DoesNotContain(lenses, lens => lens.Data?["kind"]?.Value<string>()?.StartsWith("test") == true);
     }
+
+    // A type that includes a mixin gets a lens that opens the preview of the code the mixin generated for it.
+    [Fact]
+    public void GeneratedCodeLens_OpensThePreviewForATypeWithMixin()
+    {
+        const string source = """
+            mixin Shout
+            {
+                implement SELF
+                {
+                    func Shout() -> string
+                    {
+                        return "hi";
+                    }
+                }
+            }
+
+            class Point includes Shout
+            {
+                let X: i32;
+            }
+            """;
+
+        var (lenses, _) = Lenses(source);
+        var lens = Assert.Single(lenses, lens => lens.Command?.Name == "socordia.showGeneratedCode");
+
+        Assert.Equal("Show generated code", lens.Command!.Title);
+        Assert.Equal(LineOf(source, "class Point"), lens.Range.Start.Line);
+
+        var arguments = (JArray)lens.Command.Arguments!;
+        Assert.Equal(DocumentUri.FromFileSystemPath(Document).ToString().ToLowerInvariant(), arguments[0].Value<string>()!.ToLowerInvariant());
+        Assert.Equal("Point", arguments[1].Value<string>());
+    }
+
+    [Fact]
+    public void GeneratedCodeLens_IsOffWhenTheSettingIsOff()
+    {
+        const string source = """
+            mixin Shout
+            {
+                implement SELF
+                {
+                    func Shout() -> string
+                    {
+                        return "hi";
+                    }
+                }
+            }
+
+            class Point includes Shout
+            {
+                let X: i32;
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var parser = new DocumentParser(buffers, _ => []);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(Document), parser.Parse(Document, source));
+
+        var handler = new CodeLensHandler(buffers, new Workspace(buffers), new UiCulture { Locale = "en" },
+            new AnalysisSettings { GeneratedCodeLens = false });
+        var container = handler.Handle(
+            new CodeLensParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Document) } },
+            CancellationToken.None).Result;
+
+        Assert.DoesNotContain(container!, lens => lens.Command?.Name == "socordia.showGeneratedCode");
+    }
 }

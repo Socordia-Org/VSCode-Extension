@@ -9,7 +9,10 @@ namespace Socordia.LSP.Core;
 // referenced libraries and of the document itself are collected first, then applied to this one.
 public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEnumerable<string>> librarySources)
 {
-    public CompilationUnit Parse(string documentPath, string text)
+    public CompilationUnit Parse(string documentPath, string text) => ParseWithExpansion(documentPath, text).Unit;
+
+    // Parses the document and returns the expander as well, whose generated sources an editor can show.
+    public (CompilationUnit Unit, MixinExpander Mixins) ParseWithExpansion(string documentPath, string text)
     {
         var cu = CompilationUnit.FromText(documentPath, text);
         var expander = new MacroExpander(cu.Messages, isDebug: true);
@@ -58,6 +61,6 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
         // Passing the document gives every message a position, so the editor shows it where the problem is.
         expander.Expand(cu.Declarations, cu.Document);
 
-        return cu;
+        return (cu, mixins);
     }
 }

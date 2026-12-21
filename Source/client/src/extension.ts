@@ -19,6 +19,7 @@ import {
 import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
 import { createProject, installTemplates, projectTypes, validateProjectName } from './newProject';
 import { fetchLatestSdkVersion, referencesSocordiaSdk, updateSdkVersionInProject } from './updateSdk';
+import { registerWindowsFileAssociation } from './windowsFileAssociation';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
@@ -46,7 +47,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.runLooseFile", () => runLooseFile()),
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject()),
-        commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion())
+        commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion()),
+        commands.registerCommand("socordia.registerFileAssociation", () => registerFileAssociation(context, true))
     );
 
     watchFeatureSettings(context);
@@ -56,9 +58,12 @@ export function activate(context: ExtensionContext) {
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(METADATA_SCHEME, new MetadataSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(MIXIN_SCHEME, new MetadataSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, new GeneratedSourceProvider()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileCurrentFile", () => decompileCurrentFile()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileMember",
         (uri: string, typeName: string, methodName: string | null) => decompileMember(uri, typeName, methodName)));
+    context.subscriptions.push(commands.registerCommand("socordia.showGeneratedCode",
+        (uri: string, targetName: string) => showGeneratedCode(uri, targetName)));
 
     // netcoredbg is installed before a Socordia debug session starts, so the adapter finds it.
     context.subscriptions.push(debug.registerDebugConfigurationProvider("socordia",
@@ -66,6 +71,41 @@ export function activate(context: ExtensionContext) {
 
     void startClient();
     void reportMissingTools(context);
+    registerFileAssociation(context);
+}
+
+const FILE_ASSOCIATION_STATE_KEY = "windowsFileAssociation";
+
+// Registers .scs for the current user on Windows once per VS Code executable and install path, so double-clicking a
+// file opens it in the editor and Explorer shows the language icon. The command runs the registration again.
+function registerFileAssociation(context: ExtensionContext, explicit = false): void {
+    if (process.platform !== "win32") {
+        if (explicit) {
+            window.showInformationMessage("Registering the .scs file association is only available on Windows.");
+        }
+        return;
+    }
+
+    const iconPath = path.join(extensionRoot ?? context.extensionPath, "media", "logo.ico");
+    const marker = `${process.execPath}|${iconPath}`;
+    if (!explicit && context.globalState.get<string>(FILE_ASSOCIATION_STATE_KEY) === marker) {
+        return;
+    }
+
+    void registerWindowsFileAssociation({ executablePath: process.execPath, iconPath })
+        .then(async () => {
+            await context.globalState.update(FILE_ASSOCIATION_STATE_KEY, marker);
+            if (explicit) {
+                window.showInformationMessage("Socordia files (.scs) are now associated with VS Code.");
+            }
+        })
+        .catch(error => {
+            const message = error instanceof Error ? error.message : String(error);
+            output?.warn(`Could not register the .scs file association: ${message}`);
+            if (explicit) {
+                window.showErrorMessage(`Could not register the .scs file association: ${message}`);
+            }
+        });
 }
 
 // Shows a warning in the status bar when a tool Socordia needs is missing, so the problem stays visible after the
@@ -101,6 +141,7 @@ export function deactivate(): Thenable<void> | undefined {
 
 const METADATA_SCHEME = "socordia-metadata";
 const MIXIN_SCHEME = "socordia-mixin";
+const GENERATED_SCHEME = "socordia-generated";
 const IL_SCHEME = "socordia-il";
 const IL_LANGUAGE = "socordia-il";
 
@@ -186,6 +227,15 @@ async function decompileCurrentFile(): Promise<void> {
     await window.showTextDocument(document, { viewColumn: ViewColumn.Beside, preview: false, preserveFocus: true });
 }
 
+// Opens the code a type's mixins generated beside the editor, read-only.
+async function showGeneratedCode(uri: string, targetName: string): Promise<void> {
+    const document = Uri.parse(uri).fsPath;
+    const query = encodeURIComponent(document);
+    const generatedUri = Uri.parse(`${GENERATED_SCHEME}:/${encodeURIComponent(targetName)}.scs?doc=${query}`);
+    const opened = await workspace.openTextDocument(generatedUri);
+    await window.showTextDocument(opened, { viewColumn: ViewColumn.Beside, preview: true, preserveFocus: true });
+}
+
 // Provides the declarations of a referenced type. The document is read-only: the editor only shows its text.
 class MetadataSourceProvider implements TextDocumentContentProvider {
     async provideTextDocumentContent(uri: Uri): Promise<string> {
@@ -194,6 +244,18 @@ class MetadataSourceProvider implements TextDocumentContentProvider {
         }
 
         const result = await client.sendRequest<{ text: string | null }>("socordia/metadataSource", { uri: uri.toString() });
+        return result.text ?? "";
+    }
+}
+
+// Provides the generated mixin code of a type. The preview is read-only: the editor only shows its text.
+class GeneratedSourceProvider implements TextDocumentContentProvider {
+    async provideTextDocumentContent(uri: Uri): Promise<string> {
+        if (!client) {
+            return "";
+        }
+
+        const result = await client.sendRequest<{ text: string | null }>("socordia/generatedSource", { uri: uri.toString() });
         return result.text ?? "";
     }
 }
@@ -237,6 +299,7 @@ function createClient(): LanguageClient {
       initializationOptions: {
         referencesCodeLens: workspace.getConfiguration("socordia").get<boolean>("referencesCodeLens.enabled", true),
         testsCodeLens: workspace.getConfiguration("socordia").get<boolean>("testsCodeLens.enabled", true),
+        generatedCodeLens: workspace.getConfiguration("socordia").get<boolean>("generatedCodeLens.enabled", true),
         variableTypeHints: workspace.getConfiguration("socordia").get<boolean>("inlayHints.variableTypes", true),
         features: featureSettings()
       },

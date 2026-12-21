@@ -75,6 +75,7 @@ public class MixinTemplateTests
 
         Assert.Contains("$fields", labels);
         Assert.Contains("$if", labels);
+        Assert.Contains("$doc", labels);
         Assert.Contains("$pascal", labels);
     }
 
@@ -240,6 +241,19 @@ public class MixinTemplateTests
             """, "?class");
 
         Assert.Contains("A class target", hover);
+    }
+
+    [Fact]
+    public async Task HoverDocDirective_ShowsDocumentation()
+    {
+        var hover = await HoverAt("""
+            mixin Tag
+            {
+                $doc("<summary>Text</summary>")
+            }
+            """, "$doc");
+
+        Assert.Contains("Generates a doc comment", hover);
     }
 
     [Fact]

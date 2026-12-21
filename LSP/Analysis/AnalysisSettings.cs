@@ -11,6 +11,9 @@ public sealed class AnalysisSettings
     // Whether the editor shows a "Run test" lens above MSTest classes and methods.
     public bool TestsCodeLens { get; set; } = true;
 
+    // Whether the editor shows a "Show generated code" lens above types that include mixins.
+    public bool GeneratedCodeLens { get; set; } = true;
+
     // Reads the settings from the initialization options. A missing or malformed value keeps the default.
     public static AnalysisSettings FromInitializationOptions(object? options)
     {
@@ -30,6 +33,10 @@ public sealed class AnalysisSettings
         if (json.TryGetProperty("testsCodeLens", out var tests)
             && tests.ValueKind is JsonValueKind.True or JsonValueKind.False)
             settings.TestsCodeLens = tests.GetBoolean();
+
+        if (json.TryGetProperty("generatedCodeLens", out var generated)
+            && generated.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            settings.GeneratedCodeLens = generated.GetBoolean();
 
         return settings;
     }

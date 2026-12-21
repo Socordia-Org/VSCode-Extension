@@ -67,6 +67,12 @@ public class TextDocumentSyncHandler(
             return Unit.Task;
         }
 
+        if (GeneratedSourceRenderer.TryParse(request.TextDocument.Uri.ToString(), out var target, out var generatedDocument))
+        {
+            OpenGeneratedVirtual(request.TextDocument.Uri, target, generatedDocument);
+            return Unit.Task;
+        }
+
         var path = request.TextDocument.Uri.GetFileSystemPath();
 
         // The editor's text wins over the file: an opened document can hold unsaved changes, for example after a
@@ -108,6 +114,27 @@ public class TextDocumentSyncHandler(
         bufferManager.MarkVirtual(uri);
         bufferManager.SetText(uri, text);
         bufferManager.AddOrUpdateBuffer(uri, new DocumentParser(bufferManager, _ => []).Parse(uri.GetFileSystemPath(), text));
+    }
+
+    // Parses the generated-code preview into a buffer marked virtual, so the editor can show it read-only without
+    // searches or diagnostics treating its text as a source file of the project.
+    private void OpenGeneratedVirtual(DocumentUri uri, string target, string document)
+    {
+        var text = GeneratedSourceRenderer.Render(bufferManager, workspace, target, document);
+        if (text is null)
+            return;
+
+        bufferManager.MarkVirtual(uri);
+        bufferManager.SetText(uri, text);
+
+        try
+        {
+            bufferManager.AddOrUpdateBuffer(uri, new DocumentParser(bufferManager, _ => []).Parse(uri.GetFileSystemPath(), text));
+        }
+        catch (Exception)
+        {
+            // The preview is readable even when its text is not valid as a complete source file.
+        }
     }
 
     // Parses the editor's text and publishes its diagnostics. Input the parser cannot handle yet keeps its text for

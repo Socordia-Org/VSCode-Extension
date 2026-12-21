@@ -24,6 +24,14 @@ with the MSTest adapter (`--filter FullyQualifiedName~<name>`); the result is sh
 a restart applies a change. The wording follows the language of the editor: `Run test`, or `Test ausführen` in a
 German editor.
 
+## Windows file association
+
+On Windows the extension registers `.scs` for the current user on first activation: the registry entry points to
+VS Code (`Code.exe "%1"`) and uses `media/logo.ico` as the Explorer icon, so a `.scs` file opens in the editor and shows
+the Socordia icon. The registration runs again when the VS Code path or extension install path changes; the command
+**Socordia: Register .scs File Association (Windows)** performs it manually. If another default app was explicitly
+chosen for `.scs` in Windows Settings, Windows keeps that choice.
+
 ## Type hints for variables
 
 A variable written without a type shows the type of its initializer as a hint after its name: `let count = 3;` reads

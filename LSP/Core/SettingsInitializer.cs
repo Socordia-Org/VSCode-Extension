@@ -15,6 +15,7 @@ public sealed class SettingsInitializer(AnalysisSettings settings, EditorSetting
         var analysis = AnalysisSettings.FromInitializationOptions(request.InitializationOptions);
         settings.ReferencesCodeLens = analysis.ReferencesCodeLens;
         settings.TestsCodeLens = analysis.TestsCodeLens;
+        settings.GeneratedCodeLens = analysis.GeneratedCodeLens;
 
         features.ReadFrom(request.InitializationOptions);
 
