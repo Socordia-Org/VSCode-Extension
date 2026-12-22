@@ -8,6 +8,8 @@
 - Wird im Socordia-Compiler ein neues Sprachfeature implementiert (Syntax, Schlüsselwort, Deklaration, Typform),
   prüfen, ob die Completion im LSP dahingehend erweitert werden muss: Kontext in `CaretContextResolver` bzw.
   `TypePositionDetector`, passende Provider und Filter.
+- Wird ein neues Sprachfeature eingeführt, prüfen, ob auch das gemeinsame Semantikmodell (`Socordia.Semantics`)
+  angepasst werden muss — etwa für Bindung, Typauflösung, Überladungsauswahl, Symbole oder Modellabfragen des LSP.
 
 # C#-Stil
 
