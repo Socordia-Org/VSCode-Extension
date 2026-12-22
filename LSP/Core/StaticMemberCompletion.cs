@@ -160,8 +160,7 @@ public static partial class StaticMemberCompletion
     private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, CompilationUnit current,
         string typeName)
     {
-        var name = TypeNameSyntax.LastSegment(typeName);
-        var qualifier = typeName.Contains('.') ? typeName[..typeName.LastIndexOf('.')] : null;
+        var (name, qualifier) = NameText.SplitLastSegment(typeName);
 
         var candidates = units
             .SelectMany(unit => unit.Declarations.Children

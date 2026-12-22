@@ -42,9 +42,8 @@ public static class ModuleCompletion
         if (typed is null)
             return [];
 
-        var lastDot = typed.LastIndexOf('.');
-        var parent = lastDot >= 0 ? typed[..lastDot] : string.Empty;
-        var partial = lastDot >= 0 ? typed[(lastDot + 1)..] : typed;
+        var (partial, prefix) = NameText.SplitLastSegment(typed);
+        var parent = prefix ?? string.Empty;
 
         return map.Resolve(parent)
             .Where(segment => segment.StartsWith(partial, StringComparison.OrdinalIgnoreCase))
