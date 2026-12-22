@@ -111,6 +111,15 @@ public class ModuleNamesTests
     }
 
     [Fact]
+    public void ImportPathsOfANode_FlattensADeepDottedPath()
+    {
+        var unit = Unit("import A.B.C.D;\nfunc main() { }\n");
+        AstNode node = unit.Declarations.Children.Last();
+
+        Assert.Equal("A.B.C.D", Assert.Single(ModuleNames.ImportPathsOf(node)).Path);
+    }
+
+    [Fact]
     public void ExpandImport_AddsOnlyNamespacesBelowAWildcard()
     {
         string[] known = ["Lib", "Lib.Sub", "Library", "Other"];
