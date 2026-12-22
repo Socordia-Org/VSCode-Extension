@@ -78,7 +78,7 @@ public static class MetadataDeclarationRenderer
         {
             foreach (var type in ExportedTypes(context, path))
             {
-                if (type.Name.Split('`')[0] != simpleName || type.FullName is null)
+                if (NameText.StripArity(type.Name) != simpleName || type.FullName is null)
                     continue;
 
                 if (imported.Contains(type.Namespace ?? string.Empty))
@@ -177,7 +177,7 @@ public static class MetadataDeclarationRenderer
                 .Append("constructor(")
                 .Append(ParameterList(constructor.GetParameters()))
                 .Append(") ")
-                .Append(BodyOf(bodies, type.Name.Split('`')[0]))
+                .Append(BodyOf(bodies, NameText.StripArity(type.Name)))
                 .Append('\n');
         }
 
@@ -219,7 +219,7 @@ public static class MetadataDeclarationRenderer
     private static string TypeHeader(Type type)
     {
         var kind = type.IsValueType ? "struct" : type.IsInterface ? "interface" : "class";
-        var name = type.Name is var raw && raw.IndexOf('`') is var tick and > 0 ? raw[..tick] : raw;
+        var name = NameText.StripArity(type.Name);
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
         var parameters = definition.IsGenericTypeDefinition
             ? string.Join(", ", definition.GetGenericArguments().Select(argument => argument.Name))
@@ -255,8 +255,6 @@ public static class MetadataDeclarationRenderer
         if (PrimitiveTypeNames.TryGetName(type, out var primitive))
             return primitive;
 
-        var raw = type.Name;
-        var tick = raw.IndexOf('`');
-        return tick > 0 ? raw[..tick] : raw;
+        return NameText.StripArity(type.Name);
     }
 }

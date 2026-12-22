@@ -409,7 +409,7 @@ public static class FunctionCatalog
     private static string ReflectionTypeHeader(Type type)
     {
         var kind = type.IsValueType ? "struct" : type.IsInterface ? "interface" : "class";
-        var name = type.Name is var raw && raw.IndexOf('`') is var tick and > 0 ? raw[..tick] : raw;
+        var name = NameText.StripArity(type.Name);
 
         // A constructed type such as Cache<int, string> is shown by its definition, so the names are the parameters.
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : type;

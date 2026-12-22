@@ -137,7 +137,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
                            || imports.Contains(type.Namespace))
             .Select(type => new CompletionItem
             {
-                Label = type.Name.Split('`')[0],
+                Label = NameText.StripArity(type.Name),
                 Kind = type.IsInterface ? CompletionItemKind.Interface
                     : type.IsEnum ? CompletionItemKind.Enum
                     : type.IsValueType ? CompletionItemKind.Struct

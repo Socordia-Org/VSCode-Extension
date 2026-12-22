@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Xml;
+using Socordia.CodeAnalysis.AST;
 
 namespace Socordia.LSP.Core;
 
@@ -25,8 +26,7 @@ public static class LibraryDocumentation
     public static string TypeId(Type type)
     {
         var name = type.FullName ?? type.Name;
-        var arity = name.IndexOf('`');
-        return "T:" + (arity >= 0 ? name[..arity] : name);
+        return "T:" + NameText.StripArity(name);
     }
 
     private static IReadOnlyDictionary<string, string> SummariesOf(string xmlPath)
