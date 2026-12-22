@@ -33,6 +33,20 @@ public class ModuleNamesTests
     }
 
     [Fact]
+    public void WildcardImport_DoesNotCoverASiblingWithTheSamePrefix()
+    {
+        var sibling = Parse(@"C:\project\sibling.scs", """
+            module Library;
+
+            func answer() -> i32 { return 42; }
+            """);
+
+        var use = Unit("import Lib.*;\n");
+
+        Assert.DoesNotContain("Library", ModuleNames.ImportedModules(use, [sibling, use]));
+    }
+
+    [Fact]
     public void PlainImport_DoesNotCoverTheModulesBelow()
     {
         var library = Parse(@"C:\project\lib.scs", """
