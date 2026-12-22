@@ -64,49 +64,14 @@ public static class SpreadCompletion
     private static Stack<char> DelimiterStack(string text, int end)
     {
         var stack = new Stack<char>();
+        var scanner = new CodeScanner();
 
         for (var index = 0; index < end; index++)
         {
+            if (!scanner.IsCode(text, ref index, end))
+                continue;
+
             var c = text[index];
-
-            if (c == '/' && index + 1 < end && text[index + 1] == '/')
-            {
-                index += 2;
-                while (index < end && text[index] != '\n')
-                    index++;
-                continue;
-            }
-
-            if (c == '/' && index + 1 < end && text[index + 1] == '*')
-            {
-                index += 2;
-                while (index + 1 < end && !(text[index] == '*' && text[index + 1] == '/'))
-                    index++;
-                index++;
-                continue;
-            }
-
-            if (c is '"' or '\'')
-            {
-                var quote = c;
-                index++;
-                while (index < end)
-                {
-                    if (text[index] == '\\')
-                    {
-                        index += 2;
-                        continue;
-                    }
-
-                    if (text[index] == quote)
-                        break;
-
-                    index++;
-                }
-
-                continue;
-            }
-
             if (c is '[' or '(' or '{')
             {
                 stack.Push(c);
