@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Analysis;
+using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
 
@@ -164,29 +165,7 @@ internal static class ClrContracts
         if (type.IsArray)
             return ClrTypeText(type.GetElementType()!, map) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
 
-        if (type == typeof(void))
-            return "none";
-
-        var primitive = type.FullName switch
-        {
-            "System.Boolean" => "bool",
-            "System.Byte" => "u8",
-            "System.SByte" => "i8",
-            "System.Int16" => "i16",
-            "System.UInt16" => "u16",
-            "System.Int32" => "i32",
-            "System.UInt32" => "u32",
-            "System.Int64" => "i64",
-            "System.UInt64" => "u64",
-            "System.Single" => "f32",
-            "System.Double" => "f64",
-            "System.Decimal" => "decimal",
-            "System.Char" => "char",
-            "System.String" => "string",
-            "System.Object" => "obj",
-            _ => null
-        };
-        if (primitive is not null)
+        if (PrimitiveTypeNames.TryGetName(type, out var primitive))
             return primitive;
 
         if (type.IsGenericType)

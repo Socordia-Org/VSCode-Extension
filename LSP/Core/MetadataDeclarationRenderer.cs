@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using Socordia.CodeAnalysis.AST;
+using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
 
@@ -251,24 +252,11 @@ public static class MetadataDeclarationRenderer
         if (type.IsArray)
             return SocordiaTypeName(type.GetElementType()!) + "[]";
 
-        return type.FullName switch
-        {
-            "System.Void" => "none",
-            "System.Boolean" => "bool",
-            "System.Byte" => "u8",
-            "System.SByte" => "i8",
-            "System.Int16" => "i16",
-            "System.UInt16" => "u16",
-            "System.Int32" => "i32",
-            "System.UInt32" => "u32",
-            "System.Int64" => "i64",
-            "System.UInt64" => "u64",
-            "System.Single" => "f32",
-            "System.Double" => "f64",
-            "System.Char" => "char",
-            "System.String" => "string",
-            "System.Object" => "obj",
-            _ => type.Name is var raw && raw.IndexOf('`') is var tick and > 0 ? raw[..tick] : raw
-        };
+        if (PrimitiveTypeNames.TryGetName(type, out var primitive))
+            return primitive;
+
+        var raw = type.Name;
+        var tick = raw.IndexOf('`');
+        return tick > 0 ? raw[..tick] : raw;
     }
 }

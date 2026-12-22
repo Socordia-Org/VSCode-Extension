@@ -10,6 +10,7 @@ using Socordia.Semantics;
 using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
+using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
 
@@ -508,26 +509,7 @@ public static class FunctionCatalog
         if (type.IsArray)
             return ReflectionTypeName(type.GetElementType()!) + "[]";
 
-        return type.FullName switch
-        {
-            "System.Void" => "none",
-            "System.Boolean" => "bool",
-            "System.Byte" => "u8",
-            "System.SByte" => "i8",
-            "System.Int16" => "i16",
-            "System.UInt16" => "u16",
-            "System.Int32" => "i32",
-            "System.UInt32" => "u32",
-            "System.Int64" => "i64",
-            "System.UInt64" => "u64",
-            "System.Single" => "f32",
-            "System.Double" => "f64",
-            "System.Char" => "char",
-            "System.String" => "string",
-            "System.Object" => "obj",
-            "System.Decimal" => "decimal",
-            _ => type.Name
-        };
+        return PrimitiveTypeNames.TryGetName(type, out var name) ? name : type.Name;
     }
 
     private static readonly IReadOnlySet<string> EmptyModules = new HashSet<string>(StringComparer.Ordinal);
