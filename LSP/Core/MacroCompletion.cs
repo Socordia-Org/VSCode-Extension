@@ -17,7 +17,7 @@ public static class MacroCompletion
             return false;
 
         var start = offset;
-        while (start > 0 && IsIdentifierChar(text[start - 1]))
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
             start--;
 
         return start > 0 && text[start - 1] == '#';
@@ -56,5 +56,4 @@ public static class MacroCompletion
 
     private static string? ModuleOf(CompilationUnit unit) => ModuleNames.Of(unit);
 
-    private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

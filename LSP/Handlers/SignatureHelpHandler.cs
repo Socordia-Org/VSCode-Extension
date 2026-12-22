@@ -156,10 +156,10 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                 // The name comes before the `(`, and before it the type arguments of `Name<T>(` when there are some.
                 var end = i;
                 if (end > 0 && text[end - 1] == '>')
-                    end = SkipTypeArguments(text, end);
+                    end = TextSearch.SkipTypeArguments(text, end);
 
                 var start = end;
-                while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_')) start--;
+                while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
 
                 return start < end ? (text[start..end], commas, start) : (null, 0, start);
             }
@@ -180,26 +180,10 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         var end = index - 1;
         var start = end;
-        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.'))
+        while (start > 0 && TextSearch.IsIdentifierOrDot(text[start - 1]))
             start--;
 
         return start < end ? text[start..end] : null;
-    }
-
-    // The position where the type arguments before a `(` start, given the position of their closing `>`. Nested angle
-    // brackets are matched; without a matching `<` the closing `>` is returned unchanged.
-    private static int SkipTypeArguments(string text, int end)
-    {
-        var depth = 0;
-        for (var i = end - 1; i >= 0; i--)
-        {
-            if (text[i] == '>')
-                depth++;
-            else if (text[i] == '<' && --depth == 0)
-                return i;
-        }
-
-        return end;
     }
 
     // The mixin an `includes` clause names before the `(` at calleeStart, as in `includes Holds<i32>(`, or null when the
@@ -209,7 +193,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         // `FindCall` gives the start of the name, so the name runs from there to the first `<` or `(` after it.
         var start = Math.Clamp(calleeStart, 0, text.Length);
         var end = start;
-        while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+        while (end < text.Length && TextSearch.IsIdentifierPart(text[end]))
             end++;
 
         if (end == start)
@@ -314,7 +298,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         }
 
         var start = end;
-        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_'))
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
             start--;
 
         return start < end ? text[start..end] : null;

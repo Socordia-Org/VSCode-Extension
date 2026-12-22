@@ -160,7 +160,7 @@ public static class NamedArgumentCompletion
         else
         {
             var trimmed = current.Trim();
-            if (trimmed.Length == 0 || IsIdentifier(trimmed))
+            if (trimmed.Length == 0 || NameText.IsSimpleIdentifier(trimmed))
             {
                 atName = true;
                 prefix = trimmed;
@@ -194,16 +194,6 @@ public static class NamedArgumentCompletion
 
         while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
         return index < text.Length && text[index] == ':' && (index + 1 >= text.Length || text[index + 1] != ':');
-    }
-
-    private static bool IsIdentifier(string text)
-    {
-        if (text.Length == 0 || !TextSearch.IsIdentifierStart(text[0]))
-            return false;
-        for (var i = 1; i < text.Length; i++)
-            if (!TextSearch.IsIdentifierPart(text[i]))
-                return false;
-        return true;
     }
 
     private static int FindOpenParenthesis(string text, int offset)
@@ -298,7 +288,7 @@ public static class NamedArgumentCompletion
 
         var end = open;
         if (end > 0 && text[end - 1] == '>')
-            end = SkipTypeArguments(text, end);
+            end = TextSearch.SkipTypeArguments(text, end);
 
         start = end;
         while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
@@ -319,7 +309,7 @@ public static class NamedArgumentCompletion
 
         var end = index - 1;
         var start = end;
-        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '.')) start--;
+        while (start > 0 && TextSearch.IsIdentifierOrDot(text[start - 1])) start--;
         return start < end ? text[start..end] : null;
     }
 
@@ -333,23 +323,11 @@ public static class NamedArgumentCompletion
 
         var end = index - 2;
         if (end > 0 && text[end - 1] == '>')
-            end = SkipTypeArguments(text, end);
+            end = TextSearch.SkipTypeArguments(text, end);
 
         var start = end;
         while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
         return start < end ? text[start..end] : null;
-    }
-
-    private static int SkipTypeArguments(string text, int end)
-    {
-        var depth = 0;
-        for (var i = end - 1; i >= 0; i--)
-        {
-            if (text[i] == '>') depth++;
-            else if (text[i] == '<' && --depth == 0)
-                return i;
-        }
-        return end;
     }
 
     private static List<FunctionSignature> Overloads(string text, NamedArgumentCallInfo info, CompilationUnit buffer,

@@ -80,7 +80,7 @@ public static class InterpolatedStringCompletion
     private static bool IsInSimpleHole(string text, int stringStart, int offset)
     {
         var runStart = offset;
-        while (runStart > stringStart + 1 && IsHoleChainChar(text[runStart - 1]))
+        while (runStart > stringStart + 1 && TextSearch.IsIdentifierOrDot(text[runStart - 1]))
             runStart--;
 
         var dollar = runStart - 1;
@@ -91,10 +91,8 @@ public static class InterpolatedStringCompletion
             return true;
 
         var first = text[dollar + 1];
-        return first == '_' || char.IsLetter(first);
+        return TextSearch.IsIdentifierStart(first);
     }
-
-    private static bool IsHoleChainChar(char c) => c == '.' || c == '_' || char.IsLetterOrDigit(c);
 
     private static bool IsEscaped(string text, int index)
     {

@@ -8,6 +8,24 @@ public static class TextSearch
 
     public static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
 
+    public static bool IsIdentifierOrDot(char c) => IsIdentifierPart(c) || c == '.';
+
+    // The position where the type arguments before a `(` or `::` start, given the position after their closing `>`.
+    // Nested angle brackets are matched; without a matching `<` the end is returned unchanged.
+    public static int SkipTypeArguments(string text, int end)
+    {
+        var depth = 0;
+        for (var i = end - 1; i >= 0; i--)
+        {
+            if (text[i] == '>')
+                depth++;
+            else if (text[i] == '<' && --depth == 0)
+                return i;
+        }
+
+        return end;
+    }
+
     // The identifier that surrounds the given offset, or that ends right before it. Null when the offset is not on
     // a name, which is what punctuation and whitespace give.
     public static (int Start, int End)? WordAt(string text, int offset)

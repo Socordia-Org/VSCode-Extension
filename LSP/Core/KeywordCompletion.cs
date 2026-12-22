@@ -192,13 +192,12 @@ public static partial class KeywordCompletion
     {
         var start = offset;
 
-        while (start > 0 && IsIdentifierChar(text[start - 1]))
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
             start--;
 
         return text[start..offset];
     }
 
-    private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     public static bool IsInsideString(string text, int offset)
     {

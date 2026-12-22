@@ -185,7 +185,7 @@ internal static class MixinTemplateCompletion
         var trimmed = raw.TrimStart();
         if (trimmed.Length > 0)
         {
-            if (!trimmed.All(IsIdentChar))
+            if (!trimmed.All(TextSearch.IsIdentifierPart))
                 return null;
             if (!MixinTemplateCatalog.RequirementKeywords.Any(entry => entry.Label.StartsWith(trimmed, StringComparison.Ordinal)))
                 return null;
@@ -207,7 +207,7 @@ internal static class MixinTemplateCompletion
         var trimmed = raw.TrimStart();
         if (trimmed.Length > 0)
         {
-            if (!trimmed.All(IsIdentChar))
+            if (!trimmed.All(TextSearch.IsIdentifierPart))
                 return null;
             if (!MixinTemplateCatalog.TargetKinds.Any(entry => entry.Label.StartsWith(trimmed, StringComparison.Ordinal)))
                 return null;
@@ -221,14 +221,14 @@ internal static class MixinTemplateCompletion
     private static TemplateContext? ResolveDollar(string text, int offset)
     {
         var wordStart = offset;
-        while (wordStart > 0 && IsIdentChar(text[wordStart - 1]))
+        while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
             wordStart--;
 
         if (wordStart == 0 || text[wordStart - 1] != '$')
             return null;
 
         var start = wordStart - 1;
-        if (start > 0 && (IsIdentChar(text[start - 1]) || text[start - 1] == '$'))
+        if (start > 0 && (TextSearch.IsIdentifierPart(text[start - 1]) || text[start - 1] == '$'))
             return null;
 
         var end = ScanForwardIdent(text, offset);
@@ -238,7 +238,7 @@ internal static class MixinTemplateCompletion
     private static TemplateContext? ResolveTransform(string text, int offset)
     {
         var wordStart = offset;
-        while (wordStart > 0 && IsIdentChar(text[wordStart - 1]))
+        while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
             wordStart--;
 
         var before = wordStart - 1;
@@ -290,11 +290,11 @@ internal static class MixinTemplateCompletion
                 continue;
             }
 
-            if (!IsIdentChar(text[index]))
+            if (!TextSearch.IsIdentifierPart(text[index]))
                 return false;
 
             var wordStart = index;
-            while (wordStart > 0 && IsIdentChar(text[wordStart - 1]))
+            while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
                 wordStart--;
 
             if (wordStart > 0 && text[wordStart - 1] == '$')
@@ -331,7 +331,7 @@ internal static class MixinTemplateCompletion
         var trimmed = raw.TrimStart();
         if (trimmed.Length > 0)
         {
-            if (!trimmed.All(IsIdentChar))
+            if (!trimmed.All(TextSearch.IsIdentifierPart))
                 return null;
             if (!MixinTemplateCatalog.LoopOptions.Any(entry => entry.Label.StartsWith(trimmed, StringComparison.Ordinal)))
                 return null;
@@ -384,7 +384,7 @@ internal static class MixinTemplateCompletion
             return null;
 
         var end = i + 1;
-        while (i >= 0 && IsIdentChar(text[i]))
+        while (i >= 0 && TextSearch.IsIdentifierPart(text[i]))
             i--;
 
         var start = i + 1;
@@ -480,11 +480,11 @@ internal static class MixinTemplateCompletion
             }
 
             var c = text[i];
-            if (IsIdentStart(c))
+            if (TextSearch.IsIdentifierStart(c))
             {
                 var start = i;
                 i++;
-                while (i < offset && IsIdentChar(text[i]))
+                while (i < offset && TextSearch.IsIdentifierPart(text[i]))
                     i++;
 
                 if (stack.Count == 0 && !inHeader && text[start..i] == "mixin")
@@ -567,11 +567,11 @@ internal static class MixinTemplateCompletion
                 continue;
             }
 
-            if (IsIdentStart(c))
+            if (TextSearch.IsIdentifierStart(c))
             {
                 var start = i;
                 i++;
-                while (i < offset && IsIdentChar(text[i]))
+                while (i < offset && TextSearch.IsIdentifierPart(text[i]))
                     i++;
                 if (parenDepth == 0)
                 {
@@ -608,13 +608,13 @@ internal static class MixinTemplateCompletion
         }
 
         int wordStart;
-        if (offset > 0 && IsIdentChar(text[offset - 1]))
+        if (offset > 0 && TextSearch.IsIdentifierPart(text[offset - 1]))
         {
             wordStart = offset;
-            while (wordStart > 0 && IsIdentChar(text[wordStart - 1]))
+            while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
                 wordStart--;
         }
-        else if (offset < text.Length && IsIdentChar(text[offset]))
+        else if (offset < text.Length && TextSearch.IsIdentifierPart(text[offset]))
         {
             wordStart = offset;
         }
@@ -638,13 +638,13 @@ internal static class MixinTemplateCompletion
         start = end = offset;
 
         int wordStart;
-        if (offset > 0 && IsIdentChar(text[offset - 1]))
+        if (offset > 0 && TextSearch.IsIdentifierPart(text[offset - 1]))
         {
             wordStart = offset;
-            while (wordStart > 0 && IsIdentChar(text[wordStart - 1]))
+            while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
                 wordStart--;
         }
-        else if (offset < text.Length && IsIdentChar(text[offset]))
+        else if (offset < text.Length && TextSearch.IsIdentifierPart(text[offset]))
         {
             wordStart = offset;
         }
@@ -717,10 +717,10 @@ internal static class MixinTemplateCompletion
         var segmentStart = lastComma < 0 ? openParen + 1 : lastComma + 1;
 
         int wordStart;
-        if (offset > 0 && IsIdentChar(text[offset - 1]))
+        if (offset > 0 && TextSearch.IsIdentifierPart(text[offset - 1]))
         {
             wordStart = offset;
-            while (wordStart > segmentStart && IsIdentChar(text[wordStart - 1]))
+            while (wordStart > segmentStart && TextSearch.IsIdentifierPart(text[wordStart - 1]))
                 wordStart--;
         }
         else
@@ -847,13 +847,11 @@ internal static class MixinTemplateCompletion
     private static int ScanForwardIdent(string text, int offset)
     {
         var end = Math.Clamp(offset, 0, text.Length);
-        while (end < text.Length && IsIdentChar(text[end]))
+        while (end < text.Length && TextSearch.IsIdentifierPart(text[end]))
             end++;
         return end;
     }
 
-    private static bool IsIdentStart(char c) => char.IsLetter(c) || c == '_';
-    private static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_';
     private static bool IsSelectorChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '?' or '*' or '[' or ']' or ':';
 
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(string text, int start, int end)

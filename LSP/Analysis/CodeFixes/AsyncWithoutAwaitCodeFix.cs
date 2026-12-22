@@ -131,7 +131,7 @@ public sealed class AsyncWithoutAwaitCodeFix : ICodeFixProvider
 
             var beforeChar = index > 0 ? text[index - 1] : '\0';
             var afterChar = index + "async".Length < text.Length ? text[index + "async".Length] : '\0';
-            if (!IsWordChar(beforeChar) && !IsWordChar(afterChar))
+            if (!TextSearch.IsIdentifierPart(beforeChar) && !TextSearch.IsIdentifierPart(afterChar))
                 return index;
 
             limit = index - 1;
@@ -140,5 +140,4 @@ public sealed class AsyncWithoutAwaitCodeFix : ICodeFixProvider
         return -1;
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 }

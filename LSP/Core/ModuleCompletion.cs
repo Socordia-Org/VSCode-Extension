@@ -119,7 +119,7 @@ public static class ModuleCompletion
             index++;
 
         start = index;
-        while (index < line.Length && (char.IsLetterOrDigit(line[index]) || line[index] is '_' or '.'))
+        while (index < line.Length && TextSearch.IsIdentifierOrDot(line[index]))
             index++;
 
         return line[start..index];

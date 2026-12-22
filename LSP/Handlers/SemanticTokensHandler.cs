@@ -378,7 +378,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     }
 
     private static bool IsWordBoundary(string text, int index) =>
-        index < 0 || index >= text.Length || !(char.IsLetterOrDigit(text[index]) || text[index] == '_');
+        index < 0 || index >= text.Length || !TextSearch.IsIdentifierPart(text[index]);
 
     // The protocol encodes each token relative to the previous one: a line delta, then a column delta on the same line.
     private static IEnumerable<int> Encode(List<(int Line, int Character, int Length, int Type)> tokens)
