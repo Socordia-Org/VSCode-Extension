@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
+using Socordia.Semantics.Binding;
 
 namespace Socordia.LSP.Handlers;
 
@@ -74,27 +75,13 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
     private static bool FitsNamed(FunctionSignature signature, NamedArgumentCallInfo info)
     {
-        var names = signature.ParameterNames;
-        if (info.PositionalCount > names.Count)
-            return false;
-
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < info.PositionalCount; i++)
-            used.Add(names[i]);
-
-        foreach (var name in info.NamedArguments)
-        {
-            if (!names.Contains(name) || !used.Add(name))
-                return false;
-        }
-
+        var argumentNames = new List<string?>(info.PositionalCount + info.NamedArguments.Count + 1);
+        argumentNames.AddRange(Enumerable.Repeat<string?>(null, info.PositionalCount));
+        argumentNames.AddRange(info.NamedArguments);
         if (info.CurrentNamedArgument is { } current)
-        {
-            if (!names.Contains(current) || !used.Add(current))
-                return false;
-        }
+            argumentNames.Add(current);
 
-        return true;
+        return ArgumentBinder.TryBindNames(signature.ParameterNames, argumentNames, out _, out _);
     }
 
     private static int ActiveParameterIn(FunctionSignature signature, NamedArgumentCallInfo? info, int fallback)
@@ -105,23 +92,21 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var names = signature.ParameterNames;
         if (info.CurrentNamedArgument is { } current)
         {
-            for (var i = 0; i < names.Count; i++)
-                if (names[i] == current)
-                    return i;
-            return fallback;
+            var index = names.ToList().IndexOf(current);
+            return index >= 0 ? index : fallback;
         }
 
         if (!info.AtArgumentNamePosition)
             return fallback;
 
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < info.PositionalCount && i < names.Count; i++)
-            used.Add(names[i]);
-        foreach (var name in info.NamedArguments)
-            used.Add(name);
+        var argumentNames = new List<string?>(info.PositionalCount + info.NamedArguments.Count);
+        argumentNames.AddRange(Enumerable.Repeat<string?>(null, info.PositionalCount));
+        argumentNames.AddRange(info.NamedArguments);
+        ArgumentBinder.TryBindNames(names, argumentNames, out var binding, out _);
 
+        var used = binding.ParameterOf.Where(index => index >= 0).ToHashSet();
         for (var i = 0; i < names.Count; i++)
-            if (!used.Contains(names[i]))
+            if (!used.Contains(i))
                 return i;
 
         return fallback;

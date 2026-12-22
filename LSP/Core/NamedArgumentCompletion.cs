@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Handlers;
+using Socordia.Semantics.Binding;
 
 namespace Socordia.LSP.Core;
 
@@ -368,19 +369,14 @@ public static class NamedArgumentCompletion
     private static List<string>? FreeNames(FunctionSignature signature, NamedArgumentCallInfo info)
     {
         var parameters = signature.ParameterNames;
-        if (info.PositionalCount > parameters.Count)
+        var argumentNames = new List<string?>(info.PositionalCount + info.NamedArguments.Count);
+        argumentNames.AddRange(Enumerable.Repeat<string?>(null, info.PositionalCount));
+        argumentNames.AddRange(info.NamedArguments);
+
+        if (!ArgumentBinder.TryBindNames(parameters, argumentNames, out var binding, out _))
             return null;
 
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < info.PositionalCount; i++)
-            used.Add(parameters[i]);
-
-        foreach (var name in info.NamedArguments)
-        {
-            if (!parameters.Contains(name) || !used.Add(name))
-                return null;
-        }
-
-        return parameters.Where(name => !used.Contains(name)).ToList();
+        var used = binding.ParameterOf.Where(index => index >= 0).ToHashSet();
+        return parameters.Where((_, index) => !used.Contains(index)).ToList();
     }
 }
