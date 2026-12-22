@@ -84,6 +84,16 @@ public class ModuleNamesTests
         Assert.Equal(("C", true), imports[1]);
     }
 
+    [Fact]
+    public void ExpandImport_AddsOnlyNamespacesBelowAWildcard()
+    {
+        string[] known = ["Lib", "Lib.Sub", "Library", "Other"];
+
+        Assert.Equal(["Lib"], ModuleNames.Expand(("Lib", false), known));
+        Assert.Equal(["Lib", "Lib.Sub"], ModuleNames.Expand(("Lib", true), known));
+        Assert.Empty(ModuleNames.Expand(("", true), known));
+    }
+
     // `System` is imported implicitly, so a document without an import still reaches its names.
     [Fact]
     public void SystemIsAlwaysImported()
