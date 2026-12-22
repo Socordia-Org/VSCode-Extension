@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
 
@@ -801,25 +802,8 @@ public static class GenericTypeCompletion
         }
     }
 
-    private static Type? PrimitiveClrType(string name) => name switch
-    {
-        "i8" => typeof(sbyte),
-        "u8" => typeof(byte),
-        "i16" => typeof(short),
-        "u16" => typeof(ushort),
-        "i32" => typeof(int),
-        "u32" => typeof(uint),
-        "i64" => typeof(long),
-        "u64" => typeof(ulong),
-        "f16" => typeof(Half),
-        "f32" => typeof(float),
-        "f64" => typeof(double),
-        "char" => typeof(char),
-        "bool" => typeof(bool),
-        "string" => typeof(string),
-        "obj" => typeof(object),
-        _ => null
-    };
+    private static Type? PrimitiveClrType(string name) =>
+        PrimitiveTypeNames.TryGetClrType(name, out var type) ? type : null;
 
     private static string SimpleName(string? typeName)
     {

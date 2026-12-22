@@ -5,6 +5,7 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
 
@@ -306,23 +307,7 @@ public static class SpreadCompletion
         return inferred;
     }
 
-    private static string? LiteralType(LiteralNode literal) => literal.Value switch
-    {
-        true or false => "bool",
-        byte => "u8",
-        sbyte => "i8",
-        short => "i16",
-        ushort => "u16",
-        int => "i32",
-        uint => "u32",
-        long => "i64",
-        ulong => "u64",
-        float => "f32",
-        double => "f64",
-        string => "string",
-        char => "char",
-        _ => null
-    };
+    private static string? LiteralType(LiteralNode literal) => PrimitiveTypeNames.NameOfValue(literal.Value);
 
     private static string? SequenceElementType(TypeName? type) => type switch
     {
