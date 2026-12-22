@@ -374,7 +374,7 @@ public static class GenericTypeCompletion
         if (string.IsNullOrEmpty(context.Qualifier))
             return null;
 
-        var simpleType = SimpleName(context.Qualifier);
+        var simpleType = NameText.SimpleTypeName(context.Qualifier);
         var types = Socordia.LSP.Utils.LibraryTypesNamed(simpleType, assemblies);
         var exact = types.FirstOrDefault(type => FullNameMatches(type, context.Qualifier));
         IEnumerable<Type> candidates = exact is null ? types : [exact];
@@ -502,7 +502,7 @@ public static class GenericTypeCompletion
 
         var constructors = type.Children.OfType<ConstructorDefinition>().Concat(
             units.SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-                .Where(implementation => SimpleName(implementation.Target.ToString()) == type.Name)
+                .Where(implementation => NameText.SimpleTypeName(implementation.Target.ToString()) == type.Name)
                 .SelectMany(implementation => implementation.Members.OfType<ConstructorDefinition>()))
             .ToList();
 
@@ -533,7 +533,7 @@ public static class GenericTypeCompletion
 
         foreach (var candidate in candidates)
         {
-            var name = SimpleName(candidate.ToString());
+            var name = NameText.SimpleTypeName(candidate.ToString());
             var declaration = units.SelectMany(unit => unit.Declarations.Children.OfType<ClassDeclaration>())
                 .FirstOrDefault(declaration => declaration.Name == name);
             if (declaration is not null && declaration is not InterfaceDeclaration)
@@ -563,7 +563,7 @@ public static class GenericTypeCompletion
         if (typeNode is null)
             return true;
 
-        var name = SimpleName(typeNode.ToString());
+        var name = NameText.SimpleTypeName(typeNode.ToString());
         if (name is "string" or "obj" or "String" or "Object" or "none")
             return false;
 
@@ -663,7 +663,7 @@ public static class GenericTypeCompletion
             case GenericConstraintKind.Default:
                 return true;
             case GenericConstraintKind.Type when constraint.Type is not null:
-                var simple = SimpleName(constraint.Type.ToString());
+                var simple = NameText.SimpleTypeName(constraint.Type.ToString());
                 if (target.TypeParameters.Contains(simple))
                     return SatisfiesSourceParameter(candidate, target, simple, units, visited);
 
@@ -765,7 +765,7 @@ public static class GenericTypeCompletion
 
         foreach (var implementation in type.Implementations)
         {
-            var name = SimpleName(implementation.ToString());
+            var name = NameText.SimpleTypeName(implementation.ToString());
             if (name.Length == 0)
                 continue;
 
@@ -778,7 +778,7 @@ public static class GenericTypeCompletion
 
         if (type.BaseType is not null)
         {
-            var name = SimpleName(type.BaseType.ToString());
+            var name = NameText.SimpleTypeName(type.BaseType.ToString());
             if (name.Length > 0)
             {
                 names.Add(name);
@@ -802,16 +802,4 @@ public static class GenericTypeCompletion
 
     private static Type? PrimitiveClrType(string name) =>
         PrimitiveTypeNames.TryGetClrType(name, out var type) ? type : null;
-
-    private static string SimpleName(string? typeName)
-    {
-        if (string.IsNullOrWhiteSpace(typeName))
-            return string.Empty;
-
-        var name = NameText.WithoutTypeArguments(typeName.Trim());
-        var colon = name.LastIndexOf("::", StringComparison.Ordinal);
-        if (colon >= 0)
-            name = name[(colon + 2)..];
-        return NameText.LastSegment(name).Trim();
-    }
 }

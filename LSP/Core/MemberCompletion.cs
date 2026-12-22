@@ -385,26 +385,17 @@ public static class MemberCompletion
     // The document that declares a source type with that name, which decides whether it is a source or foreign type.
     private static CompilationUnit? TypeUnitOf(IReadOnlyList<CompilationUnit> units, string typeName)
     {
-        var simple = SimpleTypeName(typeName);
+        var simple = NameText.SimpleTypeName(typeName);
         return units.FirstOrDefault(unit => unit.Declarations.Children.OfType<Declaration>()
             .Any(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == simple));
     }
 
     private static Declaration? FindType(IReadOnlyList<CompilationUnit> units, string name)
     {
-        var simple = SimpleTypeName(name);
+        var simple = NameText.SimpleTypeName(name);
         return units
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>())
             .FirstOrDefault(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == simple);
     }
 
-    private static string SimpleTypeName(string typeName)
-    {
-        var withoutArguments = typeName;
-        var open = withoutArguments.IndexOf('<');
-        if (open >= 0)
-            withoutArguments = withoutArguments[..open].TrimEnd();
-
-        return NameText.LastSegment(withoutArguments);
-    }
 }
