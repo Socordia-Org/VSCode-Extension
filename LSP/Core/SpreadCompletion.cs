@@ -5,7 +5,6 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
-using Socordia.Semantics.Binding;
 using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
@@ -338,7 +337,7 @@ public static class SpreadCompletion
             return null;
 
         var name = text[..open].Trim();
-        var simpleName = TypeNameSyntax.LastSegment(name);
+        var simpleName = NameText.LastSegment(name);
         if (simpleName != "IEnumerable")
             return null;
 

@@ -9,7 +9,6 @@ using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
 using Socordia.Semantics;
-using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
 using SymbolKind = Socordia.Semantics.Symbols.SymbolKind;
@@ -308,7 +307,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     {
         var path = ModuleNames.PathOf(left);
 
-        return path.Length == 0 ? null : TypeNameSyntax.LastSegment(path);
+        return path.Length == 0 ? null : NameText.LastSegment(path);
     }
 
     // The names the document declares and the way the editor shows them: a type reads as `class`, a function and a

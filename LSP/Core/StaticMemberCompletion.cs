@@ -4,7 +4,6 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Semantics;
-using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
 
@@ -52,7 +51,7 @@ public static partial class StaticMemberCompletion
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
             .Where(implementation => implementation.Target.ToString() == typeName
-                                      || TypeNameSyntax.LastSegment(implementation.Target.ToString()) == type.Name)
+                                      || NameText.LastSegment(implementation.Target.ToString()) == type.Name)
             .SelectMany(implementation => implementation.Members.OfType<Declaration>());
 
         var members = type.Children
@@ -104,7 +103,7 @@ public static partial class StaticMemberCompletion
     // and the last segment is what the index knows the type by.
     private static IEnumerable<CompletionItem> LibraryStaticMembers(SemanticModel model, string typeName)
     {
-        var type = model.ResolveName(null, TypeNameSyntax.LastSegment(typeName)).Symbol;
+        var type = model.ResolveName(null, NameText.LastSegment(typeName)).Symbol;
         if (type is not { Kind: Socordia.Semantics.Symbols.SymbolKind.Type, Type: { } typeSymbol })
             return [];
 
@@ -129,7 +128,7 @@ public static partial class StaticMemberCompletion
     // last segment is what the library index knows the type by.
     private static IEnumerable<CompletionItem> LibraryStaticMembers(string typeName, IEnumerable<string> assemblies)
     {
-        var members = Utils.MembersOf(TypeNameSyntax.LastSegment(typeName), assemblies);
+        var members = Utils.MembersOf(NameText.LastSegment(typeName), assemblies);
         if (members is null)
             return [];
 

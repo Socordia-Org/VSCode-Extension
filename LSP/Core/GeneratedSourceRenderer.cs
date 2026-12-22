@@ -1,6 +1,6 @@
 using System.Text;
 using OmniSharp.Extensions.LanguageServer.Protocol;
-using Socordia.Semantics.Binding;
+using Socordia.CodeAnalysis.AST;
 
 namespace Socordia.LSP.Core;
 
@@ -65,7 +65,7 @@ public static class GeneratedSourceRenderer
         // simple name the generated code uses, so the last segment finds the target when the whole name misses.
         if (sources.Count == 0)
         {
-            var lastSegment = TypeNameSyntax.LastSegment(target);
+            var lastSegment = NameText.LastSegment(target);
             sources = mixins.GeneratedSources.Where(source => source.Target == lastSegment).ToList();
         }
 
