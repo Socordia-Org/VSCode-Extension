@@ -342,7 +342,7 @@ public static class GenericTypeCompletion
             .FirstOrDefault(mixin => mixin.Name == context.Name);
 
     private static FunctionDefinition? FindSourceFunction(Context context, IReadOnlyList<CompilationUnit> units) =>
-        units.SelectMany(unit => Descendants(unit.Declarations).OfType<FunctionDefinition>())
+        units.SelectMany(unit => AstTraversal.Descendants(unit.Declarations).OfType<FunctionDefinition>())
             .FirstOrDefault(function => function.Signature.Name.Name == context.Name
                                         && function.Signature.TypeParameters.Count > context.ArgumentIndex);
 
@@ -813,15 +813,5 @@ public static class GenericTypeCompletion
         if (colon >= 0)
             name = name[(colon + 2)..];
         return NameText.LastSegment(name).Trim();
-    }
-
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
     }
 }

@@ -188,7 +188,7 @@ public static class SpreadCompletion
         if (index < 0)
             return null;
 
-        var functions = Descendants(unit.Declarations)
+        var functions = AstTraversal.DescendantsAndSelf(unit.Declarations)
             .OfType<FunctionDefinition>()
             .Where(function => function.Signature.Name.Name == call.Callee.Name)
             .ToList();
@@ -210,17 +210,6 @@ public static class SpreadCompletion
             .ToList();
 
         return distinct.Count == 1 ? types[0] : null;
-    }
-
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        yield return node;
-
-        foreach (var child in node.Children)
-        {
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
     }
 
     private static string? SequenceElementTypeOf(Declaration declaration) => declaration switch

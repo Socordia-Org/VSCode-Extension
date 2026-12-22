@@ -173,7 +173,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         HashSet<string> libraryTypes = new(StringComparer.Ordinal);
 
-        foreach (var node in Descendants(buffer.Declarations))
+        foreach (var node in AstTraversal.Descendants(buffer.Declarations))
         {
             // The `includes` clause keeps its names in a list of its own, not among the children of the declaration, so
             // a mixin of a library is reached through the declaration that includes it.
@@ -207,7 +207,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
                 libraryTypes.Add(name);
         }
 
-        foreach (var access in Descendants(buffer.Declarations).OfType<BinaryOperatorExpression>())
+        foreach (var access in AstTraversal.Descendants(buffer.Declarations).OfType<BinaryOperatorExpression>())
         {
             if (access.Operator is not ("." or "::"))
                 continue;
@@ -229,7 +229,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         if (imports.Count > 0 && assemblies.Count > 0)
         {
-            foreach (var call in Descendants(buffer.Declarations).OfType<CallExpression>())
+            foreach (var call in AstTraversal.Descendants(buffer.Declarations).OfType<CallExpression>())
             {
                 // A member is handled above; here only a name that stands on its own is left.
                 if (call.Parent is BinaryOperatorExpression { Operator: "." or "::" } access
@@ -269,14 +269,14 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
         // `yield` introduces a suspension point of an iterator. Painting it keeps the keyword's color even where a
         // surrounding name or macro template would otherwise take it.
-        foreach (var statement in Descendants(buffer.Declarations).OfType<YieldStatement>())
+        foreach (var statement in AstTraversal.Descendants(buffer.Declarations).OfType<YieldStatement>())
         {
             if (statement.Span is { } span)
                 AddKeyword(span.Start, "yield", KeywordToken);
         }
 
         // `unit` in a type position, as in `x: unit A`, is the unit type and not the `unit` declaration keyword.
-        foreach (var unitType in Descendants(buffer.Declarations).OfType<UnitTypeName>())
+        foreach (var unitType in AstTraversal.Descendants(buffer.Declarations).OfType<UnitTypeName>())
         {
             if (unitType.Span is not { } span)
                 continue;
@@ -293,7 +293,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     // The mixins the `includes` clauses of the document name, with the offset of the name. They hang off the
     // declaration in a list of their own, so the walk over the children does not reach them.
     private static IEnumerable<(string Name, int Start)> IncludedMixins(CompilationUnit unit) =>
-        Descendants(unit.Declarations)
+        AstTraversal.Descendants(unit.Declarations)
             .SelectMany(node => node switch
             {
                 ClassDeclaration type => type.Includes,
@@ -337,20 +337,6 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             or DelegateDeclaration or TypeAliasDeclaration or BitFieldDeclaration or MixinDeclaration => ClassToken,
         _ => null
     };
-
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child is null)
-                continue;
-
-            yield return child;
-
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
-    }
 
     // Finds a whole-word match of the name between the given offsets, so `len` does not match inside `length`.
     private static int? FindWord(string text, string name, int from, int limit)
