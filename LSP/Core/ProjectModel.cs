@@ -48,7 +48,14 @@ public sealed class ProjectModel
                 !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file), model._nuGetRoot);
+            try
+            {
+                model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file), model._nuGetRoot);
+            }
+            catch (Exception exception) when (exception is System.Xml.XmlException or IOException or UnauthorizedAccessException)
+            {
+                // A project file that cannot be read is skipped, so one broken file does not hide the others.
+            }
         }
 
         return model;

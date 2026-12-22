@@ -1,8 +1,9 @@
-using System.Collections.Concurrent;
-using System.Reflection;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -13,9 +14,6 @@ public sealed record UnitInfo(string Name, string? Namespace, bool IsGroup, stri
 // visible documents and from unit types in referenced assemblies, which carry a MeasureAttribute.
 public static class UnitCompletion
 {
-    private static readonly ConcurrentDictionary<string, (DateTime Stamp, IReadOnlyList<UnitInfo> Items)> Cache =
-        new(StringComparer.OrdinalIgnoreCase);
-
     // True when the caret sits after the `unit` keyword in a position where a type name is expected, such as
     // `x: unit |`, `-> unit |`, `as unit |`, or `Box<unit |`.
     public static bool IsUnitTypePosition(string text, int offset)
@@ -55,8 +53,11 @@ public static class UnitCompletion
     }
 
     public static IEnumerable<CompletionItem> GetItems(CompilationUnit current, IEnumerable<CompilationUnit> units,
-        IEnumerable<string> assemblies)
+        IEnumerable<string> assemblies, SemanticModel? model = null)
     {
+        if (model is not null)
+            return model.GetUnits().Select(ToCandidate).DistinctBy(unit => unit.Name).Select(ToItem);
+
         var currentModule = ModuleNames.Of(current);
         var all = units.ToList();
         var imports = ModuleNames.ImportedModules(current, all, assemblies);
@@ -65,8 +66,9 @@ public static class UnitCompletion
             .Where(unit => FunctionCatalog.IsVisible(current, unit, currentModule, imports))
             .SelectMany(unit => SourceUnits(unit, ModuleNames.Of(unit)));
 
-        var library = FromAssemblies(assemblies)
-            .Where(unit => IsVisible(unit.Namespace, currentModule, imports));
+        var library = LibraryIndex.UnitTypes(assemblies, includeImplicit: false)
+            .Where(unit => IsVisible(unit.Namespace, currentModule, imports))
+            .Select(unit => new UnitInfo(unit.Name, unit.Namespace, unit.IsGroup, unit.Declaration));
 
         return source
             .Concat(library)
@@ -74,6 +76,9 @@ public static class UnitCompletion
             .OrderBy(unit => unit.Name, StringComparer.Ordinal)
             .Select(ToItem);
     }
+
+    private static UnitInfo ToCandidate(UnitCandidate unit) =>
+        new(unit.Name, unit.Namespace, unit.IsGroup, unit.Declaration);
 
     private static IEnumerable<UnitInfo> SourceUnits(CompilationUnit unit, string? module)
     {
@@ -91,71 +96,6 @@ public static class UnitCompletion
                         $"unit_group {group.Name} of {group.UnderlyingType}");
                     break;
             }
-        }
-    }
-
-    private static IEnumerable<UnitInfo> FromAssemblies(IEnumerable<string> assemblies)
-    {
-        foreach (var path in assemblies.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!File.Exists(path))
-                continue;
-
-            foreach (var unit in ReadAssembly(path))
-                yield return unit;
-        }
-    }
-
-    private static IReadOnlyList<UnitInfo> ReadAssembly(string path)
-    {
-        DateTime stamp;
-        try
-        {
-            stamp = File.GetLastWriteTimeUtc(path);
-        }
-        catch (Exception)
-        {
-            return [];
-        }
-
-        if (Cache.TryGetValue(path, out var cached) && cached.Stamp == stamp)
-            return cached.Items;
-
-        var items = new List<UnitInfo>();
-        try
-        {
-            var assembly = Assembly.LoadFrom(path);
-
-            foreach (var type in ExportedTypes(assembly))
-            {
-                if (!type.GetCustomAttributesData().Any(attribute =>
-                        attribute.AttributeType.FullName == "Socordia.Core.CompilerService.MeasureAttribute"))
-                    continue;
-
-                var name = type.GetField("Name", BindingFlags.Public | BindingFlags.Static)
-                    ?.GetRawConstantValue() as string ?? type.Name;
-
-                items.Add(new UnitInfo(name, type.Namespace, false, $"unit {name}"));
-            }
-        }
-        catch (Exception)
-        {
-            // A library that cannot load contributes no units, but must not stop completion.
-        }
-
-        Cache[path] = (stamp, items);
-        return items;
-    }
-
-    private static IEnumerable<Type> ExportedTypes(Assembly assembly)
-    {
-        try
-        {
-            return assembly.GetExportedTypes();
-        }
-        catch (ReflectionTypeLoadException exception)
-        {
-            return exception.Types.OfType<Type>();
         }
     }
 

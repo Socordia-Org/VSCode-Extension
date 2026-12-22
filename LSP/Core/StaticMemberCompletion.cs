@@ -3,6 +3,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -28,14 +31,16 @@ public static partial class StaticMemberCompletion
     }
 
     public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
-        string typeName, IEnumerable<string>? assemblies = null)
+        string typeName, IEnumerable<string>? assemblies = null, SemanticModel? model = null)
     {
         var type = FindType(units, current, typeName);
 
         // A type of a referenced library, such as System.Console, is not declared in an open document, so its static
         // members come from the library's metadata.
         if (type is null)
-            return LibraryStaticMembers(typeName, assemblies ?? []);
+            return model is not null
+                ? LibraryStaticMembers(model, typeName)
+                : LibraryStaticMembers(typeName, assemblies ?? []);
 
         // The module of the type's own document is what the static member belongs to.
         var typeUnit = units.FirstOrDefault(unit => unit.Declarations.Children.Contains(type));
@@ -91,6 +96,31 @@ public static partial class StaticMemberCompletion
 
         return members
             .DistinctBy(item => (item.Label, item.Detail))
+            .OrderBy(item => item.Label, StringComparer.Ordinal);
+    }
+
+    // The static members of a library type from the semantic model. The type name may be written with its namespace,
+    // and the last segment is what the index knows the type by.
+    private static IEnumerable<CompletionItem> LibraryStaticMembers(SemanticModel model, string typeName)
+    {
+        var type = model.ResolveName(null, LastSegment(typeName)).Symbol;
+        if (type is not { Kind: Socordia.Semantics.Symbols.SymbolKind.Type, Type: { } typeSymbol })
+            return [];
+
+        return model.GetMembers(typeSymbol, MemberAccessKind.Static).Members
+            .Select(member => new CompletionItem
+            {
+                Label = member.Name,
+                Kind = member.Kind switch
+                {
+                    Socordia.Semantics.Symbols.SymbolKind.Method => CompletionItemKind.Method,
+                    Socordia.Semantics.Symbols.SymbolKind.Property => CompletionItemKind.Property,
+                    _ => CompletionItemKind.Field
+                },
+                Detail = "static",
+                LabelDetails = new CompletionItemLabelDetails { Description = typeName }
+            })
+            .DistinctBy(item => item.Label)
             .OrderBy(item => item.Label, StringComparer.Ordinal);
     }
 

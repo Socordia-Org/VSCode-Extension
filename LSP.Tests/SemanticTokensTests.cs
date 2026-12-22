@@ -75,7 +75,7 @@ public class SemanticTokensTests : IDisposable
 
         var workspace = new Workspace(buffers);
 
-        var data = new SemanticTokensHandler(buffers, workspace, new SymbolResolver(buffers, workspace))
+        var data = new SemanticTokensHandler(buffers, workspace)
             .Handle(
                 new SemanticTokensParams
                 {

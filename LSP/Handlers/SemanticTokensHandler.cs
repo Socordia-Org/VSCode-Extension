@@ -8,10 +8,14 @@ using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
+using SymbolKind = Socordia.Semantics.Symbols.SymbolKind;
 
 namespace Socordia.LSP.Handlers;
 
-public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace, SymbolResolver resolver) : SemanticTokensFullHandlerBase
+public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace) : SemanticTokensFullHandlerBase
 {
     // The token types the server reports. Their order is part of the legend, so the indexes below must match it.
     public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property"];
@@ -31,26 +35,6 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         "none", "decimal", "SELF"
     };
 
-    // The runtime type a primitive stands for, so `text.ToUpper()` finds the members of `System.String`.
-    private static readonly Dictionary<string, string> RuntimeTypeNames = new(StringComparer.Ordinal)
-    {
-        ["i8"] = "SByte",
-        ["u8"] = "Byte",
-        ["i16"] = "Int16",
-        ["u16"] = "UInt16",
-        ["i32"] = "Int32",
-        ["u32"] = "UInt32",
-        ["i64"] = "Int64",
-        ["u64"] = "UInt64",
-        ["f16"] = "Half",
-        ["f32"] = "Single",
-        ["f64"] = "Double",
-        ["char"] = "Char",
-        ["string"] = "String",
-        ["bool"] = "Boolean",
-        ["obj"] = "Object"
-    };
-
     public override Task<SemanticTokens?> Handle(SemanticTokensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
@@ -59,6 +43,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         if (buffer is null)
             return Task.FromResult<SemanticTokens?>(null);
 
+        var model = new WorkspaceSemanticModel(workspace).ModelFor(buffer);
         var text = buffer.Document.Text;
         var tokens = new List<(int Line, int Character, int Length, int Type)>();
 
@@ -141,60 +126,48 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         }
 
         // A name that no open document declares can still be a type of a referenced library, and a call on it a member
-        // of that type. Without this, `JsonConvert::SerializeObject(...)` would keep the color of a local variable.
+        // of that type. The semantic model resolves the type and asks it for its members.
         var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
 
         // An identifier inside an expression often carries no span of its own, so a member is painted where its name
-        // stands in the text, the same way a name of the document is. Only names the library really declares reach
-        // these sets, so an unknown name keeps the color of the grammar.
+        // stands in the text, the same way a name of the document is. Only members reflected from a library reach
+        // these sets, so a source member and an unknown name keep the color they already have.
         HashSet<string> libraryMembers = new(StringComparer.Ordinal);
         HashSet<string> libraryValues = new(StringComparer.Ordinal);
 
-        void PaintLibraryCall(BinaryOperatorExpression access, CallExpression call)
+        TypeSymbol? ReceiverTypeOf(BinaryOperatorExpression access)
         {
-            // `new` is a keyword of the language, not a name of the library.
-            if (call.Callee.Name == "new")
-                return;
-
-            // `Type::Method(...)` calls a static member of a type of the library, which may be named by a qualified path.
-            if (access.Operator == "::" && TypeNameOf(access.Left) is { } type
-                && !locallyDeclared.ContainsKey(type)
-                && Utils.MembersOf(type, assemblies) is { } statics
-                && statics.StaticMethods.Contains(call.Callee.Name))
+            if (access.Operator == "::")
             {
-                libraryMembers.Add(call.Callee.Name);
-                return;
+                if (TypeNameOf(access.Left) is not { } type)
+                    return null;
+
+                return model.ResolveName(access.Left, type).Symbol?.Type;
             }
 
-            // `receiver.Method(...)`: the type of the receiver decides whether a library declares the member. A type
-            // of the document owns its members, which the declarations above already painted.
-            if (access.Operator == "." && resolver.TypeOf(access.Left, buffer) is { } receiver
-                && !locallyDeclared.ContainsKey(receiver)
-                && Utils.MembersOf(RuntimeTypeNames.GetValueOrDefault(receiver, receiver), assemblies) is { } members
-                && members.InstanceMethods.Contains(call.Callee.Name))
-            {
-                libraryMembers.Add(call.Callee.Name);
-            }
+            return model.GetTypeInfo(access.Left).Type;
         }
 
-        // `receiver.Value` and `Type::Value` read a property or a field of a library type.
-        void PaintLibraryValue(BinaryOperatorExpression access, Identifier value)
+        void PaintLibraryMember(BinaryOperatorExpression access, string name, bool isCall)
         {
-            if (access.Operator == "::" && TypeNameOf(access.Left) is { } type
-                && !locallyDeclared.ContainsKey(type)
-                && Utils.MembersOf(type, assemblies) is { } statics
-                && statics.StaticValues.Contains(value.Name))
-            {
-                libraryValues.Add(value.Name);
+            // `new` is a keyword of the language, not a name of the library.
+            if (isCall && name == "new")
                 return;
-            }
 
-            if (access.Operator == "." && resolver.TypeOf(access.Left, buffer) is { } receiver
-                && !locallyDeclared.ContainsKey(receiver)
-                && Utils.MembersOf(RuntimeTypeNames.GetValueOrDefault(receiver, receiver), assemblies) is { } members
-                && members.InstanceValues.Contains(value.Name))
+            var receiver = ReceiverTypeOf(access);
+            if (receiver is null)
+                return;
+
+            var kind = access.Operator == "::" ? MemberAccessKind.Static : MemberAccessKind.Instance;
+            var members = model.GetMembers(receiver, kind).Members
+                .Where(member => member.Name == name && member.Declaration is null);
+
+            foreach (var member in members)
             {
-                libraryValues.Add(value.Name);
+                if (isCall && member.Kind == SymbolKind.Method)
+                    libraryMembers.Add(name);
+                else if (!isCall && member.Kind is SymbolKind.Property or SymbolKind.Field)
+                    libraryValues.Add(name);
             }
         }
 
@@ -218,7 +191,8 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
                 if (LanguageTypes.Contains(name) || locallyDeclared.ContainsKey(name))
                     continue;
 
-                if (!Utils.DeclaresType(name, assemblies))
+                var symbol = model.ResolveName(node, name).Symbol;
+                if (symbol is not { Kind: SymbolKind.Type, Type: { Kind: not TypeSymbolKind.Primitive and not TypeSymbolKind.Unknown } })
                     continue;
 
                 libraryTypes.Add(name);
@@ -241,10 +215,10 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             switch (access.Right)
             {
                 case CallExpression call:
-                    PaintLibraryCall(access, call);
+                    PaintLibraryMember(access, call.Callee.Name, isCall: true);
                     break;
                 case Identifier value:
-                    PaintLibraryValue(access, value);
+                    PaintLibraryMember(access, value.Name, isCall: false);
                     break;
             }
         }
@@ -266,8 +240,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
                     freeFunctions.Add(call.Callee.Name);
             }
 
-            freeFunctions.RemoveWhere(name => !PrintAlias.IsAlias(name)
-                                              && !FunctionCatalog.FromAssemblies(assemblies, imports, name).Any());
+            freeFunctions.RemoveWhere(name => !model.GetFunctionOverloads(name, imports).Any());
         }
 
         foreach (var name in libraryTypes)

@@ -3,6 +3,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.Core.CompilerService;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -57,10 +60,21 @@ public static class MixinCompletion
     // documents wins over one of a library with the same name, because the compiler expands that one. After a type
     // name (`headerKeyword` set) the item also writes the `includes` keyword in front of the mixin.
     public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, IEnumerable<AstNode> enclosing,
-        IEnumerable<string> assemblies, string? headerKeyword = null)
+        IEnumerable<string> assemblies, string? headerKeyword = null, SemanticModel? model = null)
     {
         var kind = headerKeyword ?? KindOf(enclosing);
         var items = new Dictionary<string, CompletionItem>(StringComparer.Ordinal);
+
+        if (model is not null)
+        {
+            foreach (var mixin in model.GetMixins())
+            {
+                if (Fits(mixin.Kinds, kind))
+                    items[mixin.Name] = ToItem(mixin.Name, mixin.Kinds, mixin.Namespace, headerKeyword is not null);
+            }
+
+            return items.Values.OrderBy(item => item.Label, StringComparer.Ordinal);
+        }
 
         foreach (var mixin in units.SelectMany(unit => unit.Declarations.Children.OfType<MixinDeclaration>()))
         {

@@ -21,6 +21,9 @@ public class InlayHintHandler(BufferManager bufferManager, Workspace workspace, 
         if (buffer is null || !settings.VariableTypeHints)
             return Task.FromResult<InlayHintContainer?>(new InlayHintContainer());
 
+        _ = resolver;
+        var model = new WorkspaceSemanticModel(workspace).ModelFor(buffer);
+
         InlayHint[] hints =
         [
             .. buffer.Declarations.ThisAndDescendents
@@ -29,7 +32,7 @@ public class InlayHintHandler(BufferManager bufferManager, Workspace workspace, 
                 .Select(variable => new
                 {
                     Variable = variable,
-                    Type = resolver.TypeOf(variable.Initializer, buffer),
+                    Type = model.GetTypeInfo(variable.Initializer).Display,
                     Span = workspace.SpanOfName(buffer, variable, variable.Name)
                 })
                 .Where(entry => entry.Type is not null && entry.Span is not null)

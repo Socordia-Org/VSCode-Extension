@@ -29,35 +29,13 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         var receiver = ReceiverBefore(buffer.Document.Text, calleeStart);
 
-        // Every overload of the callee, from the open documents and from the imported modules of referenced
-        // libraries. A member call resolves the overloads through the type of its receiver. `print` and `println`
-        // are compiler aliases of the `System.Console` methods, so they show those overloads.
-        IEnumerable<FunctionSignature> freeOverloads = receiver is null && PrintAlias.SignaturesOf(callee) is { Count: > 0 } alias
-            ? alias
-            : FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), callee)
-                .Concat(FunctionCatalog.FromAssemblies(
-                    workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), callee));
-
-        var freeOverloadList = freeOverloads
-            .DistinctBy(signature => (signature.Detail, signature.Module))
-            .ToList();
-        List<FunctionSignature> memberOverloads = receiver is null
-            ? []
-            : MemberCompletion.GetFunctionOverloads(receiver, NodesAt(buffer.Declarations, offset),
-                    bufferManager.GetBuffers(), offset, callee)
-                .DistinctBy(signature => (signature.Detail, signature.Module))
-                .ToList();
-
-        // `Cache<i32>::new(...)` calls a constructor of the type before `::`, and its type arguments are not part of the name.
-        var constructorOverloads = memberOverloads.Count > 0 || receiver is not null
-            ? []
-            : TypeBeforeConstructorCall(buffer.Document.Text, calleeStart) is { } typeName
-                ? ConstructorOverloads(typeName, buffer)
-                : [];
-
-        var overloads = memberOverloads.Count > 0 ? memberOverloads
-            : constructorOverloads.Count > 0 ? constructorOverloads
-            : freeOverloadList;
+        // Every overload of the callee is read from the shared semantic model. A member call resolves through the
+        // receiver's type, `Type::new(...)` through the type's constructors, and a free call through the visible
+        // functions and compiler aliases. Library metadata is the fallback where the semantic index has no entry.
+        var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
+        var constructorType = receiver is null ? TypeBeforeConstructorCall(buffer.Document.Text, calleeStart) : null;
+        var overloads = SemanticOverloads.ForCall(bufferManager, workspace, buffer, assemblies, offset, callee,
+            receiver, constructorType);
 
         if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);
@@ -222,20 +200,6 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         return start < end ? text[start..end] : null;
     }
 
-    // The constructors of a type named before `::`: the open documents first, then the types of the referenced libraries.
-    private List<FunctionSignature> ConstructorOverloads(string typeName, Socordia.CodeAnalysis.AST.CompilationUnit buffer)
-    {
-        var fromDocuments = MemberCompletion.GetConstructorOverloads(typeName, bufferManager.GetBuffers()).ToList();
-        if (fromDocuments.Count > 0)
-            return fromDocuments;
-
-        var assemblies = workspace.AssembliesFor(buffer.Document.Name);
-        return Socordia.LSP.Utils.LibraryTypesNamed(typeName, assemblies)
-            .Where(type => type.GetConstructors().Length > 0)
-            .SelectMany(type => FunctionCatalog.ConstructorsOf(type, type.Namespace))
-            .ToList();
-    }
-
     // The position where the type arguments before a `(` start, given the position of their closing `>`. Nested angle
     // brackets are matched; without a matching `<` the closing `>` is returned unchanged.
     private static int SkipTypeArguments(string text, int end)
@@ -368,23 +332,6 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             start--;
 
         return start < end ? text[start..end] : null;
-    }
-
-    // Every node whose span contains the cursor, outermost first, which is how the receiver's binding is found.
-    private static List<AstNode> NodesAt(AstNode root, int offset)
-    {
-        var matchings = new List<AstNode>();
-        Collect(root);
-        return matchings;
-
-        void Collect(AstNode node)
-        {
-            if (node.Span is { } span && offset >= span.Start && offset <= span.End)
-                matchings.Add(node);
-
-            foreach (var child in node.Children)
-                Collect(child);
-        }
     }
 
     protected override SignatureHelpRegistrationOptions CreateRegistrationOptions(SignatureHelpCapability capability,

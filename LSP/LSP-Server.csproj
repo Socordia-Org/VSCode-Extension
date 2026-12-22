@@ -45,6 +45,7 @@
         <ProjectReference Include="..\..\Socordia\src\Socordia.Analyzers.Api\Socordia.Analyzers.Api.csproj" />
         <ProjectReference Include="..\..\Socordia\src\Socordia.Analyzers.BuiltIn\Socordia.Analyzers.BuiltIn.csproj" />
         <ProjectReference Include="..\..\Socordia\src\Socordia.Formatting\Socordia.Formatting.csproj" />
+        <ProjectReference Include="..\..\Socordia\src\Socordia.Semantics\Socordia.Semantics.csproj" />
         <!-- A .scs file without a project is compiled by the Socordia compiler, in its own process. -->
         <ProjectReference Include="..\..\Socordia\src\SocordiaC\SocordiaC.csproj" />
         <!-- The base library every loose program references, copied beside the compiler. -->

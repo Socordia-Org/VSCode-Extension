@@ -129,7 +129,10 @@ public class CompletionHandler : ICompletionHandler
 
             // After `unit` in a type position only unit types and unit groups fit.
             case CaretContextKind.UnitTypePosition:
-                return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies);
+            {
+                var unitModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies, unitModel);
+            }
 
             // A type position offers the type tags. Once a tag is written, only the base types it accepts follow.
             // Ordinary type names still fit there, so they are offered alongside.
@@ -139,8 +142,11 @@ public class CompletionHandler : ICompletionHandler
             // After `includes` only mixins fit, narrowed to the ones that can be applied to this kind of type. Right after
             // a type's name the mixins fit too, and the `includes` keyword is written in front of the chosen one.
             case CaretContextKind.MixinReference:
+            {
+                var mixinModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
                 return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies,
-                    MixinCompletion.HeaderKeyword(text, position));
+                    MixinCompletion.HeaderKeyword(text, position), mixinModel);
+            }
 
             // The name of an operator function is one of the names the language overloads.
             case CaretContextKind.OperatorName:
@@ -164,15 +170,20 @@ public class CompletionHandler : ICompletionHandler
 
             // After `Type::` only the static members of that type fit.
             case CaretContextKind.StaticMemberAccess:
-                return StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName)
-                    ? StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies)
-                    : [];
+                if (!StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
+                    return [];
+
+                var staticModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                return StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies,
+                    staticModel);
 
             default:
                 var namedArguments = NamedArgumentCompletion.GetItems(
                     text, offset, buffer, _bufferManager, _workspace, assemblies);
+                var model = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
                 var completions = _completionManager.GetItems(
-                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version));
+                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version,
+                        model));
                 return namedArguments.Count == 0 ? completions : namedArguments.Concat(completions);
         }
     }

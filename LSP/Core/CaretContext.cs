@@ -1,4 +1,7 @@
-﻿using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -44,4 +47,5 @@ public sealed record CompletionScopeContext(
     IReadOnlyList<AstNode> Matchings,
     string Text,
     IReadOnlyList<string> Assemblies,
-    long Version = 0);
+    long Version = 0,
+    SemanticModel? Model = null);

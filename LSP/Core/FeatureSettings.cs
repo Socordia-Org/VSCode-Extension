@@ -27,6 +27,8 @@ public sealed class FeatureSettings
     public bool ConfigurationChanges { get; set; } = true;
     public bool WorkspaceFolderChanges { get; set; } = true;
     public bool Progress { get; set; } = true;
+    // Experimental switch for the shared semantic model; off until the migration to it is complete.
+    public bool SemanticModel { get; set; }
 
     // Reads the "features" object from the initialization options into this instance. A missing or malformed value keeps
     // the current value.
@@ -58,6 +60,7 @@ public sealed class FeatureSettings
         ConfigurationChanges = Flag(features, "configurationChanges", ConfigurationChanges);
         WorkspaceFolderChanges = Flag(features, "workspaceFolderChanges", WorkspaceFolderChanges);
         Progress = Flag(features, "progress", Progress);
+        SemanticModel = Flag(features, "semanticModel", SemanticModel);
     }
 
     private static bool Flag(JsonElement features, string name, bool fallback) =>

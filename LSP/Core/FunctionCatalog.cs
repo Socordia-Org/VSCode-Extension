@@ -6,6 +6,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -146,6 +149,44 @@ public static class FunctionCatalog
 
     public static FunctionSignature FromDeclaration(FunctionDefinition function, string? module) =>
         Of(function.Signature, module, function);
+
+    // The editor shape of overload symbols from the semantic model: source functions and constructors, print aliases
+    // and reflected library methods all become the signature help and named argument completion show.
+    public static IEnumerable<FunctionSignature> FromSymbols(IEnumerable<Symbol> symbols)
+    {
+        foreach (var symbol in symbols)
+        {
+            if (symbol.Declaration is FunctionDefinition function)
+            {
+                var module = symbol.Unit is null ? null : ModuleNames.Of(symbol.Unit);
+                var signature = FromDeclaration(function, module);
+
+                if (function is ConstructorDefinition && function.Parent is ClassDeclaration type)
+                    signature = signature with { TypeHeader = SymbolFormat.TypeHeader(type) };
+
+                yield return signature;
+                continue;
+            }
+
+            if (symbol.ClrMember is ConstructorInfo constructor && constructor.DeclaringType is { } declaring)
+            {
+                yield return new FunctionSignature(declaring.Name,
+                    constructor.GetParameters().Select(ParameterText).ToList(), null,
+                    declaring.Namespace ?? symbol.ContainingType?.Display,
+                    TypeHeader: ReflectionTypeHeader(declaring));
+                continue;
+            }
+
+            if (symbol.ClrMember is MethodInfo method)
+            {
+                var methodType = method.DeclaringType;
+                var module = methodType is { Name: "Globals" }
+                    ? methodType.Namespace
+                    : symbol.ClrType?.FullName ?? symbol.ContainingType?.Display;
+                yield return FromMethod(method, symbol.Name, module);
+            }
+        }
+    }
 
     public static CompletionItem ToCompletionItem(FunctionSignature signature)
     {

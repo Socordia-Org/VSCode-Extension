@@ -4,6 +4,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace Socordia.LSP.Handlers;
@@ -27,24 +30,26 @@ public class TypeDefinitionHandler(BufferManager bufferManager, Workspace worksp
 
         var offset = workspace.OffsetAt(uri, request.Position);
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-        var symbol = resolver.Resolve(buffer, cursorNode, identifier);
+        var model = new WorkspaceSemanticModel(workspace)
+            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
+        var symbol = model.ResolveName(cursorNode, identifier).Symbol;
 
-        if (symbol is null)
+        if (symbol?.Declaration is not { } declaration)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
-        var typeName = resolver.DeclaredTypeOf(symbol) ?? symbol.Name;
-        var declaration = workspace.DeclarationsNamed(typeName).FirstOrDefault();
+        var typeName = model.GetTypeInfo(declaration).Type?.Name ?? symbol.Name;
+        var type = model.ResolveName(cursorNode, typeName).Symbol;
 
-        if (declaration.Declaration is null || declaration.Unit is null)
+        if (type?.Declaration is not { } typeDeclaration || type.Unit is null)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
-        if (workspace.SpanOfName(declaration.Unit, declaration.Declaration, typeName) is not { } span)
+        if (workspace.SpanOfName(type.Unit, typeDeclaration, typeName) is not { } span)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
         var location = new Location
         {
-            Uri = DocumentUri.FromFileSystemPath(declaration.Unit.Document.Name),
-            Range = workspace.RangeOf(declaration.Unit, span)
+            Uri = DocumentUri.FromFileSystemPath(type.Unit.Document.Name),
+            Range = workspace.RangeOf(type.Unit, span)
         };
 
         return Task.FromResult<LocationOrLocationLinks?>(

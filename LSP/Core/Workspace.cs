@@ -29,6 +29,12 @@ public class Workspace(BufferManager bufferManager)
     // The path of the first open document, used to find the project that completion belongs to.
     public string? PrimaryDocument => bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
 
+    // The parsed documents of the workspace. Materialized so a caller can enumerate them while buffers change.
+    public IReadOnlyList<CompilationUnit> Units => bufferManager.GetBuffers().ToList();
+
+    // Bumped whenever a buffer is added, changed or removed; keys cached snapshots of the workspace.
+    public long Version => bufferManager.Version;
+
     private ProjectModel? _projects;
 
     // Projects are read once per folder. Reading them again would only be needed after a project file changes.
@@ -39,7 +45,7 @@ public class Workspace(BufferManager bufferManager)
     // its units, macros, mixins and extension methods.
     public IEnumerable<string> AssembliesFor(string documentPath)
     {
-        var project = Projects.ProjectOf(documentPath);
+        var project = ProjectModel.FindProjectFile(documentPath) is null ? null : Projects.ProjectOf(documentPath);
         List<string> assemblies = project is null ? [] : [.. Projects.ReachableAssemblies(project)];
         var baseLibrary = SocordiaC.LooseProgram.BaseLibraryPath();
 

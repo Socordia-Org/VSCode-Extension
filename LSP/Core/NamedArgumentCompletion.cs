@@ -359,36 +359,10 @@ public static class NamedArgumentCompletion
         BufferManager buffers, Workspace workspace, List<string> assemblies)
     {
         var receiver = ReceiverBefore(text, info.CalleeStart);
-        List<FunctionSignature> memberOverloads = receiver is null
-            ? []
-            : MemberCompletion.GetFunctionOverloads(receiver, NodesAt(buffer.Declarations, info.OpenParenthesis),
-                    buffers.GetBuffers(), info.OpenParenthesis, info.Callee)
-                .DistinctBy(signature => (signature.Detail, signature.Module))
-                .ToList();
+        var constructorType = receiver is null ? TypeBeforeConstructorCall(text, info.CalleeStart) : null;
 
-        if (memberOverloads.Count > 0)
-            return memberOverloads;
-
-        if (receiver is null && PrintAlias.SignaturesOf(info.Callee) is { Count: > 0 } aliases)
-            return aliases.ToList();
-
-        if (receiver is null && TypeBeforeConstructorCall(text, info.CalleeStart) is { } typeName)
-        {
-            var fromDocuments = MemberCompletion.GetConstructorOverloads(typeName, buffers.GetBuffers()).ToList();
-            if (fromDocuments.Count > 0)
-                return fromDocuments;
-
-            return Socordia.LSP.Utils.LibraryTypesNamed(typeName, assemblies)
-                .Where(type => type.GetConstructors().Length > 0)
-                .SelectMany(type => FunctionCatalog.ConstructorsOf(type, type.Namespace))
-                .ToList();
-        }
-
-        return FunctionCatalog.FromOpenUnits(buffer, buffers.GetBuffers(), info.Callee)
-            .Concat(FunctionCatalog.FromAssemblies(assemblies,
-                ModuleNames.NamespacesOf(buffer, assemblies), info.Callee))
-            .DistinctBy(signature => (signature.Detail, signature.Module))
-            .ToList();
+        return SemanticOverloads.ForCall(buffers, workspace, buffer, assemblies, info.OpenParenthesis, info.Callee,
+            receiver, constructorType);
     }
 
     private static List<string>? FreeNames(FunctionSignature signature, NamedArgumentCallInfo info)
@@ -408,21 +382,5 @@ public static class NamedArgumentCompletion
         }
 
         return parameters.Where(name => !used.Contains(name)).ToList();
-    }
-
-    private static List<AstNode> NodesAt(AstNode root, int offset)
-    {
-        var matchings = new List<AstNode>();
-        Collect(root);
-        return matchings;
-
-        void Collect(AstNode node)
-        {
-            if (node.Span is { } span && offset >= span.Start && offset <= span.End)
-                matchings.Add(node);
-
-            foreach (var child in node.Children)
-                Collect(child);
-        }
     }
 }

@@ -4,6 +4,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Handlers;
 
@@ -60,7 +63,13 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         if (KeywordDocumentation.For(identifier) is { } keywordDoc)
             return Task.FromResult<Hover?>(CreateHover(keywordDoc, buffer, identifierSpan));
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-        var symbol = resolver.Resolve(buffer, cursorNode, identifier);
+        var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
+        var model = new WorkspaceSemanticModel(workspace)
+            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
+        var information = model.ResolveName(cursorNode, identifier);
+        var symbol = information.Symbol?.Declaration is { } declaration && information.Symbol.Unit is { } unit
+            ? new ResolvedSymbol(unit, declaration, identifier)
+            : null;
 
         // A mixin name shows the declaration it stands for, rendered as the code it is: what a type gains by including
         // the mixin. A mixin of a library has no declaration in the text, so its definition comes from the template of
@@ -68,8 +77,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         var isMixinName = MixinCompletion.IsMixinReference(text, request.Position)
                           || symbol is not null && IsWithinMixin(symbol.Node);
 
-        if (isMixinName && MixinDefinitions.Of(identifier, bufferManager.GetBuffers(),
-                workspace.AssembliesFor(buffer.Document.Name)) is { } definition)
+        if (isMixinName && MixinDefinitions.Of(identifier, bufferManager.GetBuffers(), assemblies) is { } definition)
         {
             return Task.FromResult<Hover?>(CreateHover(MixinDefinitions.Markup(definition), buffer, identifierSpan));
         }
@@ -78,28 +86,21 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         {
             // A type of a referenced library has no source declaration, so its summary comes from the XML file the
             // library was compiled with, next to its assembly.
-            var assemblies = workspace.AssembliesFor(buffer.Document.Name);
-            if (Utils.LibraryTypesNamed(identifier, assemblies).FirstOrDefault() is { } libraryType
+            if (information.Symbol is { Kind: Socordia.Semantics.Symbols.SymbolKind.Type, ClrType: { } libraryType }
                 && LibraryDocumentation.SummaryOf(libraryType) is { Length: > 0 } summary)
             {
                 var header = $"```scs\n{identifier}\n```";
                 return Task.FromResult<Hover?>(CreateHover($"{header}\n\n{summary}", buffer, identifierSpan));
             }
 
-            // `print` and `println` are aliases of `System.Console::Write` and `System.Console::WriteLine`, which have
-            // no source declaration either, so their hover shows the overloads of the method.
-            if (PrintAlias.SignaturesOf(identifier) is { Count: > 0 } alias)
-                return Task.FromResult<Hover?>(CreateHover(FunctionCatalog.Markup(alias), buffer, identifierSpan));
+            // `print` and `println` are aliases of `System.Console::Write` and `System.Console::WriteLine`, and a free
+            // function of an imported module can live in a referenced library. Both have no source declaration, so
+            // their overloads come from the semantic model.
+            var overloads = VisibleOverloads(model, buffer, bufferManager, identifier, assemblies).ToList();
 
-            // A free function of an imported module can live in a referenced library, which has no source
-            // declaration in the editor, so its signature is read from the assembly metadata.
-            var library = FunctionCatalog.FromAssemblies(
-                    workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), identifier)
-                .ToList();
-
-            return Task.FromResult(library.Count == 0
+            return Task.FromResult(overloads.Count == 0
                 ? null
-                : CreateHover(FunctionCatalog.Markup(library), buffer, identifierSpan));
+                : CreateHover(FunctionCatalog.Markup(overloads), buffer, identifierSpan));
         }
 
         var value = resolver.Describe(symbol);
@@ -116,7 +117,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
 
             if (!onDeclaration)
             {
-                var overloads = FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), identifier).ToList();
+                var overloads = VisibleOverloads(model, buffer, bufferManager, identifier, assemblies).ToList();
                 if (overloads.Count > 1)
                 {
                     value = FunctionCatalog.Markup(overloads);
@@ -127,6 +128,18 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         }
 
         return Task.FromResult<Hover?>(CreateHover(value, buffer, identifierSpan));
+    }
+
+    private static IEnumerable<FunctionSignature> VisibleOverloads(SemanticModel model, CompilationUnit buffer,
+        BufferManager buffers, string name, IReadOnlyList<string> assemblies)
+    {
+        var units = buffers.GetBuffers().ToList();
+        var imports = ModuleNames.ImportedModules(buffer, units, assemblies);
+        var currentModule = ModuleNames.Of(buffer);
+
+        return FunctionCatalog.FromSymbols(model.GetFunctionOverloads(name, ModuleNames.NamespacesOf(buffer, assemblies))
+            .Where(symbol => symbol.Unit is null ||
+                             FunctionCatalog.IsVisible(buffer, symbol.Unit, currentModule, imports)));
     }
 
     // True when the node belongs to a mixin declaration, so the name under the caret is the mixin's own.

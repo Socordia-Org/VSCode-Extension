@@ -1,4 +1,6 @@
-using System.Reflection;
+using Socordia.Semantics;
+using Socordia.Semantics.Library;
+using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
@@ -6,20 +8,19 @@ namespace Socordia.LSP.Core;
 // The editor offers the aliases with the signatures of the methods they stand for.
 public static class PrintAlias
 {
-    private static readonly (string Alias, Type Target, string Method)[] Aliases =
+    private static readonly (string Alias, string Target, string Method)[] Aliases =
     [
-        ("print", typeof(Console), "Write"),
-        ("println", typeof(Console), "WriteLine")
+        ("print", "System.Console", "Write"),
+        ("println", "System.Console", "WriteLine")
     ];
 
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<FunctionSignature>>> Signatures = new(() =>
         Aliases.ToDictionary(
             alias => alias.Alias,
-            alias => (IReadOnlyList<FunctionSignature>)alias.Target
-                .GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .Where(method => method.Name == alias.Method && !method.IsSpecialName &&
-                                 !method.IsGenericMethodDefinition)
-                .Select(method => FunctionCatalog.FromMethod(method, alias.Alias, alias.Target.FullName))
+            alias => (IReadOnlyList<FunctionSignature>)LibraryIndex
+                .MethodsOf(alias.Target, alias.Method, isStatic: true)
+                .Where(method => !method.IsSpecialName && !method.IsGenericMethodDefinition)
+                .Select(method => FunctionCatalog.FromMethod(method, alias.Alias, alias.Target))
                 .OrderBy(signature => signature.ParameterCount)
                 .DistinctBy(signature => signature.Detail)
                 .ToList(),

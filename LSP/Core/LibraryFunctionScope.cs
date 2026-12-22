@@ -33,8 +33,13 @@ public sealed class LibraryFunctionScope : ContextCompletionHandler
             IReadOnlyList<CompletionItem> items;
             if (!_cache.TryGetValue(path, out items!))
             {
-                items = FunctionCatalog.FromAssemblies(context.Assemblies, ModuleNames.ImportsOf(context.Buffer))
-                    .Concat(PrintAlias.All())
+                var signatures = context.Model is { } model
+                    ? FunctionCatalog.FromSymbols(model.GetLibraryFunctions(
+                        ModuleNames.NamespacesOf(context.Buffer, context.Assemblies)))
+                    : FunctionCatalog.FromAssemblies(context.Assemblies, ModuleNames.ImportsOf(context.Buffer))
+                        .Concat(PrintAlias.All());
+
+                items = signatures
                     .Select(FunctionCatalog.ToCompletionItem)
                     .ToList();
 
