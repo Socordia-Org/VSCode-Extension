@@ -62,6 +62,18 @@ public class ModuleNamesTests
     }
 
     [Fact]
+    public void NamespacesOf_ExpandsWildcardImports()
+    {
+        ModuleNamesLink.Connect();
+        var use = Unit("import Socordia.LSP.Tests.Library.*;\n");
+
+        var namespaces = ModuleNames.NamespacesOf(use, [typeof(Library.Deep.Globals).Assembly.Location]);
+
+        Assert.Contains("Socordia.LSP.Tests.Library", namespaces);
+        Assert.Contains("Socordia.LSP.Tests.Library.Deep", namespaces);
+    }
+
+    [Fact]
     public void WithoutAssemblies_TheLibraryNamespacesStayOut()
     {
         var use = Unit("import Socordia.LSP.Tests.Library.*;\n");
