@@ -184,12 +184,12 @@ public static class NamedArgumentCompletion
         name = string.Empty;
         var index = 0;
         while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
-        if (index >= text.Length || !IsIdentifierStart(text[index]))
+        if (index >= text.Length || !TextSearch.IsIdentifierStart(text[index]))
             return false;
 
         var start = index;
         index++;
-        while (index < text.Length && IsIdentifierPart(text[index])) index++;
+        while (index < text.Length && TextSearch.IsIdentifierPart(text[index])) index++;
         name = text[start..index];
 
         while (index < text.Length && char.IsWhiteSpace(text[index])) index++;
@@ -198,17 +198,13 @@ public static class NamedArgumentCompletion
 
     private static bool IsIdentifier(string text)
     {
-        if (text.Length == 0 || !IsIdentifierStart(text[0]))
+        if (text.Length == 0 || !TextSearch.IsIdentifierStart(text[0]))
             return false;
         for (var i = 1; i < text.Length; i++)
-            if (!IsIdentifierPart(text[i]))
+            if (!TextSearch.IsIdentifierPart(text[i]))
                 return false;
         return true;
     }
-
-    private static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
-
-    private static bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     private static int FindOpenParenthesis(string text, int offset)
     {
@@ -305,7 +301,7 @@ public static class NamedArgumentCompletion
             end = SkipTypeArguments(text, end);
 
         start = end;
-        while (start > 0 && IsIdentifierPart(text[start - 1])) start--;
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
         if (start == end)
             return false;
 
@@ -340,7 +336,7 @@ public static class NamedArgumentCompletion
             end = SkipTypeArguments(text, end);
 
         var start = end;
-        while (start > 0 && IsIdentifierPart(text[start - 1])) start--;
+        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
         return start < end ? text[start..end] : null;
     }
 

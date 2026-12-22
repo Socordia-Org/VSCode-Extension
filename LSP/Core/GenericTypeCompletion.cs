@@ -132,7 +132,7 @@ public static class GenericTypeCompletion
                 return false;
         }
 
-        if (open <= 0 || !IsIdentifierChar(text[open - 1]))
+        if (open <= 0 || !TextSearch.IsIdentifierPart(text[open - 1]))
             return false;
 
         // Between the opening `<` and the caret only type-name characters, commas and nested brackets may stand.
@@ -172,7 +172,7 @@ public static class GenericTypeCompletion
             return false;
 
         var nameStart = open;
-        while (nameStart > 0 && IsIdentifierChar(text[nameStart - 1]))
+        while (nameStart > 0 && TextSearch.IsIdentifierPart(text[nameStart - 1]))
             nameStart--;
 
         if (nameStart == open)
@@ -265,7 +265,7 @@ public static class GenericTypeCompletion
         while (start > 0)
         {
             var tokenEnd = start;
-            while (start > 0 && IsIdentifierChar(text[start - 1]))
+            while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
                 start--;
 
             if (start == tokenEnd)
@@ -284,10 +284,8 @@ public static class GenericTypeCompletion
         return name.Length == 0 ? null : name;
     }
 
-    private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
-
     private static bool IsTypeArgumentChar(char c) =>
-        IsIdentifierChar(c) || c is '.' or ',' or ' ' or '\t' or '\r' or '\n' or '<' or '>' or '[' or ']' or '?';
+        TextSearch.IsIdentifierPart(c) || c is '.' or ',' or ' ' or '\t' or '\r' or '\n' or '<' or '>' or '[' or ']' or '?';
 
     private static ConstraintTarget? FindConstraintTarget(Context context, IReadOnlyList<CompilationUnit> units,
         IReadOnlyList<string> assemblies)
@@ -444,7 +442,7 @@ public static class GenericTypeCompletion
             var hasParameterless = isValueType
                                    || (!isAbstract && type.GetConstructor(Type.EmptyTypes) is not null);
 
-            yield return new Candidate(type.Name.Split('`')[0], kind, type.Namespace ?? "library", isValueType,
+            yield return new Candidate(NameText.StripArity(type.Name), kind, type.Namespace ?? "library", isValueType,
                 type.IsEnum, isInterface, isAbstract, isValueType && IsUnmanagedClr(type), hasParameterless, null, type);
         }
     }
