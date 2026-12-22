@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.CodeAnalysis.Operators;
 using Socordia.Semantics;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
 
@@ -405,7 +406,6 @@ public static class MemberCompletion
         if (open >= 0)
             withoutArguments = withoutArguments[..open].TrimEnd();
 
-        var dot = withoutArguments.LastIndexOf('.');
-        return dot < 0 ? withoutArguments : withoutArguments[(dot + 1)..];
+        return TypeNameSyntax.LastSegment(withoutArguments);
     }
 }

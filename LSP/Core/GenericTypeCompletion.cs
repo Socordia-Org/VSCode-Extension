@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Types;
 
 namespace Socordia.LSP.Core;
@@ -817,10 +818,7 @@ public static class GenericTypeCompletion
         var colon = name.LastIndexOf("::", StringComparison.Ordinal);
         if (colon >= 0)
             name = name[(colon + 2)..];
-        var dot = name.LastIndexOf('.');
-        if (dot >= 0)
-            name = name[(dot + 1)..];
-        return name.Trim();
+        return TypeNameSyntax.LastSegment(name).Trim();
     }
 
     private static string StripArity(string name)

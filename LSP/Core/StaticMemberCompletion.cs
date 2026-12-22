@@ -4,6 +4,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Semantics;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
 
@@ -51,7 +52,7 @@ public static partial class StaticMemberCompletion
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
             .Where(implementation => implementation.Target.ToString() == typeName
-                                      || LastSegment(implementation.Target.ToString()) == type.Name)
+                                      || TypeNameSyntax.LastSegment(implementation.Target.ToString()) == type.Name)
             .SelectMany(implementation => implementation.Members.OfType<Declaration>());
 
         var members = type.Children
@@ -103,7 +104,7 @@ public static partial class StaticMemberCompletion
     // and the last segment is what the index knows the type by.
     private static IEnumerable<CompletionItem> LibraryStaticMembers(SemanticModel model, string typeName)
     {
-        var type = model.ResolveName(null, LastSegment(typeName)).Symbol;
+        var type = model.ResolveName(null, TypeNameSyntax.LastSegment(typeName)).Symbol;
         if (type is not { Kind: Socordia.Semantics.Symbols.SymbolKind.Type, Type: { } typeSymbol })
             return [];
 
@@ -128,7 +129,7 @@ public static partial class StaticMemberCompletion
     // last segment is what the library index knows the type by.
     private static IEnumerable<CompletionItem> LibraryStaticMembers(string typeName, IEnumerable<string> assemblies)
     {
-        var members = Utils.MembersOf(LastSegment(typeName), assemblies);
+        var members = Utils.MembersOf(TypeNameSyntax.LastSegment(typeName), assemblies);
         if (members is null)
             return [];
 
@@ -155,17 +156,11 @@ public static partial class StaticMemberCompletion
             .OrderBy(item => item.Label, StringComparer.Ordinal);
     }
 
-    private static string LastSegment(string qualified)
-    {
-        var dot = qualified.LastIndexOf('.');
-        return dot < 0 ? qualified : qualified[(dot + 1)..];
-    }
-
     // A dotted name first matches a type in the same document, then one in the named module, then any type.
     private static ClassDeclaration? FindType(IEnumerable<CompilationUnit> units, CompilationUnit current,
         string typeName)
     {
-        var name = typeName[(typeName.LastIndexOf('.') + 1)..];
+        var name = TypeNameSyntax.LastSegment(typeName);
         var qualifier = typeName.Contains('.') ? typeName[..typeName.LastIndexOf('.')] : null;
 
         var candidates = units
