@@ -28,9 +28,9 @@ internal static class ClrContracts
 {
     public static TypeContract? Resolve(TypeName typeName, IReadOnlyList<string> assemblies)
     {
-        var simple = SourceContracts.SimpleName(typeName);
-        var writtenArgs = SourceContracts.GenericArguments(typeName).Select(argument => argument.ToString()).ToList();
-        var @namespace = SourceContracts.NamespaceOf(typeName);
+        var simple = TypeNameText.SimpleNameOrText(typeName);
+        var writtenArgs = TypeNameText.GenericArguments(typeName).Select(argument => argument.ToString()).ToList();
+        var @namespace = TypeNameText.NamespaceOf(typeName);
 
         var candidates = Utils.LibraryTypesNamed(simple, assemblies)
             .Where(type => @namespace is null || string.Equals(type.Namespace, @namespace, StringComparison.Ordinal))

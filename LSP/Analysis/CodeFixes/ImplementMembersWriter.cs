@@ -20,7 +20,7 @@ internal static class ImplementMembersWriter
         var title = $"{titlePrefix} '{plan.ContractName}'";
         var root = type.Root;
         var implementation = root.Children.OfType<ImplementationDeclaration>()
-            .LastOrDefault(block => SourceContracts.SimpleName(block.Target) == plan.TargetType);
+            .LastOrDefault(block => TypeNameText.SimpleNameOrText(block.Target) == plan.TargetType);
 
         if (implementation?.Span is { } implementationSpan
             && BraceEdit(documentText, implementationSpan, plan, nl, indentUnit) is { } implementationEdit)
