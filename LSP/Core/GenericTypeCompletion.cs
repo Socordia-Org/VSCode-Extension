@@ -724,7 +724,7 @@ public static class GenericTypeCompletion
         IReadOnlyList<CompilationUnit> units)
     {
         if (candidate.ClrType is null)
-            return CandidateTypeNames(candidate, units).Contains(StripArity(constraint.Name));
+            return CandidateTypeNames(candidate, units).Contains(NameText.StripArity(constraint.Name));
 
         if (constraint.IsGenericType)
         {
@@ -735,7 +735,7 @@ public static class GenericTypeCompletion
         }
 
         return constraint.IsAssignableFrom(candidate.ClrType)
-               || CandidateTypeNames(candidate, units).Contains(StripArity(constraint.Name));
+               || CandidateTypeNames(candidate, units).Contains(NameText.StripArity(constraint.Name));
     }
 
     private static HashSet<string> CandidateTypeNames(Candidate candidate, IReadOnlyList<CompilationUnit> units)
@@ -748,7 +748,7 @@ public static class GenericTypeCompletion
         if (candidate.ClrType is not null)
         {
             foreach (var type in EnumerateClrTypes(candidate.ClrType))
-                names.Add(StripArity(type.Name));
+                names.Add(NameText.StripArity(type.Name));
         }
 
         if (candidate.IsValueType)
@@ -810,20 +810,11 @@ public static class GenericTypeCompletion
         if (string.IsNullOrWhiteSpace(typeName))
             return string.Empty;
 
-        var name = typeName.Trim();
-        var angle = name.IndexOf('<');
-        if (angle >= 0)
-            name = name[..angle];
+        var name = NameText.WithoutTypeArguments(typeName.Trim());
         var colon = name.LastIndexOf("::", StringComparison.Ordinal);
         if (colon >= 0)
             name = name[(colon + 2)..];
         return NameText.LastSegment(name).Trim();
-    }
-
-    private static string StripArity(string name)
-    {
-        var tick = name.IndexOf('`');
-        return tick >= 0 ? name[..tick] : name;
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node)
