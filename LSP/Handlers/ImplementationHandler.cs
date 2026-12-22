@@ -52,8 +52,8 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
         if (declaration is ClassDeclaration type && type.Span is { } classSpan)
         {
             var uses = type.Includes.Any(reference => reference.Name == name)
-                       || type.Implementations.Any(reference => TypeNameNames.SimpleName(reference) == name)
-                       || (type.BaseType is { } baseType && TypeNameNames.SimpleName(baseType) == name);
+                       || type.Implementations.Any(reference => TypeNameText.SimpleName(reference) == name)
+                       || (type.BaseType is { } baseType && TypeNameText.SimpleName(baseType) == name);
 
             if (uses)
             {
@@ -63,7 +63,7 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
         }
 
         if (declaration is ImplementationDeclaration implementation && implementation.Span is { } implSpan
-            && (TypeNameNames.SimpleName(implementation.Target) == name
+            && (TypeNameText.SimpleName(implementation.Target) == name
                 || implementation.Includes.Any(reference => reference.Name == name)))
         {
             span = implSpan;

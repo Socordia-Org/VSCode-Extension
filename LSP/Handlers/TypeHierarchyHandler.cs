@@ -97,12 +97,12 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
 
         var names = new List<string>();
 
-        if (cls.BaseType is { } baseType && TypeNameNames.SimpleName(baseType) is { } baseName)
+        if (cls.BaseType is { } baseType && TypeNameText.SimpleName(baseType) is { } baseName)
             names.Add(baseName);
 
         foreach (var implementation in cls.Implementations)
         {
-            if (TypeNameNames.SimpleName(implementation) is { } name)
+            if (TypeNameText.SimpleName(implementation) is { } name)
                 names.Add(name);
         }
 
