@@ -299,42 +299,11 @@ public static class NamedArgumentCompletion
         return true;
     }
 
-    private static string? ReceiverBefore(string text, int calleeStart)
-    {
-        var index = Math.Clamp(calleeStart, 0, text.Length);
-        while (index > 0 && char.IsWhiteSpace(text[index - 1])) index--;
-
-        if (index == 0 || text[index - 1] != '.')
-            return null;
-
-        var end = index - 1;
-        var start = end;
-        while (start > 0 && TextSearch.IsIdentifierOrDot(text[start - 1])) start--;
-        return start < end ? text[start..end] : null;
-    }
-
-    private static string? TypeBeforeConstructorCall(string text, int calleeStart)
-    {
-        var index = Math.Clamp(calleeStart, 0, text.Length);
-        while (index > 0 && char.IsWhiteSpace(text[index - 1])) index--;
-
-        if (index < 2 || text[index - 1] != ':' || text[index - 2] != ':')
-            return null;
-
-        var end = index - 2;
-        if (end > 0 && text[end - 1] == '>')
-            end = TextSearch.SkipTypeArguments(text, end);
-
-        var start = end;
-        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1])) start--;
-        return start < end ? text[start..end] : null;
-    }
-
     private static List<FunctionSignature> Overloads(string text, NamedArgumentCallInfo info, CompilationUnit buffer,
         BufferManager buffers, Workspace workspace, List<string> assemblies)
     {
-        var receiver = ReceiverBefore(text, info.CalleeStart);
-        var constructorType = receiver is null ? TypeBeforeConstructorCall(text, info.CalleeStart) : null;
+        var receiver = TextSearch.ReceiverBefore(text, info.CalleeStart);
+        var constructorType = receiver is null ? TextSearch.TypeBeforeConstructorCall(text, info.CalleeStart) : null;
 
         return SemanticOverloads.ForCall(buffers, workspace, buffer, assemblies, info.OpenParenthesis, info.Callee,
             receiver, constructorType);

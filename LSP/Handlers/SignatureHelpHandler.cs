@@ -28,13 +28,15 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         if (MixinReferenceBefore(buffer.Document.Text, calleeStart) is { } mixinName)
             return MixinSignatureHelp(mixinName, activeParameter, buffer.Document.Name);
 
-        var receiver = ReceiverBefore(buffer.Document.Text, calleeStart);
+        var receiver = TextSearch.ReceiverBefore(buffer.Document.Text, calleeStart);
 
         // Every overload of the callee is read from the shared semantic model. A member call resolves through the
         // receiver's type, `Type::new(...)` through the type's constructors, and a free call through the visible
         // functions and compiler aliases. Library metadata is the fallback where the semantic index has no entry.
         var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        var constructorType = receiver is null ? TypeBeforeConstructorCall(buffer.Document.Text, calleeStart) : null;
+        var constructorType = receiver is null
+            ? TextSearch.TypeBeforeConstructorCall(buffer.Document.Text, calleeStart)
+            : null;
         var overloads = SemanticOverloads.ForCall(bufferManager, workspace, buffer, assemblies, offset, callee,
             receiver, constructorType);
 
@@ -168,24 +170,6 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         return (null, 0, 0);
     }
 
-    // The receiver text before `receiver.Method(`, or null when the call is not a member call.
-    private static string? ReceiverBefore(string text, int calleeStart)
-    {
-        var index = Math.Clamp(calleeStart, 0, text.Length);
-        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
-            index--;
-
-        if (index == 0 || text[index - 1] != '.')
-            return null;
-
-        var end = index - 1;
-        var start = end;
-        while (start > 0 && TextSearch.IsIdentifierOrDot(text[start - 1]))
-            start--;
-
-        return start < end ? text[start..end] : null;
-    }
-
     // The mixin an `includes` clause names before the `(` at calleeStart, as in `includes Holds<i32>(`, or null when the
     // call is not part of an includes clause.
     private static string? MixinReferenceBefore(string text, int calleeStart)
@@ -269,39 +253,6 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
                     $"({string.Join(", ", parameters)})";
 
         return (label, parameters);
-    }
-
-    // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call
-    // has no `::` in front of it.
-    private static string? TypeBeforeConstructorCall(string text, int calleeStart)
-    {
-        var index = Math.Clamp(calleeStart, 0, text.Length);
-        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
-            index--;
-
-        if (index < 2 || text[index - 1] != ':' || text[index - 2] != ':')
-            return null;
-
-        var end = index - 2;
-        if (end > 0 && text[end - 1] == '>')
-        {
-            var depth = 0;
-            for (var i = end - 1; i >= 0; i--)
-            {
-                if (text[i] == '>') depth++;
-                else if (text[i] == '<' && --depth == 0)
-                {
-                    end = i;
-                    break;
-                }
-            }
-        }
-
-        var start = end;
-        while (start > 0 && TextSearch.IsIdentifierPart(text[start - 1]))
-            start--;
-
-        return start < end ? text[start..end] : null;
     }
 
     protected override SignatureHelpRegistrationOptions CreateRegistrationOptions(SignatureHelpCapability capability,

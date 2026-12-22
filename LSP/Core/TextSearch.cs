@@ -26,6 +26,46 @@ public static class TextSearch
         return end;
     }
 
+    // The receiver text before `receiver.Method(`, or null when the call is not a member call.
+    public static string? ReceiverBefore(string text, int calleeStart)
+    {
+        var index = Math.Clamp(calleeStart, 0, text.Length);
+        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
+            index--;
+
+        if (index == 0 || text[index - 1] != '.')
+            return null;
+
+        var end = index - 1;
+        var start = end;
+        while (start > 0 && IsIdentifierOrDot(text[start - 1]))
+            start--;
+
+        return start < end ? text[start..end] : null;
+    }
+
+    // The name of the type before `::` in `Name<T, ...>::member(`, without its type arguments, or null when the call
+    // has no `::` in front of it.
+    public static string? TypeBeforeConstructorCall(string text, int calleeStart)
+    {
+        var index = Math.Clamp(calleeStart, 0, text.Length);
+        while (index > 0 && char.IsWhiteSpace(text[index - 1]))
+            index--;
+
+        if (index < 2 || text[index - 1] != ':' || text[index - 2] != ':')
+            return null;
+
+        var end = index - 2;
+        if (end > 0 && text[end - 1] == '>')
+            end = SkipTypeArguments(text, end);
+
+        var start = end;
+        while (start > 0 && IsIdentifierPart(text[start - 1]))
+            start--;
+
+        return start < end ? text[start..end] : null;
+    }
+
     // The identifier that surrounds the given offset, or that ends right before it. Null when the offset is not on
     // a name, which is what punctuation and whitespace give.
     public static (int Start, int End)? WordAt(string text, int offset)
