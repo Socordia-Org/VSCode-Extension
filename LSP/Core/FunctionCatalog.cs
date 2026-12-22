@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.Semantics;
+using Socordia.Semantics.Binding;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
 
@@ -16,6 +17,8 @@ namespace Socordia.LSP.Core;
 public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parameters, string? ReturnType, string? Module,
     string? Documentation = null, string? TypeHeader = null, string? TypeParameters = null)
 {
+    public IReadOnlyList<ArgumentParameter> ArgumentParameters { get; init; } = [];
+
     public int ParameterCount => Parameters.Count;
 
     public IReadOnlyList<string> ParameterNames => Parameters.Select(ParameterName).ToList();
@@ -170,10 +173,14 @@ public static class FunctionCatalog
 
             if (symbol.ClrMember is ConstructorInfo constructor && constructor.DeclaringType is { } declaring)
             {
+                var parameters = constructor.GetParameters();
                 yield return new FunctionSignature(declaring.Name,
-                    constructor.GetParameters().Select(ParameterText).ToList(), null,
+                    parameters.Select(ParameterText).ToList(), null,
                     declaring.Namespace ?? symbol.ContainingType?.Display,
-                    TypeHeader: ReflectionTypeHeader(declaring));
+                    TypeHeader: ReflectionTypeHeader(declaring))
+                {
+                    ArgumentParameters = ReflectionParameters(parameters)
+                };
                 continue;
             }
 
@@ -242,14 +249,25 @@ public static class FunctionCatalog
         });
     }
 
-    private static FunctionSignature Of(Signature signature, string? module, Declaration? declaration = null) => new(
-        signature.Name.Name,
-        signature.Parameters.Select(SymbolFormat.Parameter).ToList(),
-        SymbolFormat.ReturnType(signature),
-        module,
-        DocTextOf(declaration),
-        TypeParameters: SymbolFormat.TypeParameterList(signature.TypeParameters,
-            signature.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList()));
+    private static FunctionSignature Of(Signature signature, string? module, Declaration? declaration = null)
+    {
+        var parameters = signature.Parameters.ToList();
+
+        return new(
+            signature.Name.Name,
+            parameters.Select(SymbolFormat.Parameter).ToList(),
+            SymbolFormat.ReturnType(signature),
+            module,
+            DocTextOf(declaration),
+            TypeParameters: SymbolFormat.TypeParameterList(signature.TypeParameters,
+                signature.TypeParameterDefaults.Select(defaultType => defaultType?.ToString()).ToList()))
+        {
+            ArgumentParameters = parameters.Select(ParameterShape).ToList()
+        };
+    }
+
+    private static ArgumentParameter ParameterShape(ParameterDeclaration parameter) =>
+        new(parameter.Name, isRequired: parameter.DefaultValue is null && !parameter.IsParams, isParams: parameter.IsParams);
 
     // The text of the XML doc comment of a declaration, or null when it has none.
     private static string? DocTextOf(Declaration? declaration) => DocComments.Text(declaration);
@@ -373,9 +391,16 @@ public static class FunctionCatalog
         var header = ReflectionTypeHeader(type);
 
         return type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
-            .Select(constructor => new FunctionSignature(
-                type.Name, constructor.GetParameters().Select(ParameterText).ToList(), null, module,
-                TypeHeader: header));
+            .Select(constructor =>
+            {
+                var parameters = constructor.GetParameters();
+                return new FunctionSignature(
+                    type.Name, parameters.Select(ParameterText).ToList(), null, module,
+                    TypeHeader: header)
+                {
+                    ArgumentParameters = ReflectionParameters(parameters)
+                };
+            });
     }
 
     // `class Cache<K, V>`: the kind and name of a library type with its type parameters. The arity suffix of the
@@ -422,7 +447,8 @@ public static class FunctionCatalog
 
     private static FunctionSignature SignatureOf(MethodInfo method, string? module)
     {
-        var parameters = method.GetParameters()
+        var parameterInfos = method.GetParameters();
+        var parameters = parameterInfos
             .Select((parameter, index) => ParameterText(parameter, index))
             .ToList();
 
@@ -435,8 +461,20 @@ public static class FunctionCatalog
             : new List<string?>();
 
         return new FunctionSignature(method.Name, parameters, ReflectionTypeName(method.ReturnType), module,
-            TypeParameters: SymbolFormat.TypeParameterList(names, defaults));
+            TypeParameters: SymbolFormat.TypeParameterList(names, defaults))
+        {
+            ArgumentParameters = ReflectionParameters(parameterInfos)
+        };
     }
+
+    private static IReadOnlyList<ArgumentParameter> ReflectionParameters(IReadOnlyList<ParameterInfo> parameters) =>
+        parameters.Select((parameter, index) =>
+        {
+            var isParams = parameter.IsDefined(typeof(ParamArrayAttribute), inherit: false);
+            var isRequired = !parameter.IsOptional && !parameter.HasDefaultValue && !isParams;
+
+            return new ArgumentParameter(parameter.Name ?? "arg" + (index + 1), isRequired, isParams: isParams);
+        }).ToList();
 
     // The default text of a type parameter of a method, as its TypeParameterDefaultAttribute gives it, or null.
     private static string? DefaultTextOf(MethodInfo method, string parameter)

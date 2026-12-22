@@ -368,15 +368,17 @@ public static class NamedArgumentCompletion
 
     private static List<string>? FreeNames(FunctionSignature signature, NamedArgumentCallInfo info)
     {
-        var parameters = signature.ParameterNames;
+        var parameters = signature.ArgumentParameters;
         var argumentNames = new List<string?>(info.PositionalCount + info.NamedArguments.Count);
         argumentNames.AddRange(Enumerable.Repeat<string?>(null, info.PositionalCount));
         argumentNames.AddRange(info.NamedArguments);
 
-        if (!ArgumentBinder.TryBindNames(parameters, argumentNames, out var binding, out _))
+        if (!ArgumentBinder.TryBindNames(parameters, argumentNames, allowMissingRequired: true,
+                out var binding, out _))
             return null;
 
+        var names = signature.ParameterNames;
         var used = binding.ParameterOf.Where(index => index >= 0).ToHashSet();
-        return parameters.Where((_, index) => !used.Contains(index)).ToList();
+        return names.Where((_, index) => !used.Contains(index)).ToList();
     }
 }

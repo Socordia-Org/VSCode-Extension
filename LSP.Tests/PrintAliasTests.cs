@@ -26,6 +26,18 @@ public class PrintAliasTests
     }
 
     [Fact]
+    public void Print_ExposesTheRequiredParameterShape()
+    {
+        var value = Assert.Single(PrintAlias.SignaturesOf("print"),
+            signature => signature.Declaration == "func print(value: string): none");
+
+        var parameter = Assert.Single(value.ArgumentParameters);
+        Assert.Equal("value", parameter.Name);
+        Assert.True(parameter.IsRequired);
+        Assert.False(parameter.IsParams);
+    }
+
+    [Fact]
     public void Println_HasTheConsoleWriteLineSignatures()
     {
         var signatures = PrintAlias.SignaturesOf("println");

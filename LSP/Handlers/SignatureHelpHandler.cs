@@ -81,7 +81,8 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         if (info.CurrentNamedArgument is { } current)
             argumentNames.Add(current);
 
-        return ArgumentBinder.TryBindNames(signature.ParameterNames, argumentNames, out _, out _);
+        return ArgumentBinder.TryBindNames(signature.ArgumentParameters, argumentNames, allowMissingRequired: true,
+            out _, out _);
     }
 
     private static int ActiveParameterIn(FunctionSignature signature, NamedArgumentCallInfo? info, int fallback)
@@ -89,10 +90,10 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         if (info is null || signature.ParameterCount == 0)
             return fallback;
 
-        var names = signature.ParameterNames;
+        var parameters = signature.ArgumentParameters;
         if (info.CurrentNamedArgument is { } current)
         {
-            var index = names.ToList().IndexOf(current);
+            var index = parameters.ToList().FindIndex(parameter => parameter.Name == current);
             return index >= 0 ? index : fallback;
         }
 
@@ -102,10 +103,10 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         var argumentNames = new List<string?>(info.PositionalCount + info.NamedArguments.Count);
         argumentNames.AddRange(Enumerable.Repeat<string?>(null, info.PositionalCount));
         argumentNames.AddRange(info.NamedArguments);
-        ArgumentBinder.TryBindNames(names, argumentNames, out var binding, out _);
+        ArgumentBinder.TryBindNames(parameters, argumentNames, allowMissingRequired: true, out var binding, out _);
 
         var used = binding.ParameterOf.Where(index => index >= 0).ToHashSet();
-        for (var i = 0; i < names.Count; i++)
+        for (var i = 0; i < parameters.Count; i++)
             if (!used.Contains(i))
                 return i;
 

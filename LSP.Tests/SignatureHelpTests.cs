@@ -164,6 +164,22 @@ public class SignatureHelpTests
     }
 
     [Fact]
+    public async Task ParamsOverload_IsSelectedForExtraPositionalArguments()
+    {
+        var text = """
+            func choose(...values: i32) { }
+            func choose(only: i32) { }
+            func main() { choose(1, 2, 
+            """;
+
+        var help = await HelpAtCall(text);
+
+        Assert.NotNull(help);
+        Assert.Equal(0, help!.ActiveSignature);
+        Assert.Equal("func choose(values: i32[]): none", help.Signatures!.First().Label);
+    }
+
+    [Fact]
     public async Task NamedArgument_Reordered_SelectsFittingOverloadAndNextFreeParameter()
     {
         var text = """
