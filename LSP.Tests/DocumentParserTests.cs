@@ -37,17 +37,6 @@ public class DocumentParserTests
     private static CompilationUnit Parse(BufferManager buffers, string text, params string[] libraries) =>
         new DocumentParser(buffers, _ => libraries).Parse(UsePath, text);
 
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        foreach (var child in node.Children)
-        {
-            yield return child;
-
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
-    }
-
     private static bool MentionsUnknownMixin(CompilationUnit unit) =>
         unit.Messages.Any(message => message.Text.Contains("is not known", StringComparison.Ordinal));
 
@@ -57,7 +46,7 @@ public class DocumentParserTests
         var unit = Parse(PointWithShout, ShoutMixin);
 
         Assert.False(MentionsUnknownMixin(unit), string.Join(Environment.NewLine, unit.Messages.Select(m => m.Text)));
-        Assert.Contains(Descendants(unit.Declarations),
+        Assert.Contains(AstTraversal.Descendants(unit.Declarations),
             node => node is FunctionDefinition function && function.Signature.Name.Name == "Shout");
     }
 
@@ -79,7 +68,7 @@ public class DocumentParserTests
         var unit = Parse($"{ShoutMixin}{Environment.NewLine}{PointWithShout}");
 
         Assert.False(MentionsUnknownMixin(unit), string.Join(Environment.NewLine, unit.Messages.Select(m => m.Text)));
-        Assert.Contains(Descendants(unit.Declarations),
+        Assert.Contains(AstTraversal.Descendants(unit.Declarations),
             node => node is FunctionDefinition function && function.Signature.Name.Name == "Shout");
     }
 
@@ -89,7 +78,7 @@ public class DocumentParserTests
     {
         var unit = Parse($"{ShoutMixin}{Environment.NewLine}{PointWithShout}");
 
-        Assert.Contains(Descendants(unit.Declarations),
+        Assert.Contains(AstTraversal.Descendants(unit.Declarations),
             node => node is MixinDeclaration mixin && mixin.Name == "Shout");
     }
 
@@ -122,6 +111,6 @@ public class DocumentParserTests
             """, library);
 
         Assert.Empty(unit.Messages);
-        Assert.DoesNotContain(Descendants(unit.Declarations), node => node is MacroCallExpression);
+        Assert.DoesNotContain(AstTraversal.Descendants(unit.Declarations), node => node is MacroCallExpression);
     }
 }

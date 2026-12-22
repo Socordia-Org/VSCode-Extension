@@ -34,7 +34,7 @@ public class SnippetCompletionTests
     {
         const string text = "func test()\n{\n    \n}\n";
         var unit = Parse(text);
-        var function = Descendants(unit.Declarations).OfType<FunctionDefinition>().First();
+        var function = AstTraversal.DescendantsAndSelf(unit.Declarations).OfType<FunctionDefinition>().First();
         var offset = text.IndexOf("    \n", StringComparison.Ordinal) + 4;
 
         var items = SnippetCompletion.ItemsFor([unit.Declarations, function], text, offset).ToList();
@@ -73,11 +73,4 @@ public class SnippetCompletionTests
         Assert.Empty(SnippetCompletion.ItemsFor([], "let ", 4));
     }
 
-    private static IEnumerable<AstNode> Descendants(AstNode node)
-    {
-        yield return node;
-        foreach (var child in node.Children)
-        foreach (var found in Descendants(child))
-            yield return found;
-    }
 }
