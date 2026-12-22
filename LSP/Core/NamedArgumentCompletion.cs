@@ -69,79 +69,24 @@ public static class NamedArgumentCompletion
         var named = new List<string>();
         var segmentStart = open + 1;
         var depth = 0;
-        char quote = '\0';
-        var lineComment = false;
-        var blockComment = false;
+        var scanner = new CodeScanner();
 
         for (var i = open + 1; i < offset; i++)
         {
+            if (!scanner.IsCode(text, ref i, offset))
+                continue;
+
             var c = text[i];
-
-            if (lineComment)
-            {
-                if (c == '\n')
-                    lineComment = false;
-                continue;
-            }
-
-            if (blockComment)
-            {
-                if (c == '*' && i + 1 < offset && text[i + 1] == '/')
-                {
-                    blockComment = false;
-                    i++;
-                }
-                continue;
-            }
-
-            if (quote != '\0')
-            {
-                if (c == '\\')
-                {
-                    i++;
-                    continue;
-                }
-                if (c == quote)
-                    quote = '\0';
-                continue;
-            }
-
-            if (c == '/' && i + 1 < offset)
-            {
-                if (text[i + 1] == '/')
-                {
-                    lineComment = true;
-                    i++;
-                    continue;
-                }
-                if (text[i + 1] == '*')
-                {
-                    blockComment = true;
-                    i++;
-                    continue;
-                }
-            }
-
-            if (c is '"' or '\'')
-            {
-                quote = c;
-                continue;
-            }
-
             if (c is '(' or '[' or '{')
             {
                 depth++;
-                continue;
             }
-
-            if (c is ')' or ']' or '}')
+            else if (c is ')' or ']' or '}')
             {
                 if (depth > 0)
                     depth--;
-                continue;
             }
-
-            if (c == ',' && depth == 0)
+            else if (c == ',' && depth == 0)
             {
                 CountArgument(text[segmentStart..i], ref positional, named);
                 segmentStart = i + 1;
@@ -199,72 +144,19 @@ public static class NamedArgumentCompletion
     private static int FindOpenParenthesis(string text, int offset)
     {
         var stack = new Stack<int>();
-        char quote = '\0';
-        var lineComment = false;
-        var blockComment = false;
+        var scanner = new CodeScanner();
 
         for (var i = 0; i < offset; i++)
         {
+            if (!scanner.IsCode(text, ref i, offset))
+                continue;
+
             var c = text[i];
-
-            if (lineComment)
-            {
-                if (c == '\n')
-                    lineComment = false;
-                continue;
-            }
-
-            if (blockComment)
-            {
-                if (c == '*' && i + 1 < offset && text[i + 1] == '/')
-                {
-                    blockComment = false;
-                    i++;
-                }
-                continue;
-            }
-
-            if (quote != '\0')
-            {
-                if (c == '\\')
-                {
-                    i++;
-                    continue;
-                }
-                if (c == quote)
-                    quote = '\0';
-                continue;
-            }
-
-            if (c == '/' && i + 1 < offset)
-            {
-                if (text[i + 1] == '/')
-                {
-                    lineComment = true;
-                    i++;
-                    continue;
-                }
-                if (text[i + 1] == '*')
-                {
-                    blockComment = true;
-                    i++;
-                    continue;
-                }
-            }
-
-            if (c is '"' or '\'')
-            {
-                quote = c;
-                continue;
-            }
-
             if (c is '(' or '[' or '{')
             {
                 stack.Push(i);
-                continue;
             }
-
-            if (c is ')' or ']' or '}')
+            else if (c is ')' or ']' or '}')
             {
                 if (stack.Count > 0 && Matches(text[stack.Peek()], c))
                     stack.Pop();
