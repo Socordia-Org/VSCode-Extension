@@ -71,6 +71,19 @@ public class ModuleNamesTests
         Assert.DoesNotContain("Socordia.LSP.Tests.Library.Deep", imports);
     }
 
+    [Fact]
+    public void ImportPathsOfANode_ReadsTheImportsOfItsDocument()
+    {
+        var unit = Unit("import A.B;\nimport C.*;\nfunc main() { }\n");
+        AstNode node = unit.Declarations.Children.Last();
+
+        var imports = ModuleNames.ImportPathsOf(node);
+
+        Assert.Equal(2, imports.Count);
+        Assert.Equal(("A.B", false), imports[0]);
+        Assert.Equal(("C", true), imports[1]);
+    }
+
     // `System` is imported implicitly, so a document without an import still reaches its names.
     [Fact]
     public void SystemIsAlwaysImported()
