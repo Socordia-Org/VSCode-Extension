@@ -294,29 +294,13 @@ public static class SpreadCompletion
         if (text.EndsWith("[]", StringComparison.Ordinal))
             return text[..^2].Trim();
 
-        if (!text.EndsWith('>'))
+        if (!NameText.TryGetTypeArguments(text, out var arguments) || arguments.Count != 1)
             return null;
 
-        var open = text.IndexOf('<');
-        if (open <= 0)
+        var name = NameText.WithoutTypeArguments(text).Trim();
+        if (NameText.LastSegment(name) != "IEnumerable")
             return null;
 
-        var name = text[..open].Trim();
-        var simpleName = NameText.LastSegment(name);
-        if (simpleName != "IEnumerable")
-            return null;
-
-        var arguments = text[(open + 1)..^1];
-        var depth = 0;
-        for (var index = 0; index < arguments.Length; index++)
-        {
-            var c = arguments[index];
-            if (c == '<') depth++;
-            else if (c == '>') depth--;
-            else if (c == ',' && depth == 0)
-                return null;
-        }
-
-        return arguments.Trim();
+        return arguments[0];
     }
 }
