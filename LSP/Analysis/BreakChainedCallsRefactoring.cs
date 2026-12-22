@@ -20,7 +20,7 @@ public sealed class BreakChainedCallsRefactoring : IRefactoringProvider
             : documentText.Contains('\n') ? "\n"
             : Environment.NewLine;
 
-        foreach (var access in RuleSupport.Descendants(unit.Declarations)
+        foreach (var access in AstTraversal.DescendantsAndSelfDistinct(unit.Declarations)
                      .OfType<BinaryOperatorExpression>()
                      .Where(expression => expression.Operator == "."))
         {

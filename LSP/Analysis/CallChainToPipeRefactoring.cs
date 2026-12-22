@@ -14,7 +14,7 @@ public sealed class CallChainToPipeRefactoring : IRefactoringProvider
     {
         var changes = new List<TextChange>();
 
-        foreach (var call in RuleSupport.Descendants(unit.Declarations).OfType<CallExpression>())
+        foreach (var call in AstTraversal.DescendantsAndSelfDistinct(unit.Declarations).OfType<CallExpression>())
         {
             // A call inside another chain is part of the outer chain's rewrite, so only the outermost one is taken.
             if (call.Parent is CallExpression || call.Span is not { } span)

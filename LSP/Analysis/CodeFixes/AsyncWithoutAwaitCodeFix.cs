@@ -64,7 +64,7 @@ public sealed class AsyncWithoutAwaitCodeFix : ICodeFixProvider
     private static bool AddReturnChanges(string text, FunctionDefinition function, Block body, TaskReturnType task,
         List<TextChange> changes)
     {
-        var returns = RuleSupport.Descendants(body).OfType<ReturnStatement>().ToList();
+        var returns = AstTraversal.DescendantsAndSelfDistinct(body).OfType<ReturnStatement>().ToList();
 
         if (task.Generic)
         {
