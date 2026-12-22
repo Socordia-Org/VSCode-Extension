@@ -1,4 +1,4 @@
-using Socordia.CodeAnalysis.AST;
+﻿using Socordia.CodeAnalysis.AST;
 
 namespace Socordia.LSP.Core;
 
@@ -25,7 +25,8 @@ public enum CaretContextKind
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,
-    OperatorName
+    OperatorName,
+    VariableName
 }
 
 public sealed record CaretContext(

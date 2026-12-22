@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -12,23 +11,172 @@ namespace Socordia.LSP.Core;
 
 // `receiver.` offers the members of the receiver's type: its fields and its functions, including the ones an
 // implement block adds to it. The receiver's type is read from the declaration that binds it.
-public static partial class MemberCompletion
+public static class MemberCompletion
 {
-    [GeneratedRegex(@"([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z0-9_]*)$")]
-    private static partial Regex MemberAccess();
-
     public static bool TryGetReceiver(string text, int offset, out string receiver)
     {
         receiver = string.Empty;
 
         var before = text[..Math.Clamp(offset, 0, text.Length)];
-        var match = MemberAccess().Match(before);
 
-        if (!match.Success)
+        // Skip the member name that is being typed after the dot.
+        var end = before.Length;
+        while (end > 0 && TextSearch.IsIdentifierPart(before[end - 1]))
+            end--;
+
+        if (end == 0 || before[end - 1] != '.')
             return false;
 
-        receiver = match.Groups[1].Value;
+        // A double dot is a range, not a member access.
+        if (end >= 2 && before[end - 2] == '.')
+            return false;
+
+        var dot = end - 1;
+        var start = ReceiverStart(before, dot);
+        var candidate = before[start..dot].Trim();
+
+        if (candidate.Length == 0)
+            return false;
+
+        receiver = candidate;
         return true;
+    }
+
+    // Walks back over the expression before a dot: balanced calls, indexers, type arguments and the `.`/`::` links of
+    // a chain, so `Point::new(1, 2).` and `items[0].` find their whole receiver. Whitespace or an operator at the top
+    // level ends the expression.
+    private static int ReceiverStart(string text, int dot)
+    {
+        var i = dot - 1;
+        var parens = 0;
+        var brackets = 0;
+
+        while (i >= 0)
+        {
+            var c = text[i];
+
+            if (parens > 0 || brackets > 0)
+            {
+                switch (c)
+                {
+                    case ')' when parens > 0:
+                        parens++;
+                        i--;
+                        continue;
+                    case '(' when parens > 0:
+                        parens--;
+                        i--;
+                        continue;
+                    case ']' when brackets > 0:
+                        brackets++;
+                        i--;
+                        continue;
+                    case '[' when brackets > 0:
+                        brackets--;
+                        i--;
+                        continue;
+                }
+
+                if (c is '"' or '\'')
+                {
+                    i = SkipStringBackwards(text, i);
+                    continue;
+                }
+
+                i--;
+                continue;
+            }
+
+            if (c == ')')
+            {
+                parens++;
+                i--;
+                continue;
+            }
+
+            if (c == ']')
+            {
+                brackets++;
+                i--;
+                continue;
+            }
+
+            if (TextSearch.IsIdentifierPart(c) || c == '.')
+            {
+                i--;
+                continue;
+            }
+
+            // `Type::new` belongs to the receiver; a single colon ends the expression.
+            if (c == ':' && i > 0 && text[i - 1] == ':')
+            {
+                i -= 2;
+                continue;
+            }
+
+            // `Cache<i32>::new` is one receiver, so the type arguments are walked as well.
+            if (c == '>')
+            {
+                var open = MatchingAngle(text, i);
+                if (open < 0)
+                    break;
+
+                i = open - 1;
+                continue;
+            }
+
+            break;
+        }
+
+        return i + 1;
+    }
+
+    private static int SkipStringBackwards(string text, int quoteIndex)
+    {
+        var quote = text[quoteIndex];
+        for (var i = quoteIndex - 1; i >= 0; i--)
+        {
+            if (text[i] != quote || IsEscaped(text, i))
+                continue;
+
+            return i - 1;
+        }
+
+        return -1;
+    }
+
+    private static bool IsEscaped(string text, int index)
+    {
+        var backslashes = 0;
+        for (var i = index - 1; i >= 0 && text[i] == '\\'; i--)
+            backslashes++;
+
+        return backslashes % 2 == 1;
+    }
+
+    private static int MatchingAngle(string text, int closeIndex)
+    {
+        var depth = 0;
+        for (var i = closeIndex; i >= 0; i--)
+        {
+            if (text[i] == '>')
+            {
+                depth++;
+                continue;
+            }
+
+            if (text[i] != '<')
+                continue;
+
+            depth--;
+            if (depth == 0)
+                return i;
+
+            if (depth < 0)
+                return -1;
+        }
+
+        return -1;
     }
 
     // The instance methods and properties of a referenced library type, such as the `Length` of a `string`.
@@ -62,7 +210,7 @@ public static partial class MemberCompletion
     public static IEnumerable<CompletionItem> GetItems(string receiver, IReadOnlyList<AstNode> matchings,
         IEnumerable<CompilationUnit> units, CompilationUnit current, int offset, IEnumerable<string>? assemblies = null)
     {
-        var typeName = TypeNameOf(receiver, matchings, units, offset);
+        var typeName = TypeNameOf(receiver, matchings, units, offset, assemblies);
 
         if (typeName is null)
             return [];
@@ -81,7 +229,7 @@ public static partial class MemberCompletion
         // A private member is only visible inside the type's own code, so it is offered only from an implement block
         // of that type, where the caret stands within the type's code.
         var inImplement = matchings.OfType<ImplementationDeclaration>()
-            .Any(implementation => LastSegment(implementation.Target.ToString()) == typeName);
+            .Any(implementation => LastSegment(implementation.Target.ToString()) == LastSegment(typeName));
 
         var fields = type.Children
             .OfType<VariableStatement>()
@@ -150,9 +298,10 @@ public static partial class MemberCompletion
     // The members an implement block adds to a type of another assembly: its extension methods, offered as methods.
     private static IEnumerable<CompletionItem> ForeignTypeMembers(string typeName, IEnumerable<CompilationUnit> units)
     {
+        var simple = LastSegment(WithoutTypeArguments(typeName));
         var functions = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => LastSegment(implementation.Target.ToString()) == typeName)
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == simple)
             .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>())
             .Where(function => function is not ConstructorDefinition and not DestructorDefinition and not FinalizerDefinition)
             .Select(function => new CompletionItem
@@ -190,7 +339,7 @@ public static partial class MemberCompletion
     public static IEnumerable<FunctionSignature> GetFunctionOverloads(string receiver,
         IReadOnlyList<AstNode> matchings, IEnumerable<CompilationUnit> units, int offset, string name)
     {
-        var typeName = TypeNameOf(receiver, matchings, units, offset);
+        var typeName = TypeNameOf(receiver, matchings, units, offset, assemblies: null);
         if (typeName is null)
             yield break;
 
@@ -216,7 +365,14 @@ public static partial class MemberCompletion
     // The type the receiver is declared with, from the innermost binding: parameter, local, then field. A binding
     // without a declared type takes the type its initializer produces.
     private static string? TypeNameOf(string receiver, IReadOnlyList<AstNode> matchings,
-        IEnumerable<CompilationUnit> units, int offset)
+        IEnumerable<CompilationUnit> units, int offset, IEnumerable<string>? assemblies = null)
+    {
+        return TypeNameOf(receiver.Trim(), matchings, units, offset, assemblies,
+            new HashSet<string>(StringComparer.Ordinal));
+    }
+
+    private static string? TypeNameOf(string receiver, IReadOnlyList<AstNode> matchings,
+        IEnumerable<CompilationUnit> units, int offset, IEnumerable<string>? assemblies, HashSet<string> seen)
     {
         // `self.` completes the members of the type the caret stands in.
         if (receiver == "self")
@@ -234,42 +390,168 @@ public static partial class MemberCompletion
             return null;
         }
 
-        for (var i = matchings.Count - 1; i >= 0; i--)
+        if (IsSimpleIdentifier(receiver))
         {
-            switch (matchings[i])
+            if (!seen.Add(receiver))
+                return null;
+
+            for (var i = matchings.Count - 1; i >= 0; i--)
             {
-                case FunctionDefinition function:
-                    var parameter = function.Signature.Parameters.FirstOrDefault(p => p.Name == receiver);
-                    if (parameter is not null)
-                        return SimpleName(parameter.Type);
+                switch (matchings[i])
+                {
+                    case FunctionDefinition function:
+                        var parameter = function.Signature.Parameters.FirstOrDefault(p => p.Name == receiver);
+                        if (parameter is not null)
+                            return SimpleName(parameter.Type);
 
-                    // Blocks carry no span, so locals are searched in the enclosing function's body.
-                    var local = LocalOf(function, receiver, offset);
-                    if (local is not null)
-                        return SimpleName(local.Type) ?? TypeOfExpression(local.Initializer, units);
-                    break;
+                        // Blocks carry no span, so locals are searched in the enclosing function's body.
+                        var local = LocalOf(function, receiver, offset);
+                        if (local is not null)
+                            return SimpleName(local.Type)
+                                   ?? TypeOfExpression(local.Initializer, matchings, units, offset, assemblies, seen);
+                        break;
 
-                case ClassDeclaration type:
-                    var field = type.Children.OfType<VariableStatement>().FirstOrDefault(v => v.Name == receiver);
-                    if (field is not null)
-                        return SimpleName(field.Type) ?? TypeOfExpression(field.Initializer, units);
-                    break;
+                    case ClassDeclaration type:
+                        var field = type.Children.OfType<VariableStatement>().FirstOrDefault(v => v.Name == receiver);
+                        if (field is not null)
+                            return SimpleName(field.Type)
+                                   ?? TypeOfExpression(field.Initializer, matchings, units, offset, assemblies, seen);
+                        break;
+                }
             }
+
+            return null;
         }
 
-        return null;
+        // A receiver that is not a plain name is an expression, such as `Point::new(1, 2)` or `items[0]`. The text is
+        // parsed with the regular expression parser, so every call and chain resolves the same way as in source.
+        var expression = ParseReceiverExpression(receiver);
+        return expression is null
+            ? null
+            : TypeOfExpression(expression, matchings, units, offset, assemblies, seen);
     }
 
-    // A binding without a type annotation gets the type of its initializer. Constructor calls and the return type
-    // of a function are the cases that matter for member completion.
-    private static string? TypeOfExpression(AstNode node, IEnumerable<CompilationUnit> units) => node switch
+    private static bool IsSimpleIdentifier(string text)
     {
-        BinaryOperatorExpression { Operator: "::" } binary => TypeNameText(binary.Left),
+        if (text.Length == 0 || !(char.IsLetter(text[0]) || text[0] == '_'))
+            return false;
+
+        return text.All(c => char.IsLetterOrDigit(c) || c == '_');
+    }
+
+    private static AstNode? ParseReceiverExpression(string text)
+    {
+        var unit = CompilationUnit.FromText("receiver.scs",
+            $"func __receiver() -> none {{ let __receiver = {text}; }}");
+
+        if (unit.Messages.Count > 0)
+            return null;
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().FirstOrDefault();
+        var local = function?.Body?.Children.OfType<VariableStatement>().FirstOrDefault();
+        return local?.Initializer;
+    }
+
+    // The type an expression produces. A binding without a type annotation gets the type of its initializer, and a
+    // receiver expression gets the type of the constructor, function or member it ends with.
+    private static string? TypeOfExpression(AstNode? node, IReadOnlyList<AstNode> matchings,
+        IEnumerable<CompilationUnit> units, int offset, IEnumerable<string>? assemblies, HashSet<string> seen) => node switch
+    {
+        BinaryOperatorExpression { Operator: "::" } binary =>
+            StaticMemberType(binary, matchings, units, offset, assemblies, seen),
+        BinaryOperatorExpression { Operator: "." } binary =>
+            MemberType(TypeOfExpression(binary.Left, matchings, units, offset, assemblies, seen), binary.Right, units),
         CallExpression call => ReturnTypeOf(call.Callee.Name, units),
         CastExpression cast => SimpleName(cast.Type),
+        Identifier identifier => TypeNameOf(identifier.Name, matchings, units, offset, assemblies, seen),
         LiteralNode literal => PrimitiveTypeOf(literal.Value),
         _ => null
     };
+
+    private static string? StaticMemberType(BinaryOperatorExpression binary, IReadOnlyList<AstNode> matchings,
+        IEnumerable<CompilationUnit> units, int offset, IEnumerable<string>? assemblies, HashSet<string> seen)
+    {
+        var typeName = TypeNameText(binary.Left);
+        if (typeName is null)
+            return null;
+
+        typeName = WithoutTypeArguments(typeName);
+
+        return binary.Right switch
+        {
+            // `Type::new(...)` produces an instance of the type, which is the type itself.
+            CallExpression call when call.Callee.Name == "new" => typeName,
+            CallExpression call => StaticReturnTypeOf(typeName, call.Callee.Name, units),
+            Identifier member => MemberValueType(typeName, member.Name, units),
+            _ => null
+        };
+    }
+
+    private static string? MemberType(string? receiverType, AstNode member, IEnumerable<CompilationUnit> units)
+    {
+        if (receiverType is null)
+            return null;
+
+        return member switch
+        {
+            CallExpression call => MemberReturnTypeOf(receiverType, call.Callee.Name, units),
+            Identifier identifier => MemberValueType(receiverType, identifier.Name, units),
+            _ => null
+        };
+    }
+
+    private static string? StaticReturnTypeOf(string typeName, string name, IEnumerable<CompilationUnit> units)
+    {
+        var type = FindType(units, typeName);
+        if (type is not null)
+        {
+            return FunctionsOf(type, units, typeName)
+                .Where(function => function.HasModifier(Modifier.Static) || type.HasModifier(Modifier.Static))
+                .Where(function => function.Signature.Name.Name == name)
+                .Select(function => SimpleName(function.Signature.ReturnType))
+                .FirstOrDefault(result => result is not null);
+        }
+
+        return Utils.StaticReturnType(typeName, name);
+    }
+
+    private static string? MemberReturnTypeOf(string typeName, string name, IEnumerable<CompilationUnit> units)
+    {
+        var type = FindType(units, typeName);
+        if (type is not null)
+        {
+            return FunctionsOf(type, units, typeName)
+                .Where(function => function is not ConstructorDefinition and not DestructorDefinition
+                                   and not FinalizerDefinition)
+                .Where(function => function.Signature.Name.Name == name)
+                .Select(function => SimpleName(function.Signature.ReturnType))
+                .FirstOrDefault(result => result is not null);
+        }
+
+        return Utils.MethodReturnType(typeName, name, isStatic: false);
+    }
+
+    private static string? MemberValueType(string typeName, string name, IEnumerable<CompilationUnit> units)
+    {
+        var type = FindType(units, typeName);
+        if (type is not null)
+        {
+            var field = type.Children.OfType<VariableStatement>().FirstOrDefault(field => field.Name == name);
+            if (field is not null)
+                return SimpleName(field.Type);
+
+            var property = PropertiesOf(type, units, typeName).FirstOrDefault(property => property.Name == name);
+            return property is null ? null : SimpleName(property.Type);
+        }
+
+        return Utils.ValueType(typeName, name);
+    }
+
+    private static string WithoutTypeArguments(string typeName)
+    {
+        var open = typeName.IndexOf('<');
+        return open < 0 ? typeName : typeName[..open].TrimEnd();
+    }
 
     private static string? ReturnTypeOf(string name, IEnumerable<CompilationUnit> units)
     {
@@ -367,9 +649,10 @@ public static partial class MemberCompletion
 
     private static Declaration? FindType(IEnumerable<CompilationUnit> units, string name)
     {
+        var simple = LastSegment(WithoutTypeArguments(name));
         return units
             .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>())
-            .FirstOrDefault(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == name);
+            .FirstOrDefault(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == simple);
     }
 
     // The functions of the type are its members plus the members an implement block adds to it.
@@ -377,10 +660,11 @@ public static partial class MemberCompletion
         string typeName)
     {
         var declared = type.Children.OfType<FunctionDefinition>();
+        var simple = LastSegment(WithoutTypeArguments(typeName));
 
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => implementation.Target.ToString() == typeName)
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == simple)
             .SelectMany(implementation => implementation.Members.OfType<FunctionDefinition>());
 
         return declared.Concat(implemented);
@@ -391,10 +675,11 @@ public static partial class MemberCompletion
         string typeName)
     {
         var declared = type.Children.OfType<EventDeclaration>();
+        var simple = LastSegment(WithoutTypeArguments(typeName));
 
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => implementation.Target.ToString() == typeName)
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == simple)
             .SelectMany(implementation => implementation.Members.OfType<EventDeclaration>());
 
         return declared.Concat(implemented);
@@ -405,10 +690,11 @@ public static partial class MemberCompletion
         string typeName)
     {
         var declared = type.Children.OfType<PropertyDeclaration>();
+        var simple = LastSegment(WithoutTypeArguments(typeName));
 
         var implemented = units
             .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
-            .Where(implementation => LastSegment(implementation.Target.ToString()) == typeName)
+            .Where(implementation => LastSegment(implementation.Target.ToString()) == simple)
             .SelectMany(implementation => implementation.Members.OfType<PropertyDeclaration>());
 
         return declared.Concat(implemented);

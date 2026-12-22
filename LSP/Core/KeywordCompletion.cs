@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
@@ -42,6 +42,9 @@ public static partial class KeywordCompletion
     [GeneratedRegex(@"^catch\s*\([^)]*\)$")]
     private static partial Regex CatchSignature();
 
+    [GeneratedRegex(@"^\s*let\s+(?:mut\s+)?\w*$")]
+    private static partial Regex VariableNamePrefix();
+
     public static IEnumerable<CompletionItem> ItemsFor(IReadOnlyList<AstNode> matchings, string text, int offset,
         string? sortText = null)
     {
@@ -76,6 +79,10 @@ public static partial class KeywordCompletion
 
         return KeywordsOf(PlacementOf(matchings)).Select(keyword => Keyword(keyword, sortText));
     }
+
+    // After `let` (and an optional `mut`) a new variable name is declared; existing names do not fit there.
+    public static bool IsVariableNamePosition(string text, int offset) =>
+        VariableNamePrefix().IsMatch(StatementPrefix(text, offset));
 
     // The context the keyword and snippet lists share: only declarations, statements and members offer them, and a
     // position after `let` or inside a `using` alias offers neither.

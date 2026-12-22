@@ -98,6 +98,12 @@ public static class Utils
             IndexedAssemblies.Add(assembly.FullName ?? assembly.GetName().Name!);
             IndexLoaded(assembly);
         }
+
+        // The base library is available to every document without a reference, so its types and members are part of
+        // the index even when no project assembly is passed.
+        var baseLibrary = SocordiaC.LooseProgram.BaseLibraryPath();
+        if (File.Exists(baseLibrary))
+            IndexAssembly(baseLibrary);
     }
 
     private static void IndexAssembly(string path)
@@ -175,27 +181,74 @@ public static class Utils
         {
             EnsureIndexed(projectAssemblies);
 
-            return TypesByName.TryGetValue(typeName, out var types) ? [.. types] : [];
+            return TypesByName.TryGetValue(ClrTypeName(typeName), out var types) ? [.. types] : [];
         }
     }
 
+    // The CLR name a Socordia type name stands for: `string` is `String`, `i32` is `Int32`.
+    private static string ClrTypeName(string typeName) => typeName switch
+    {
+        "string" => "String",
+        "bool" => "Boolean",
+        "char" => "Char",
+        "u8" => "Byte",
+        "i8" => "SByte",
+        "i16" => "Int16",
+        "u16" => "UInt16",
+        "i32" => "Int32",
+        "u32" => "UInt32",
+        "i64" => "Int64",
+        "u64" => "UInt64",
+        "f16" => "Half",
+        "f32" => "Single",
+        "f64" => "Double",
+        "obj" => "Object",
+        _ => typeName
+    };
+
     // The type a static library function returns, written the way Socordia writes it, for `System.Console::ReadLine()`.
     // Overloads that return different types give no answer, because the call decides which one runs.
-    public static string? StaticReturnType(string qualifiedTypeName, string functionName)
+    public static string? StaticReturnType(string qualifiedTypeName, string functionName) =>
+        MethodReturnType(qualifiedTypeName, functionName, isStatic: true);
+
+    // The type an instance or static library method returns, written the way Socordia writes it.
+    public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic)
     {
         var lastDot = qualifiedTypeName.LastIndexOf('.');
         var simple = lastDot < 0 ? qualifiedTypeName : qualifiedTypeName[(lastDot + 1)..];
         var @namespace = lastDot < 0 ? null : qualifiedTypeName[..lastDot];
+        var flags = BindingFlags.Public | (isStatic ? BindingFlags.Static : BindingFlags.Instance);
 
         var returnTypes = LibraryTypesNamed(simple, [])
             .Where(type => @namespace is null || type.Namespace == @namespace)
-            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
-            .Where(method => method.Name == functionName)
+            .SelectMany(type => type.GetMethods(flags))
+            .Where(method => method.Name == methodName)
             .Select(method => method.ReturnType)
             .Distinct()
             .ToList();
 
         return returnTypes.Count == 1 ? SocordiaTypeName(returnTypes[0]) : null;
+    }
+
+    // The type of a library property or field, written the way Socordia writes it. Null when the name is unknown or
+    // belongs to several members with different types.
+    public static string? ValueType(string qualifiedTypeName, string memberName)
+    {
+        var lastDot = qualifiedTypeName.LastIndexOf('.');
+        var simple = lastDot < 0 ? qualifiedTypeName : qualifiedTypeName[(lastDot + 1)..];
+        var @namespace = lastDot < 0 ? null : qualifiedTypeName[..lastDot];
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+
+        var types = LibraryTypesNamed(simple, [])
+            .Where(type => @namespace is null || type.Namespace == @namespace)
+            .SelectMany(type => type.GetProperties(flags).Where(property => property.Name == memberName)
+                .Select(property => property.PropertyType)
+                .Concat(type.GetFields(flags).Where(field => field.Name == memberName)
+                    .Select(field => field.FieldType)))
+            .Distinct()
+            .ToList();
+
+        return types.Count == 1 ? SocordiaTypeName(types[0]) : null;
     }
 
     private static string? SocordiaTypeName(Type type)
@@ -241,7 +294,7 @@ public static class Utils
         {
             EnsureIndexed(projectAssemblies);
 
-            if (!TypesByName.TryGetValue(typeName, out var types) || types.Count == 0)
+            if (!TypesByName.TryGetValue(ClrTypeName(typeName), out var types) || types.Count == 0)
                 return null;
 
             // Several libraries can declare a type with the same simple name, and an internal type of the runtime may be

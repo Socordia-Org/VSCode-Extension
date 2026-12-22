@@ -375,6 +375,10 @@ public static class FunctionCatalog
         return defaults;
     }
 
+    // A reflection method under another name, such as an alias of a library method.
+    public static FunctionSignature FromMethod(MethodInfo method, string name, string? module) =>
+        SignatureOf(method, module) with { Name = name };
+
     private static FunctionSignature SignatureOf(MethodInfo method, string? module)
     {
         var parameters = method.GetParameters()
@@ -441,6 +445,8 @@ public static class FunctionCatalog
             "System.Double" => "f64",
             "System.Char" => "char",
             "System.String" => "string",
+            "System.Object" => "obj",
+            "System.Decimal" => "decimal",
             _ => type.Name
         };
     }

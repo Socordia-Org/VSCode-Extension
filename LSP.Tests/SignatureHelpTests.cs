@@ -34,6 +34,27 @@ public class SignatureHelpTests
     }
 
     [Fact]
+    public async Task SignatureHelp_ForPrint_ShowsTheConsoleWriteOverloads()
+    {
+        var help = await HelpAtCall("func main() { print(");
+
+        var signatures = help!.Signatures!.ToList();
+        Assert.Contains(signatures, signature => signature.Label == "func print(value: string): none");
+        Assert.All(signatures, signature => Assert.StartsWith("func print(", signature.Label, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SignatureHelp_ForPrintln_ShowsTheConsoleWriteLineOverloads()
+    {
+        var help = await HelpAtCall("func main() { println(");
+
+        var signatures = help!.Signatures!.ToList();
+        Assert.Contains(signatures, signature => signature.Label == "func println(): none");
+        Assert.Contains(signatures, signature => signature.Label == "func println(value: string): none");
+        Assert.All(signatures, signature => Assert.StartsWith("func println(", signature.Label, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Signature_ShowsTheDocComment_AndNotTheSignatureTwice()
     {
         var text = """

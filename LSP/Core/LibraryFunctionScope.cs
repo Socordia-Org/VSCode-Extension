@@ -34,6 +34,7 @@ public sealed class LibraryFunctionScope : ContextCompletionHandler
             if (!_cache.TryGetValue(path, out items!))
             {
                 items = FunctionCatalog.FromAssemblies(context.Assemblies, ModuleNames.ImportsOf(context.Buffer))
+                    .Concat(PrintAlias.All())
                     .Select(FunctionCatalog.ToCompletionItem)
                     .ToList();
 

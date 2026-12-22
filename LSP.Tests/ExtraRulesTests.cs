@@ -144,6 +144,39 @@ public class ExtraRulesTests
         Assert.Empty(Run(new TypeNameAnalyzer(), "module Socordia.Base;\nclass main { }\n"));
     }
 
+    // The base library modules are imported implicitly, so an explicit import of one is never reported as unused.
+    [Fact]
+    public void ExplicitImportOfABaseLibraryModule_IsNotReportedAsUnused()
+    {
+        var findings = Run(new UnusedImportAnalyzer(),
+            "import Socordia.Base.Macros;\nfunc main() { }\n");
+
+        Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void ExplicitImportOfAnotherModule_IsStillReportedAsUnused()
+    {
+        var findings = Run(new UnusedImportAnalyzer(),
+            "import Other.Module;\nfunc main() { }\n");
+
+        Assert.Single(findings, finding => finding.Data == "Other.Module");
+    }
+
+    // A name provided by a base library module is already imported, so it is not reported as missing.
+    [Fact]
+    public void TypeOfABaseLibraryModule_IsNotReportedAsMissingImport()
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(
+            System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "main.scs")),
+            "func main(x: BaseThing) { }\n");
+        var context = new AnalysisContext(unit, name => name == "BaseThing" ? ["Socordia.Base"] : []);
+        new MissingImportAnalyzer().Analyze(context);
+
+        Assert.Empty(context.Findings);
+    }
+
     [Fact]
     public void QualifiedGenericType_IsNotReportedAsMissingImport()
     {

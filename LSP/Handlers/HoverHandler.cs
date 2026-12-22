@@ -86,6 +86,11 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
                 return Task.FromResult<Hover?>(CreateHover($"{header}\n\n{summary}", buffer, identifierSpan));
             }
 
+            // `print` and `println` are aliases of `System.Console::Write` and `System.Console::WriteLine`, which have
+            // no source declaration either, so their hover shows the overloads of the method.
+            if (PrintAlias.SignaturesOf(identifier) is { Count: > 0 } alias)
+                return Task.FromResult<Hover?>(CreateHover(FunctionCatalog.Markup(alias), buffer, identifierSpan));
+
             // A free function of an imported module can live in a referenced library, which has no source
             // declaration in the editor, so its signature is read from the assembly metadata.
             var library = FunctionCatalog.FromAssemblies(

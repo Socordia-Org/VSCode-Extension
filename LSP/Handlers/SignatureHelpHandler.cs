@@ -27,15 +27,20 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         if (MixinReferenceBefore(buffer.Document.Text, calleeStart) is { } mixinName)
             return MixinSignatureHelp(mixinName, activeParameter, buffer.Document.Name);
 
+        var receiver = ReceiverBefore(buffer.Document.Text, calleeStart);
+
         // Every overload of the callee, from the open documents and from the imported modules of referenced
-        // libraries. A member call resolves the overloads through the type of its receiver.
-        var freeOverloads = FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), callee)
-            .Concat(FunctionCatalog.FromAssemblies(
-                workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), callee))
+        // libraries. A member call resolves the overloads through the type of its receiver. `print` and `println`
+        // are compiler aliases of the `System.Console` methods, so they show those overloads.
+        IEnumerable<FunctionSignature> freeOverloads = receiver is null && PrintAlias.SignaturesOf(callee) is { Count: > 0 } alias
+            ? alias
+            : FunctionCatalog.FromOpenUnits(buffer, bufferManager.GetBuffers(), callee)
+                .Concat(FunctionCatalog.FromAssemblies(
+                    workspace.AssembliesFor(buffer.Document.Name), ModuleNames.NamespacesOf(buffer, workspace.AssembliesFor(buffer.Document.Name)), callee));
+
+        var freeOverloadList = freeOverloads
             .DistinctBy(signature => (signature.Detail, signature.Module))
             .ToList();
-
-        var receiver = ReceiverBefore(buffer.Document.Text, calleeStart);
         List<FunctionSignature> memberOverloads = receiver is null
             ? []
             : MemberCompletion.GetFunctionOverloads(receiver, NodesAt(buffer.Declarations, offset),
@@ -52,7 +57,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         var overloads = memberOverloads.Count > 0 ? memberOverloads
             : constructorOverloads.Count > 0 ? constructorOverloads
-            : freeOverloads;
+            : freeOverloadList;
 
         if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);

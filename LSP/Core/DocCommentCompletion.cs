@@ -1,4 +1,4 @@
-using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -57,7 +57,43 @@ public static class DocCommentCompletion
         if (TryGetTagContext(prefix, out var tagStart))
             return TagItems(text, lineStart, offset, tagStart);
 
+        if (TryGetSummaryContext(prefix, out var contentStart))
+            return SummaryItems(text, lineStart, offset, contentStart);
+
         return [];
+    }
+
+    // True right after `///` (or its trailing whitespace), before any documentation text is written.
+    private static bool TryGetSummaryContext(string prefix, out int contentStart)
+    {
+        var trimmed = prefix.TrimStart();
+        contentStart = -1;
+
+        if (!trimmed.StartsWith("///", StringComparison.Ordinal) || trimmed.Length > 3 &&
+            !string.IsNullOrWhiteSpace(trimmed[3..]))
+            return false;
+
+        contentStart = prefix.Length - trimmed.Length + 3;
+        return true;
+    }
+
+    private static IEnumerable<CompletionItem> SummaryItems(string text, int lineStart, int offset, int contentStart)
+    {
+        var start = lineStart + contentStart;
+
+        yield return new CompletionItem
+        {
+            Label = "summary",
+            Kind = CompletionItemKind.Keyword,
+            Detail = "XML doc tag",
+            FilterText = "summary",
+            InsertTextFormat = InsertTextFormat.Snippet,
+            TextEdit = (TextEditOrInsertReplaceEdit)new TextEdit
+            {
+                Range = RangeOf(text, start, offset),
+                NewText = " <summary>$0</summary>"
+            }
+        };
     }
 
     private static IEnumerable<CompletionItem> TagItems(string text, int lineStart, int offset, int tagStart)

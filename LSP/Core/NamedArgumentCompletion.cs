@@ -369,6 +369,9 @@ public static class NamedArgumentCompletion
         if (memberOverloads.Count > 0)
             return memberOverloads;
 
+        if (receiver is null && PrintAlias.SignaturesOf(info.Callee) is { Count: > 0 } aliases)
+            return aliases.ToList();
+
         if (receiver is null && TypeBeforeConstructorCall(text, info.CalleeStart) is { } typeName)
         {
             var fromDocuments = MemberCompletion.GetConstructorOverloads(typeName, buffers.GetBuffers()).ToList();

@@ -152,6 +152,23 @@ public class SemanticTokensTests : IDisposable
         Assert.All(Named(source, "triple"), token => Assert.Equal("function", token.Type));
     }
 
+    // The compiler aliases `print` and `println` to `System.Console`, so their calls read like function calls.
+    [Fact]
+    public void PrintAliases_ArePaintedAsFunctions()
+    {
+        const string source = """
+            func use() {
+                print("hi");
+                println("hi");
+            }
+            """;
+
+        var print = Assert.Single(Named(source, "print"));
+        Assert.Equal("function", print.Type);
+        var println = Assert.Single(Named(source, "println"));
+        Assert.Equal("function", println.Type);
+    }
+
     // A member is a function too, so a call of it has the same color as a free function.
     [Fact]
     public void MemberName_IsPaintedAtTheCall()

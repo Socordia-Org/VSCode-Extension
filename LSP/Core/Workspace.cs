@@ -34,11 +34,20 @@ public class Workspace(BufferManager bufferManager)
     // Projects are read once per folder. Reading them again would only be needed after a project file changes.
     public ProjectModel Projects => _projects ??= ProjectModel.Load(ProjectDirectory);
 
-    // The DLLs reachable from the project of the given document, including transitively referenced projects.
+    // The DLLs reachable from the project of the given document, including transitively referenced projects. The base
+    // library is referenced by every loose program and its modules are imported by default, so every workspace sees
+    // its units, macros, mixins and extension methods.
     public IEnumerable<string> AssembliesFor(string documentPath)
     {
         var project = Projects.ProjectOf(documentPath);
-        return project is null ? [] : Projects.ReachableAssemblies(project);
+        List<string> assemblies = project is null ? [] : [.. Projects.ReachableAssemblies(project)];
+        var baseLibrary = SocordiaC.LooseProgram.BaseLibraryPath();
+
+        if (!assemblies.Any(path => string.Equals(Path.GetFileName(path), "Socordia.Base.dll",
+                StringComparison.OrdinalIgnoreCase)) && File.Exists(baseLibrary))
+            assemblies.Insert(0, baseLibrary);
+
+        return assemblies;
     }
 
     // The assemblies goto definition searches for a type that has no source: the project's own and the framework's

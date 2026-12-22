@@ -266,7 +266,8 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
                     freeFunctions.Add(call.Callee.Name);
             }
 
-            freeFunctions.RemoveWhere(name => !FunctionCatalog.FromAssemblies(assemblies, imports, name).Any());
+            freeFunctions.RemoveWhere(name => !PrintAlias.IsAlias(name)
+                                              && !FunctionCatalog.FromAssemblies(assemblies, imports, name).Any());
         }
 
         foreach (var name in libraryTypes)

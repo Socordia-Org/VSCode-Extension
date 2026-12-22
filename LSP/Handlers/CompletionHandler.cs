@@ -1,4 +1,4 @@
-using OmniSharp.Extensions.LanguageServer.Protocol;
+﻿using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -47,9 +47,10 @@ public class CompletionHandler : ICompletionHandler
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
             // `#` starts a macro call, `@` starts an annotation, `::` selects a static member, `<` opens a
-            // generic argument list, `$` starts a mixin template token and `|` starts a transform chain, so the
+            // generic argument list, `$` starts an interpolation or mixin template token, `|` starts a transform chain
+            // and `/` starts a doc comment, so the
             // editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|" }
+            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|", "/" }
         };
     }
 
@@ -144,6 +145,10 @@ public class CompletionHandler : ICompletionHandler
             // The name of an operator function is one of the names the language overloads.
             case CaretContextKind.OperatorName:
                 return OperatorNameCompletion.GetItems();
+
+            // Right after `let` only `mut` fits; existing variable names do not.
+            case CaretContextKind.VariableName:
+                return KeywordCompletion.ItemsFor(matchings, text, offset);
 
             // `Namespace.` offers the sub-namespaces and the public types of that namespace.
             case CaretContextKind.NamespaceAccess:

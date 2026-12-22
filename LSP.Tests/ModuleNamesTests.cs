@@ -77,4 +77,19 @@ public class ModuleNamesTests
     {
         Assert.Contains(ModuleNames.ImplicitSystem, ModuleNames.ImportedModules(Unit("func main() { }\n"), []));
     }
+
+    // The base library modules are imported implicitly, so a document without an import reaches their units, macros,
+    // mixins, tags and extension methods.
+    [Fact]
+    public void BaseLibraryModules_AreImportedWithoutAnImportStatement()
+    {
+        var unit = Unit("func main() { }\n");
+
+        foreach (var module in ModuleNames.DefaultImports)
+        {
+            Assert.Contains(module, ModuleNames.ImportsOf(unit));
+            Assert.Contains(module, ModuleNames.NamespacesOf(unit, []));
+            Assert.Contains(module, ModuleNames.ImportedModules(unit, [unit]));
+        }
+    }
 }

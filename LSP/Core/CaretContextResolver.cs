@@ -1,4 +1,4 @@
-using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 
@@ -14,8 +14,10 @@ public static class CaretContextResolver
         var word = TypedWord(text, offset);
         var container = matchings.LastOrDefault();
 
-        // Inside a string or a comment nothing is being declared or named, so nothing is offered.
-        if (KeywordCompletion.IsInsideString(text, offset) || KeywordCompletion.IsInsideComment(text, offset))
+        // Inside a string or a comment nothing is being declared or named, so nothing is offered. An interpolation
+        // hole is code inside the string, so completion works there like in any other expression.
+        if ((KeywordCompletion.IsInsideString(text, offset) && !InterpolatedStringCompletion.IsInHole(text, offset))
+            || KeywordCompletion.IsInsideComment(text, offset))
             return new(CaretContextKind.None, word, offset, container);
 
         // Inside an import declaration only module segments are offered, one level at a time.
@@ -59,6 +61,10 @@ public static class CaretContextResolver
         // so a broken tree does not hide a type position.
         if (TypePositionDetector.IsTypePosition(text, offset))
             return new(CaretContextKind.TypePosition, word, offset, container);
+
+        // After `let` and an optional `mut` a new variable name is declared, so existing names are not offered.
+        if (KeywordCompletion.IsVariableNamePosition(text, offset))
+            return new(CaretContextKind.VariableName, word, offset, container);
 
         // A dotted name that names a namespace is checked before a value, so `System.` offers the namespace.
         if (assemblies is not null && NamespaceCompletion.TryGetNamespace(text, offset, assemblies, out _))

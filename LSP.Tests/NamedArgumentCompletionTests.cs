@@ -56,4 +56,13 @@ public class NamedArgumentCompletionTests
 
         Assert.Equal(["timeout"], LabelsAtEnd(text));
     }
+
+    [Fact]
+    public void NamedArgumentCompletion_ForPrint_OffersTheConsoleWriteParameterNames()
+    {
+        var labels = LabelsAtEnd("func main() { print(");
+
+        Assert.Contains("value", labels);
+        Assert.Contains("format", labels);
+    }
 }
