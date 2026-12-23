@@ -39,8 +39,9 @@ public sealed class WorkspaceSemanticModel(Workspace workspace) : ISemanticModel
         }
     }
 
-    public SemanticModel ModelFor(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0) =>
-        Compilation.GetModel(unit, matchings, offset);
+    public SemanticModel ModelFor(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0,
+        CancellationToken cancellationToken = default) =>
+        Compilation.GetModel(unit, matchings, offset, cancellationToken);
 
     public IEnumerable<(string Document, (int Start, int End) Span)> FindDeclarations(string name) =>
         workspace.FindReferencesTo(name);

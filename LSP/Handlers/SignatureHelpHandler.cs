@@ -4,6 +4,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Core;
+using Socordia.Semantics;
 using Socordia.Semantics.Binding;
 
 namespace Socordia.LSP.Handlers;
@@ -26,7 +27,11 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
         // `includes Holds<i32>(...)` gives the arguments of a mixin, whose parameters are declared by the mixin.
         if (MixinReferenceBefore(buffer.Document.Text, calleeStart) is { } mixinName)
-            return MixinSignatureHelp(mixinName, activeParameter, buffer.Document.Name);
+        {
+            var mixinModel = workspace.Semantics.ModelFor(buffer,
+                SemanticOverloads.NodesAt(buffer.Declarations, offset), offset, cancellationToken);
+            return MixinSignatureHelp(mixinName, activeParameter, mixinModel);
+        }
 
         var receiver = TextSearch.ReceiverBefore(buffer.Document.Text, calleeStart);
 
@@ -38,7 +43,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
             ? TextSearch.TypeBeforeConstructorCall(buffer.Document.Text, calleeStart)
             : null;
         var overloads = SemanticOverloads.ForCall(bufferManager, workspace, buffer, assemblies, offset, callee,
-            receiver, constructorType);
+            receiver, constructorType, cancellationToken);
 
         if (overloads.Count == 0)
             return Task.FromResult<SignatureHelp?>(null);
@@ -190,18 +195,19 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
         return text[start..end];
     }
 
-    // The signature help for a mixin reference: the parameters the mixin declares, from the open documents.
-    private Task<SignatureHelp?> MixinSignatureHelp(string mixinName, int activeParameter, string documentName)
+    // The signature help for a mixin reference: the parameters the mixin declares, from the semantic model.
+    private Task<SignatureHelp?> MixinSignatureHelp(string mixinName, int activeParameter, SemanticModel model)
     {
         // A mixin the open documents declare is shown from its declaration. A mixin of a referenced library has no
         // declaration in the text, so its template gives the parameters and the type parameters with their defaults.
-        var mixin = bufferManager.GetBuffers()
-            .SelectMany(unit => unit.Declarations.Children.OfType<MixinDeclaration>())
-            .FirstOrDefault(declaration => declaration.Name == mixinName);
+        var candidate = model.GetMixins()
+            .FirstOrDefault(mixin => string.Equals(mixin.Name, mixinName, StringComparison.Ordinal));
 
-        var shown = mixin is not null
-            ? ShowOfDeclaration(mixin)
-            : ShowOfLibraryMixin(mixinName, workspace.AssembliesFor(documentName));
+        var shown = candidate is null
+            ? null
+            : candidate.Declaration is { } declaration
+                ? ShowOfDeclaration(declaration)
+                : ShowOfTemplate(candidate);
 
         if (shown is null)
             return Task.FromResult<SignatureHelp?>(null);
@@ -237,13 +243,9 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
 
     // A mixin of a referenced library: its template gives the type parameters with their defaults and the parameters,
     // which are formatted as the parameters of a declaration are.
-    private static (string Label, List<string> Parameters)? ShowOfLibraryMixin(string mixinName,
-        IEnumerable<string> assemblies)
+    private static (string Label, List<string> Parameters)? ShowOfTemplate(MixinCandidate candidate)
     {
-        var template = MixinCatalog.FromAssemblies(assemblies)
-            .FirstOrDefault(candidate => candidate.Name == mixinName)
-            ?.Template;
-
+        var template = candidate.Template;
         if (template is null)
             return null;
 

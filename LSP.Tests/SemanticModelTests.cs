@@ -3,6 +3,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Literals;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.LSP.Core;
 using Socordia.LSP.Handlers;
@@ -216,6 +217,69 @@ public class SemanticModelTests
         Assert.Contains(mixins, mixin => mixin.Name == "Shout" && !mixin.IsLibrary);
         Assert.Contains(mixins, mixin => mixin.Name == "Equality" && mixin.IsLibrary);
         Assert.Contains(mixins, mixin => mixin.Name == "Copy" && mixin.IsLibrary);
+    }
+
+    [Fact]
+    public void GetMembers_KeepsTheOriginOfAGeneratedMixinMember()
+    {
+        const string text = """
+            public mixin Shout {
+                implement SELF {
+                    func Shout() -> string { return "hi"; }
+                }
+            }
+
+            public struct Point includes Shout {
+                let X: i32;
+            }
+            """;
+        var (unit, workspace, _) = Parse(text);
+        var model = workspace.ModelFor(unit, [], text.Length);
+
+        var members = model.GetMembers(TypeSymbol.FromName("Point", TypeSymbolKind.Struct)).Members;
+        var shout = Assert.Single(members, member => member.Name == "Shout");
+
+        Assert.True(shout.IsGenerated);
+        Assert.Equal("Shout", shout.MixinOrigin?.Name);
+        Assert.IsType<FunctionDefinition>(shout.Declaration?.Origin);
+    }
+
+    [Fact]
+    public void GetTypeInfo_ReadsANodeGeneratedByAMacro()
+    {
+        const string text = """
+            public macro answer() {
+                <[ 42; ]>;
+            }
+
+            func value() -> i32 {
+                #answer();
+                return 1;
+            }
+            """;
+        var (unit, workspace, _) = Parse(text);
+        var model = workspace.ModelFor(unit, [], text.Length);
+        var literal = AstTraversal.Descendants(unit.Declarations).OfType<LiteralNode>()
+            .First(node => Equals(node.Value, 42));
+
+        Assert.Equal("i32", model.GetTypeInfo(literal).Type?.Display);
+    }
+
+    [Fact]
+    public void CancelledQuery_ThrowsOperationCanceled()
+    {
+        var (unit, workspace, _) = Parse("func main() { }\n");
+
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            workspace.ModelFor(unit, [], 0, canceled.Token));
+
+        using var later = new CancellationTokenSource();
+        var model = workspace.ModelFor(unit, [], 0, later.Token);
+        later.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            model.GetMembers(TypeSymbol.FromName("NoSuchTypeAnywhere_XYZ")));
     }
 
     [Fact]

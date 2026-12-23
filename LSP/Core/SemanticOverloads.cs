@@ -10,10 +10,11 @@ namespace Socordia.LSP.Core;
 public static class SemanticOverloads
 {
     public static List<FunctionSignature> ForCall(BufferManager buffers, Workspace workspace, CompilationUnit buffer,
-        IReadOnlyList<string> assemblies, int offset, string callee, string? receiver, string? constructorType)
+        IReadOnlyList<string> assemblies, int offset, string callee, string? receiver, string? constructorType,
+        CancellationToken cancellationToken = default)
     {
         var model = workspace.Semantics
-            .ModelFor(buffer, NodesAt(buffer.Declarations, offset), offset);
+            .ModelFor(buffer, NodesAt(buffer.Declarations, offset), offset, cancellationToken);
 
         if (receiver is not null)
         {

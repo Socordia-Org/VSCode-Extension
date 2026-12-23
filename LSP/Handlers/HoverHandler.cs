@@ -65,7 +65,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
         var model = workspace.Semantics
-            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
+            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset, token);
         var information = model.ResolveName(cursorNode, identifier);
         var symbol = information.Symbol?.Declaration is { } declaration && information.Symbol.Unit is { } unit
             ? new ResolvedSymbol(unit, declaration, identifier)
@@ -77,7 +77,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         var isMixinName = MixinCompletion.IsMixinReference(text, request.Position)
                           || symbol is not null && IsWithinMixin(symbol.Node);
 
-        if (isMixinName && MixinDefinitions.Of(identifier, bufferManager.GetBuffers(), assemblies) is { } definition)
+        if (isMixinName && MixinDefinitions.Of(identifier, model) is { } definition)
         {
             return Task.FromResult<Hover?>(CreateHover(MixinDefinitions.Markup(definition), buffer, identifierSpan));
         }

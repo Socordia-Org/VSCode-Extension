@@ -77,11 +77,12 @@ public class CompletionHandler : ICompletionHandler
             _workspace.AssembliesFor(uri.GetFileSystemPath()));
 
         return Task.FromResult(new CompletionList(
-            GetItems(caret, request.Position, text, offset, matchings, buffer, uri)));
+            GetItems(caret, request.Position, text, offset, matchings, buffer, uri, cancellationToken)));
     }
 
     private IEnumerable<CompletionItem> GetItems(CaretContext caret, Position position, string text, int offset,
-        IReadOnlyList<AstNode> matchings, CompilationUnit? buffer, DocumentUri uri)
+        IReadOnlyList<AstNode> matchings, CompilationUnit? buffer, DocumentUri uri,
+        CancellationToken cancellationToken)
     {
         if (caret.Kind == CaretContextKind.None)
             return [];
@@ -130,7 +131,7 @@ public class CompletionHandler : ICompletionHandler
             // After `unit` in a type position only unit types and unit groups fit.
             case CaretContextKind.UnitTypePosition:
             {
-                var unitModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
+                var unitModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
                 return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies, unitModel);
             }
 
@@ -143,7 +144,7 @@ public class CompletionHandler : ICompletionHandler
             // a type's name the mixins fit too, and the `includes` keyword is written in front of the chosen one.
             case CaretContextKind.MixinReference:
             {
-                var mixinModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
+                var mixinModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
                 return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies,
                     MixinCompletion.HeaderKeyword(text, position), mixinModel);
             }
@@ -164,23 +165,26 @@ public class CompletionHandler : ICompletionHandler
 
             // `receiver.` offers the members of the receiver's type.
             case CaretContextKind.MemberAccess:
-                return MemberCompletion.TryGetReceiver(text, offset, out var receiver)
-                    ? MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset, assemblies)
-                    : [];
+                if (!MemberCompletion.TryGetReceiver(text, offset, out var receiver))
+                    return [];
+
+                var receiverModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
+                return MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset,
+                    assemblies, receiverModel, cancellationToken);
 
             // After `Type::` only the static members of that type fit.
             case CaretContextKind.StaticMemberAccess:
                 if (!StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
                     return [];
 
-                var staticModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
+                var staticModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
                 return StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies,
-                    staticModel);
+                    staticModel, offset);
 
             default:
                 var namedArguments = NamedArgumentCompletion.GetItems(
-                    text, offset, buffer, _bufferManager, _workspace, assemblies);
-                var model = _workspace.Semantics.ModelFor(buffer, matchings, offset);
+                    text, offset, buffer, _bufferManager, _workspace, assemblies, cancellationToken);
+                var model = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
                 var completions = _completionManager.GetItems(
                     new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version,
                         model));

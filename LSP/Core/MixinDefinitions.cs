@@ -1,6 +1,5 @@
-using Socordia.CodeAnalysis.AST;
-using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.Mixins;
+using Socordia.Semantics;
 
 namespace Socordia.LSP.Core;
 
@@ -8,24 +7,18 @@ namespace Socordia.LSP.Core;
 // a library is rendered from the template its type carries, because the declaration itself left the assembly.
 public static class MixinDefinitions
 {
-    public static string? Of(string name, IEnumerable<CompilationUnit> units, IEnumerable<string> assemblies)
+    public static string? Of(string name, SemanticModel model)
     {
-        foreach (var unit in units)
-        {
-            var text = unit.Document.Text.ToString();
+        var candidate = model.GetMixins()
+            .FirstOrDefault(mixin => string.Equals(mixin.Name, name, StringComparison.Ordinal));
 
-            foreach (var mixin in unit.Declarations.Children.OfType<MixinDeclaration>())
-            {
-                if (!string.Equals(mixin.Name, name, StringComparison.Ordinal))
-                    continue;
+        if (candidate is null)
+            return null;
 
-                return MixinSourceText.DeclarationSource(mixin, text);
-            }
-        }
+        if (candidate.Declaration is { } declaration && candidate.Unit is { } unit)
+            return MixinSourceText.DeclarationSource(declaration, unit.Document.Text.ToString());
 
-        return MixinCatalog.FromAssemblies(assemblies)
-            .FirstOrDefault(mixin => string.Equals(mixin.Name, name, StringComparison.Ordinal))
-            ?.Template?.ToSource();
+        return candidate.Template?.ToSource();
     }
 
     // The definition as a code block, so the editor highlights it as Socordia source.

@@ -31,7 +31,7 @@ public class TypeDefinitionHandler(BufferManager bufferManager, Workspace worksp
         var offset = workspace.OffsetAt(uri, request.Position);
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var model = workspace.Semantics
-            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
+            .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset, cancellationToken);
         var symbol = model.ResolveName(cursorNode, identifier).Symbol;
 
         if (symbol?.Declaration is not { } declaration)

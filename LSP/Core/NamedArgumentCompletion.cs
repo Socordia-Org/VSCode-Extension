@@ -21,12 +21,13 @@ public sealed record NamedArgumentCallInfo(
 public static class NamedArgumentCompletion
 {
     public static IReadOnlyList<CompletionItem> GetItems(string text, int offset, CompilationUnit buffer,
-        BufferManager buffers, Workspace workspace, IEnumerable<string> assemblies)
+        BufferManager buffers, Workspace workspace, IEnumerable<string> assemblies,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetCallInfo(text, offset, out var info) || !info.AtArgumentNamePosition)
             return [];
 
-        var overloads = Overloads(text, info, buffer, buffers, workspace, assemblies.ToList());
+        var overloads = Overloads(text, info, buffer, buffers, workspace, assemblies.ToList(), cancellationToken);
         var names = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -192,13 +193,13 @@ public static class NamedArgumentCompletion
     }
 
     private static List<FunctionSignature> Overloads(string text, NamedArgumentCallInfo info, CompilationUnit buffer,
-        BufferManager buffers, Workspace workspace, List<string> assemblies)
+        BufferManager buffers, Workspace workspace, List<string> assemblies, CancellationToken cancellationToken)
     {
         var receiver = TextSearch.ReceiverBefore(text, info.CalleeStart);
         var constructorType = receiver is null ? TextSearch.TypeBeforeConstructorCall(text, info.CalleeStart) : null;
 
         return SemanticOverloads.ForCall(buffers, workspace, buffer, assemblies, info.OpenParenthesis, info.Callee,
-            receiver, constructorType);
+            receiver, constructorType, cancellationToken);
     }
 
     private static List<string>? FreeNames(FunctionSignature signature, NamedArgumentCallInfo info)

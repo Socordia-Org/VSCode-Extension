@@ -183,25 +183,26 @@ public static class MemberCompletion
     }
 
     public static IEnumerable<CompletionItem> GetItems(string receiver, IReadOnlyList<AstNode> matchings,
-        IEnumerable<CompilationUnit> units, CompilationUnit current, int offset, IEnumerable<string>? assemblies = null)
+        IEnumerable<CompilationUnit> units, CompilationUnit current, int offset, IEnumerable<string>? assemblies = null,
+        SemanticModel? semanticModel = null, CancellationToken cancellationToken = default)
     {
         var unitList = units as IReadOnlyList<CompilationUnit> ?? units.ToList();
         if (unitList.Count == 0)
             return [];
 
-        var model = ModelFor(unitList, current, matchings, offset, assemblies);
+        var model = semanticModel ?? ModelFor(unitList, current, matchings, offset, assemblies, cancellationToken);
         var receiverType = model.GetReceiverType(receiver, offset);
         if (receiverType is null)
             return [];
 
         var members = model.GetMembers(receiverType, MemberAccessKind.Instance);
         var typeName = receiverType.Display;
-        var typeUnit = TypeUnitOf(unitList, receiverType.Name);
-        var module = typeUnit is null ? null : ModuleNames.Of(typeUnit);
+        var sourceType = members.Members.Any(member => member.Unit is not null);
         var items = new List<CompletionItem>();
 
         foreach (var member in members.Members)
         {
+            var module = member.Unit is null ? null : ModuleNames.Of(member.Unit);
             switch (member.Declaration)
             {
                 case FunctionDefinition function:
@@ -216,7 +217,7 @@ public static class MemberCompletion
                             Detail = SymbolFormat.Detail(function.Signature),
                             Description = typeName
                         },
-                        Documentation = typeUnit is null
+                        Documentation = member.Unit is null
                             ? null
                             : FunctionCatalog.DocumentationFor(SymbolFormat.Function(function.Signature), module)
                     });
@@ -283,7 +284,7 @@ public static class MemberCompletion
 
         // A source type lists its fields, properties, events and methods in that order. A foreign or library type
         // keeps the order of the model: extension members first, then the reflected members.
-        if (typeUnit is not null)
+        if (sourceType)
             items = items.OrderBy(item => item.Kind switch
             {
                 CompletionItemKind.Field => 0,
@@ -303,99 +304,11 @@ public static class MemberCompletion
     private static string? SymbolOfOperator(FunctionDefinition function) =>
         OperatorNames.SymbolOf(function.Signature.Name.Name);
 
-    // The overloads of a member call on a receiver, for signature help. The receiver's type is read from the
-    // binding that introduces it, the same way member completion finds it.
-    public static IEnumerable<FunctionSignature> GetFunctionOverloads(string receiver,
-        IReadOnlyList<AstNode> matchings, IEnumerable<CompilationUnit> units, int offset, string name)
-    {
-        var unitList = units as IReadOnlyList<CompilationUnit> ?? units.ToList();
-        if (unitList.Count == 0)
-            yield break;
-
-        var current = UnitOf(unitList, matchings) ?? unitList[0];
-        var model = ModelFor(unitList, current, matchings, offset, assemblies: null);
-        var receiverType = model.GetReceiverType(receiver, offset);
-        if (receiverType is null)
-            yield break;
-
-        var typeUnit = TypeUnitOf(unitList, receiverType.Name);
-        if (typeUnit is null)
-            yield break;
-
-        var module = ModuleNames.Of(typeUnit);
-        foreach (var symbol in model.GetMemberOverloads(receiverType.Display, name))
-        {
-            if (symbol.Declaration is not FunctionDefinition function)
-                continue;
-
-            yield return FunctionCatalog.FromDeclaration(function, module);
-        }
-    }
-
-    // The constructors of a type named in an open document, for a call such as `Cache<i32>::new(...)`. Libraries are not
-    // searched here, so a constructor of a referenced type is not offered.
-    public static IEnumerable<FunctionSignature> GetConstructorOverloads(string typeName,
-        IEnumerable<CompilationUnit> units)
-    {
-        var unitList = units as IReadOnlyList<CompilationUnit> ?? units.ToList();
-        if (unitList.Count == 0)
-            yield break;
-
-        // An enum has no constructor, so only a class is looked at here.
-        if (FindType(unitList, typeName) is not ClassDeclaration type)
-            yield break;
-
-        var typeUnit = UnitOfDeclaration(unitList, type) ?? unitList[0];
-        var module = ModuleNames.Of(typeUnit);
-        var header = SymbolFormat.TypeHeader(type);
-        var model = ModelFor(unitList, typeUnit, [], 0, assemblies: null);
-
-        foreach (var symbol in model.GetConstructorOverloads(typeName))
-        {
-            if (symbol.Declaration is not ConstructorDefinition constructor)
-                continue;
-
-            yield return FunctionCatalog.FromDeclaration(constructor, module) with { TypeHeader = header };
-        }
-    }
-
     private static SemanticModel ModelFor(IReadOnlyList<CompilationUnit> units, CompilationUnit? current,
-        IReadOnlyList<AstNode> matchings, int offset, IEnumerable<string>? assemblies)
+        IReadOnlyList<AstNode> matchings, int offset, IEnumerable<string>? assemblies,
+        CancellationToken cancellationToken)
     {
         var compilation = new SemanticCompilation(units, assemblies, SocordiaC.LooseProgram.BaseLibraryPath());
-        return compilation.GetModel(current ?? units[0], matchings, offset);
+        return compilation.GetModel(current ?? units[0], matchings, offset, cancellationToken);
     }
-
-    // The document the matching nodes belong to, found by walking to the root of the syntax tree.
-    private static CompilationUnit? UnitOf(IReadOnlyList<CompilationUnit> units, IReadOnlyList<AstNode> matchings)
-    {
-        var node = matchings.LastOrDefault();
-        if (node is null)
-            return units.FirstOrDefault();
-
-        while (node.Parent is not null)
-            node = node.Parent;
-
-        return units.FirstOrDefault(unit => ReferenceEquals(unit.Declarations, node)) ?? units.FirstOrDefault();
-    }
-
-    private static CompilationUnit? UnitOfDeclaration(IReadOnlyList<CompilationUnit> units, Declaration declaration) =>
-        units.FirstOrDefault(unit => unit.Declarations.Children.Contains(declaration));
-
-    // The document that declares a source type with that name, which decides whether it is a source or foreign type.
-    private static CompilationUnit? TypeUnitOf(IReadOnlyList<CompilationUnit> units, string typeName)
-    {
-        var simple = NameText.SimpleTypeName(typeName);
-        return units.FirstOrDefault(unit => unit.Declarations.Children.OfType<Declaration>()
-            .Any(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == simple));
-    }
-
-    private static Declaration? FindType(IReadOnlyList<CompilationUnit> units, string name)
-    {
-        var simple = NameText.SimpleTypeName(name);
-        return units
-            .SelectMany(unit => unit.Declarations.Children.OfType<Declaration>())
-            .FirstOrDefault(type => type is ClassDeclaration or EnumDeclaration && DeclarationNames.Of(type) == simple);
-    }
-
 }
