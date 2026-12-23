@@ -65,6 +65,28 @@ public class SemanticModelTests
     }
 
     [Fact]
+    public void GetTypeInfo_ReportsADisjunctionWithItsMembers()
+    {
+        const string text = """
+            class Widget { }
+
+            func make() -> Widget | i32 {
+                return 7;
+            }
+            """;
+        var (unit, workspace, _) = Parse(text);
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+
+        var info = workspace.ModelFor(unit, [], text.Length).GetTypeInfo(function);
+
+        Assert.Equal("Widget | i32", info.Type?.Display);
+        Assert.Equal(TypeSymbolKind.Disjunction, info.Type?.Kind);
+        Assert.Equal(new[] { "Widget", "i32" }, info.Type!.Members.Select(member => member.Display));
+        Assert.Equal(new[] { TypeSymbolKind.Class, TypeSymbolKind.Primitive },
+            info.Type.Members.Select(member => member.Kind));
+    }
+
+    [Fact]
     public void GetMembers_OffersTheMembersOfADeclaredType()
     {
         const string text = """
