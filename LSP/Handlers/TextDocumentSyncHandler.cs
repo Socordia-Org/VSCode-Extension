@@ -264,11 +264,38 @@ public class TextDocumentSyncHandler(
             return new Range(0, 0, 0, 0);
         }
 
-        // The position only has a start, so the range covers the start of the text. The end is not known.
+        // The range covers the whole text the message is about: the end is found by walking the document from the start
+        // for the length of the position, the same way the JSON diagnostics compute their end.
         var start = msg.Range.StartLineNumber - 1;
         var startColumn = msg.Range.StartColumnNumber - 1;
+        var text = msg.Range.File.Text;
+        var end = Math.Clamp(msg.Range.StartIndex + msg.Range.Length, 0, text.Length);
+        var endLine = start;
+        var endColumn = startColumn;
 
-        return new Range(start, startColumn, start, startColumn + 1);
+        for (var index = msg.Range.StartIndex; index < end; index++)
+        {
+            var character = text[index];
+            if (character == '\r')
+            {
+                if (index + 1 < end && text[index + 1] == '\n')
+                    index++;
+
+                endLine++;
+                endColumn = 0;
+            }
+            else if (character == '\n')
+            {
+                endLine++;
+                endColumn = 0;
+            }
+            else
+            {
+                endColumn++;
+            }
+        }
+
+        return new Range(start, startColumn, endLine, endColumn);
     }
 
     TextDocumentChangeRegistrationOptions IRegistration<TextDocumentChangeRegistrationOptions, TextSynchronizationCapability>.GetRegistrationOptions(TextSynchronizationCapability capability,
