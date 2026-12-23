@@ -42,6 +42,8 @@ public class SnippetCompletionTests
         Assert.Contains(items, item => item.Label == "if");
         Assert.Contains(items, item => item.Label == "for");
         Assert.Contains(items, item => item.Label == "while");
+        Assert.Contains(items, item => item.Label == "match");
+        Assert.Contains(items, item => item.Label == "matche");
         Assert.DoesNotContain(items, item => item.Label == "class");
     }
 

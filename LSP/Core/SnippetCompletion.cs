@@ -56,6 +56,9 @@ public static class SnippetCompletion
         Snippet("for", "Snippet: for loop over values", "for ${1:element} in ${2:values}\n{\n\t$0\n}"),
         Snippet("while", "Snippet: while loop", "while ${1:condition}\n{\n\t$0\n}"),
         Snippet("switch", "Snippet: switch statement", "switch ${1:value}\n{\n\tcase ${2:value}:\n\t\t$0\n}"),
+        Snippet("match", "Snippet: match statement", "match (${1:value})\n{\n\tcase ${2:pattern}:\n\t\t$0\n\tdefault:\n\t\t${3:return;}\n}"),
+        Snippet("matche", "Snippet: match expression", "match ${1:value}\n{\n\t${2:_} => ${3:result},\n}"),
+        Snippet("matchx", "Snippet: match expression", "match ${1:value}\n{\n\t${2:_} => ${3:result},\n}"),
         Snippet("cw", "Snippet: write to the console", "System.Console::WriteLine(${1:output});")
     ];
 
