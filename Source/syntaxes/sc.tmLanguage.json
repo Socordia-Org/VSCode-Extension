@@ -92,11 +92,15 @@
         },
         {
           "name": "support.function.mixin.sc",
+          "match": "(?<![\\w$])\\$isMutable(?=\\s*\\()"
+        },
+        {
+          "name": "support.function.mixin.sc",
           "match": "(?<![\\w$])\\$(?:hasAttribute|has|implements|is|param)(?![\\w])"
         },
         {
           "name": "variable.other.mixin.sc",
-          "match": "(?<![\\w$])\\$(?:targetName|memberType|propertyType|elementType|isReadOnly|isStatic|fieldType|target|attributes|attribute|constructor|parameter|property|constant|indexer|count|first|index|method|value|kind|last|name|type|SELF|field)(?![\\w])"
+          "match": "(?<![\\w$])\\$(?:targetName|memberType|propertyType|elementType|isMutable|isReadOnly|isStatic|fieldType|target|attributes|attribute|constructor|parameter|property|constant|indexer|count|first|index|method|value|kind|last|name|type|SELF|field)(?![\\w])"
         },
         {
           "name": "variable.parameter.mixin.sc",

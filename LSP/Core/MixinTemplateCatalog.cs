@@ -177,6 +177,14 @@ internal static class MixinTemplateCatalog
 
             True when the target is of the given kind: `class`, `struct`, `enum`, `union` or `interface`.
             """, CompletionItemKind.Function, "$is("),
+        new("$isMutable", "predicate", """
+            ```scs
+            $isMutable()
+            $isMutable(field, Count)
+            ```
+
+            True when the target type is mutable, or when the named member is mutable. A class and a `mut struct` are mutable; a plain `struct`, `enum`, `union`, `interface` and referenced value type are not. In a member loop, bare `$isMutable` is the mutability of the current member.
+            """, CompletionItemKind.Function, "$isMutable("),
         new("$param", "predicate", """
             ```scs
             $param(Name)
