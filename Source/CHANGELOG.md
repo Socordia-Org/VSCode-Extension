@@ -4,6 +4,13 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.1.32 – 2026-12-23
+
+Language server rebuilt from the compiler at `5e880b75`.
+
+### Added
+- Completion, hover and syntax highlighting for the mixin mutability predicate `$isMutable`.
+
 ## 1.1.31 – 2026-12-22
 
 Language server rebuilt from the compiler at `73f2e074`.
