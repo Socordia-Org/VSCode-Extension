@@ -33,6 +33,17 @@ public class ExhaustivenessTests
         return context.Findings;
     }
 
+    private static IReadOnlyList<Finding> RunWithTypes(string text, params string[] assemblies)
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(Path, text.Replace("\r\n", "\n"));
+        var types = new WorkspaceTypeContracts([unit], assemblies);
+        var context = new AnalysisContext(unit, _ => [], units: [unit], types: types);
+        new ExhaustivenessAnalyzer().Analyze(context);
+
+        return context.Findings;
+    }
+
     [Fact]
     public void BoolMatchMissingFalse_IsReported()
     {
@@ -238,4 +249,105 @@ public class ExhaustivenessTests
             }
             """));
     }
+
+    [Fact]
+    public void ReferencedEnumMatchMissingMember_IsReportedAndFixed()
+    {
+        var text = """
+            public func paint(d: DayOfWeek) -> i32 {
+                let r = match d {
+                    DayOfWeek::Monday => 1,
+                    DayOfWeek::Tuesday => 2,
+                    DayOfWeek::Wednesday => 3,
+                    DayOfWeek::Thursday => 4,
+                    DayOfWeek::Friday => 5,
+                    DayOfWeek::Saturday => 6,
+                };
+                return r;
+            }
+            """.Replace("\r\n", "\n");
+        var finding = Assert.Single(RunWithTypes(text, typeof(DayOfWeek).Assembly.Location));
+
+        Assert.Equal("The match is not exhaustive; missing values: Sunday", finding.Message);
+        var plan = Assert.IsType<ExhaustivenessMissingCases>(finding.Payload);
+        Assert.Equal(ExhaustivenessMissingKind.Values, plan.Kind);
+        Assert.Equal(["Sunday"], plan.Cases);
+        Assert.Equal("DayOfWeek", plan.EnumType);
+
+        var fix = Assert.Single(new ExhaustivenessCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+        Assert.Contains("DayOfWeek::Sunday => default(i32),", change.NewText);
+    }
+
+    [Fact]
+    public void ReferencedEnumMatchWithAllMembers_IsExhaustive()
+    {
+        Assert.Empty(RunWithTypes("""
+            public func paint(d: DayOfWeek) -> i32 {
+                let r = match d {
+                    DayOfWeek::Monday => 1,
+                    DayOfWeek::Tuesday => 2,
+                    DayOfWeek::Wednesday => 3,
+                    DayOfWeek::Thursday => 4,
+                    DayOfWeek::Friday => 5,
+                    DayOfWeek::Saturday => 6,
+                    DayOfWeek::Sunday => 7,
+                };
+                return r;
+            }
+            """, typeof(DayOfWeek).Assembly.Location));
+    }
+
+    [Fact]
+    public void ReferencedUnionMatchMissingVariant_IsReportedAndFixed()
+    {
+        var text = """
+            public func area(s: RefShape) -> i32 {
+                match (s) {
+                    case RefCircle c:
+                        return 1;
+                }
+            }
+            """.Replace("\r\n", "\n");
+        var finding = Assert.Single(RunWithTypes(text, typeof(RefShape).Assembly.Location));
+
+        Assert.Equal("The match is not exhaustive; missing variants: RefSquare", finding.Message);
+        var plan = Assert.IsType<ExhaustivenessMissingCases>(finding.Payload);
+        Assert.Equal(ExhaustivenessMissingKind.Variants, plan.Kind);
+        Assert.Equal(["RefSquare"], plan.Cases);
+
+        var fix = Assert.Single(new ExhaustivenessCodeFix().Fix(finding, text));
+        var change = Assert.Single(fix.Changes);
+        Assert.Contains("case RefSquare:", change.NewText);
+        Assert.Contains("return default(i32);", change.NewText);
+    }
+
+    [Fact]
+    public void ReferencedUnionMatchWithAllVariants_IsExhaustive()
+    {
+        Assert.Empty(RunWithTypes("""
+            public func area(s: RefShape) -> i32 {
+                match (s) {
+                    case RefCircle c:
+                        return 1;
+                    case RefSquare:
+                        return 2;
+                }
+            }
+            """, typeof(RefShape).Assembly.Location));
+    }
 }
+
+[System.Runtime.CompilerServices.Union]
+public struct RefShape
+{
+    public RefShape(RefCircle value) { Value = value; }
+
+    public RefShape(RefSquare value) { Value = value; }
+
+    public object? Value { get; }
+}
+
+public sealed class RefCircle;
+
+public sealed class RefSquare;

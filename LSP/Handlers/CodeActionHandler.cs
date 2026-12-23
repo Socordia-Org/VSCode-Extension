@@ -115,7 +115,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         var units = bufferManager.GetBuffers().ToList();
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
-                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts)
+                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts, workspace.Semantics)
             .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
             .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }

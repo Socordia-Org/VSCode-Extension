@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Patterns;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.TypeNames;
 using Socordia.LSP.Core;
@@ -18,7 +19,7 @@ namespace Socordia.LSP.Handlers;
 public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace) : SemanticTokensFullHandlerBase
 {
     // The token types the server reports. Their order is part of the legend, so the indexes below must match it.
-    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property"];
+    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property", "variable"];
 
     private const int FunctionToken = 0;
     private const int ClassToken = 1;
@@ -26,6 +27,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     private const int TypeToken = 3;
     private const int KeywordToken = 4;
     private const int PropertyToken = 5;
+    private const int VariableToken = 6;
 
     // The primitive types of the language. The grammar already gives them their color, so a library type of the same
     // name must not take it away.
@@ -283,6 +285,20 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
 
             AddKeyword(span.Start, "unit", TypeToken);
             AddName(span.Start + "unit".Length, span.End, unitType.Unit.Name, TypeToken);
+        }
+
+        // A pattern binding reads as a variable, both at the pattern and where the arm or `is` body uses it.
+        var patternBindings = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pattern in AstTraversal.Descendants(buffer.Declarations).OfType<Pattern>())
+        foreach (var binding in PatternScopes.Bindings(pattern))
+            patternBindings.Add(binding.Name);
+
+        foreach (var name in patternBindings)
+        {
+            foreach (var (start, end) in TextSearch.FindWords(text, name))
+            {
+                Add(start, end - start, VariableToken);
+            }
         }
 
         return Task.FromResult<SemanticTokens?>(new SemanticTokens { Data = Encode(tokens).ToImmutableArray() });

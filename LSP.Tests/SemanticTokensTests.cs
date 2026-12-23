@@ -113,6 +113,31 @@ public class SemanticTokensTests : IDisposable
     private static List<(string Text, string Type)> Named(string path, string source, string name) =>
         [.. Tokens(path, source).Where(token => token.Text == name)];
 
+    [Fact]
+    public void PatternBinding_IsPaintedAtDeclarationAndUse()
+    {
+        const string source = """
+            public class Circle { let radius: i32; }
+            public class Square { let side: i32; }
+            public union Shape(Circle, Square);
+
+            public func radiusOf(s: Shape) -> i32
+            {
+                if (s is Circle c)
+                {
+                    return c.radius;
+                }
+
+                return -1;
+            }
+            """;
+
+        var tokens = Named(source, "c");
+
+        Assert.Equal(2, tokens.Count);
+        Assert.All(tokens, token => Assert.Equal("variable", token.Type));
+    }
+
     private static List<(string Text, string Type)> Named(string path, string source, string name,
         params (string Path, string Source)[] others) =>
         [.. Tokens(path, source, others).Where(token => token.Text == name)];

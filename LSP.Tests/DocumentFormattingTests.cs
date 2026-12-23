@@ -362,6 +362,24 @@ public class DocumentFormattingTests
     }
 
     [Fact]
+    public void MatchExpression_SpacesAroundArms()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAroundOperators = true };
+
+        Assert.Equal("let r = match v {\n    0 => 10,\n    1..10 => 20,\n    _ => 30,\n};",
+            DocumentFormattingHandler.Format("let r = match v {\n0=>10,\n1..10=>20,\n_=>30,\n};", options));
+    }
+
+    [Fact]
+    public void IsPattern_SpacesAroundIs()
+    {
+        var options = EditorFormattingOptions.Default with { SpaceAroundOperators = true };
+
+        Assert.Equal("let ok = value is Circle c;",
+            DocumentFormattingHandler.Format("let ok=value  is  Circle c;", options));
+    }
+
+    [Fact]
     public void SpaceAroundColon_Insert_PadsTheAttribute()
     {
         var options = EditorFormattingOptions.Default with { SpaceAroundColon = SpacingMode.Insert };

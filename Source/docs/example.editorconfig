@@ -150,6 +150,9 @@ socordia_diagnostic.SOC041.severity = error
 # SOC042 - A mixin rule is not used by any placeholder of the mixin. Default: warning.
 socordia_diagnostic.SOC042.severity = warning
 
+# SOC043 - A match does not cover every value of its subject and has no catch-all arm. Default: error.
+socordia_diagnostic.SOC043.severity = error
+
 # SOC034 - Operator applied to a field of a mixin. Default: warning.
 socordia_diagnostic.SOC034.severity = warning
 # SOC035 - Inside an async function, a call does not pass the CancellationToken although an overload takes one. Default: warning.

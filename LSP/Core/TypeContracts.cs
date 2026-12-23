@@ -47,6 +47,18 @@ internal static class ClrContracts
 
     private static TypeContract FromType(Type type, IReadOnlyList<string> writtenArgs)
     {
+        if (type.IsEnum)
+        {
+            var values = type.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(field => field.Name != "value__")
+                .Select(field => field.Name)
+                .ToList();
+            return new TypeContract(type.Name, ContractKind.Enum, [], values);
+        }
+
+        if (UnionCases(type) is { } unionCases)
+            return new TypeContract(type.Name, ContractKind.Union, [], unionCases);
+
         var kind = type.IsInterface ? ContractKind.Interface
             : type.IsValueType ? ContractKind.Struct
             : type.IsClass ? ContractKind.Class
@@ -78,6 +90,25 @@ internal static class ClrContracts
         }
 
         return new TypeContract(type.Name, kind, ContractSignature.Distinct(members));
+    }
+
+    private static IReadOnlyList<string>? UnionCases(Type type)
+    {
+        if (!type.IsValueType)
+            return null;
+
+        var hasUnionAttribute = type.GetCustomAttributesData()
+            .Any(attribute => attribute.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
+        if (!hasUnionAttribute)
+            return null;
+
+        var cases = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(constructor => constructor.GetParameters())
+            .Where(parameters => parameters.Length == 1)
+            .Select(parameters => Regex.Replace(parameters[0].ParameterType.Name, @"`\d+", string.Empty))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return cases.Count > 0 ? cases : null;
     }
 
     private static Dictionary<string, string> GenericMap(Type type, IReadOnlyList<string> writtenArgs)
