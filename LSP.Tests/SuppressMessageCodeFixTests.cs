@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Socordia.LSP.Tests;
 
-// The fix for a finding writes a SuppressMessage above the declaration. The annotation is only useful if the suppression
+// The fix for a finding writes a SuppressMessage above the declaration. The attribute is only useful if the suppression
 // filter then hides the finding, so the test checks the filter after the fix.
 public class SuppressMessageCodeFixTests
 {

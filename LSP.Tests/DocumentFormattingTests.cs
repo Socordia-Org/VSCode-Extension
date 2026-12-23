@@ -362,7 +362,7 @@ public class DocumentFormattingTests
     }
 
     [Fact]
-    public void SpaceAroundColon_Insert_PadsTheAnnotation()
+    public void SpaceAroundColon_Insert_PadsTheAttribute()
     {
         var options = EditorFormattingOptions.Default with { SpaceAroundColon = SpacingMode.Insert };
 
@@ -370,7 +370,7 @@ public class DocumentFormattingTests
     }
 
     [Fact]
-    public void SpaceAroundColon_Remove_JoinsTheAnnotation()
+    public void SpaceAroundColon_Remove_JoinsTheAttribute()
     {
         var options = EditorFormattingOptions.Default with { SpaceAroundColon = SpacingMode.Remove };
 

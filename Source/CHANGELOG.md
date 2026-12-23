@@ -353,7 +353,7 @@ Language server rebuilt from the compiler at `4dccfce7`.
 Language server rebuilt from the compiler at `4dccfce7`.
 
 ### Changed
-- A mixin declaration compiles to a type that carries its own template: `Describe()` returns the kinds, parameters, requirements, annotations, members and rules as an object graph of fragments (`SELF`, `$field`, `$fields`, `$code`, `$value`). The declaration's source no longer travels in `MacroLibAttribute`, which is left to the macros.
+- A mixin declaration compiles to a type that carries its own template: `Describe()` returns the kinds, parameters, requirements, attributes, members and rules as an object graph of fragments (`SELF`, `$field`, `$fields`, `$code`, `$value`). The declaration's source no longer travels in `MacroLibAttribute`, which is left to the macros.
 - A mixin of a referenced library is applied from that template, so the editor and the build expand it from the assembly, without its source.
 
 ### Added

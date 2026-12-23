@@ -88,7 +88,7 @@ public static class GeneratedSourceRenderer
         return preview.ToString();
     }
 
-    // The rendered source is a full mixin declaration; its body is the annotations, interfaces and members the target
+    // The rendered source is a full mixin declaration; its body is the attributes, interfaces and members the target
     // receives, which is the part worth showing.
     private static string BodyOf(string source)
     {

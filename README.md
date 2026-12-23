@@ -16,8 +16,8 @@ The wording follows the language of the editor: `3 references`, or `3 Verweise` 
 
 ## Run tests above MSTest classes and methods
 
-The server answers `textDocument/codeLens` with a "Run test" lens above every method annotated `@TestMethod` and a
-"Run tests" lens above every class annotated `@TestClass`. Clicking it runs the matching tests through `dotnet test`
+The server answers `textDocument/codeLens` with a "Run test" lens above every method carrying `@TestMethod` and a
+"Run tests" lens above every class carrying `@TestClass`. Clicking it runs the matching tests through `dotnet test`
 with the MSTest adapter (`--filter FullyQualifiedName~<name>`); the result is shown as an editor notification.
 
 `socordia.testsCodeLens.enabled` (default `true`) turns the lens off. The setting is read when the server starts, so
@@ -31,6 +31,18 @@ VS Code (`Code.exe "%1"`) and uses `media/logo.ico` as the Explorer icon, so a `
 the Socordia icon. The registration runs again when the VS Code path or extension install path changes; the command
 **Socordia: Register .scs File Association (Windows)** performs it manually. If another default app was explicitly
 chosen for `.scs` in Windows Settings, Windows keeps that choice.
+
+## Install the .NET SDK and compiler
+
+The command **Socordia: Install .NET SDK (11.0)** downloads Microsoft's `dotnet-install` script and installs the latest
+supported .NET SDK into the standard user location (`%LocalAppData%\Microsoft\dotnet` on Windows, `~/.dotnet`
+elsewhere). The Socordia compiler targets `net11.0`, so this is the newest SDK it runs with. The installation is added
+to the extension's `PATH` for the current session; to use `dotnet` in other terminals, add the reported directory to
+your `PATH`.
+
+The command **Socordia: Install Compiler as Global Tool** runs `dotnet tool install --global SocordiaC` and installs
+the latest compiler on NuGet. Afterwards `scc` is available in every terminal. The .NET SDK must be installed; the
+command above installs the supported version.
 
 ## Type hints for variables
 

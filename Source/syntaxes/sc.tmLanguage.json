@@ -24,7 +24,7 @@
       "include": "#operators"
     },
     {
-      "include": "#annotations"
+      "include": "#attributes"
     },
     {
       "include": "#placeholders"
@@ -88,15 +88,15 @@
         },
         {
           "name": "keyword.control.mixin.loop.sc",
-          "match": "(?<![\\w$])\\$(?:fields|properties|methods|parameters|constructors|indexers|annotations|constants)(?![\\w])"
+          "match": "(?<![\\w$])\\$(?:fields|properties|methods|parameters|constructors|indexers|attributes|constants)(?![\\w])"
         },
         {
           "name": "support.function.mixin.sc",
-          "match": "(?<![\\w$])\\$(?:hasAnnotation|has|implements|is|param)(?![\\w])"
+          "match": "(?<![\\w$])\\$(?:hasAttribute|has|implements|is|param)(?![\\w])"
         },
         {
           "name": "variable.other.mixin.sc",
-          "match": "(?<![\\w$])\\$(?:targetName|memberType|propertyType|elementType|isReadOnly|isStatic|fieldType|target|annotations|annotation|constructor|parameter|property|constant|indexer|count|first|index|method|value|kind|last|name|type|SELF|field)(?![\\w])"
+          "match": "(?<![\\w$])\\$(?:targetName|memberType|propertyType|elementType|isReadOnly|isStatic|fieldType|target|attributes|attribute|constructor|parameter|property|constant|indexer|count|first|index|method|value|kind|last|name|type|SELF|field)(?![\\w])"
         },
         {
           "name": "variable.parameter.mixin.sc",
@@ -160,7 +160,7 @@
         }
       ]
     },
-    "annotations": {
+    "attributes": {
       "patterns": [
         {
           "name": "storage.type.sc",

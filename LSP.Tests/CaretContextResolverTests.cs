@@ -110,7 +110,7 @@ public class CaretContextResolverTests
     }
 
     [Fact]
-    public void Annotation_IsAttribute()
+    public void Attribute_IsAttribute()
     {
         Assert.Equal(CaretContextKind.Attribute, Resolve("@| class C { }").Kind);
     }

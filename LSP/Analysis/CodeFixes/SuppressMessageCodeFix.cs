@@ -15,12 +15,12 @@ public sealed class SuppressMessageCodeFix : ICodeFixProvider
 
     public IEnumerable<CodeFix> Fix(Finding finding, string documentText)
     {
-        var start = AnnotationPlacement.AboveAnnotations(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
+        var start = AttributePlacement.AboveAttributes(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
         var indent = new string([.. documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t')]);
         var id = finding.Descriptor.Id;
 
-        // The annotation goes above the other annotations, because a suppression covers the declaration it is written on.
-        var line = $"{indent}@{SuppressMessage.AnnotationName}(\"{Category}\", \"{id}\", " +
+        // The attribute goes above the other attributes, because a suppression covers the declaration it is written on.
+        var line = $"{indent}@{SuppressMessage.AttributeName}(\"{Category}\", \"{id}\", " +
                    "Justification = \"TODO: explain why this is suppressed.\")";
 
         yield return new CodeFix($"Suppress {id} with SuppressMessage",

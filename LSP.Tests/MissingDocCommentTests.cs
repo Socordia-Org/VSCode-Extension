@@ -174,9 +174,9 @@ public class MissingDocCommentTests
         Assert.Empty(Analyze(text).Findings);
     }
 
-    // The fix writes the comment above the annotations, because the parser reads the doc comment before them.
+    // The fix writes the comment above the attributes, because the parser reads the doc comment before them.
     [Fact]
-    public void Fix_AddsTheCommentAboveTheAnnotations()
+    public void Fix_AddsTheCommentAboveTheAttributes()
     {
         const string text = """
             @Obsolete("old")

@@ -4,7 +4,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 
 namespace Socordia.LSP.Core;
 
-// Offers attribute types after `@`. The declaration the annotation belongs to decides which AttributeUsage targets
+// Offers attribute types after `@`. The declaration the attribute belongs to decides which AttributeUsage targets
 // fit: a method needs AttributeTargets.Method, a parameter AttributeTargets.Parameter, and so on.
 public static class AttributeCompletion
 {
@@ -33,11 +33,11 @@ public static class AttributeCompletion
         return AttributeCatalog.GetItems(current, units, assemblies, target);
     }
 
-    // The target of the declaration that follows the annotation run, or null when it cannot be determined, in which
+    // The target of the declaration that follows the attribute run, or null when it cannot be determined, in which
     // case every visible attribute is offered instead of hiding possibly valid ones.
     public static AttributeTargets? TargetAt(string text, int offset, IReadOnlyList<AstNode> matchings)
     {
-        var at = AnnotationStart(text, offset);
+        var at = AttributeStart(text, offset);
         if (at < 0)
             return null;
 
@@ -63,7 +63,7 @@ public static class AttributeCompletion
         };
     }
 
-    // An annotation in a parameter list belongs to the parameter, which follows the annotation as `name: type` or
+    // An attribute in a parameter list belongs to the parameter, which follows the attribute as `name: type` or
     // `out name: type`.
     private static bool IsParameter(string text, int at, string? word, int wordStart,
         IReadOnlyList<AstNode> matchings)
@@ -91,15 +91,15 @@ public static class AttributeCompletion
 
     private static AttributeTargets? EnclosingTarget(IReadOnlyList<AstNode> matchings)
     {
-        // An annotation before an enum member has no declaration keyword; the member is a field on the enum type.
+        // An attribute before an enum member has no declaration keyword; the member is a field on the enum type.
         if (matchings.Any(node => node is EnumDeclaration))
             return AttributeTargets.Field;
 
         return null;
     }
 
-    // The `@` that starts the annotation the cursor is in.
-    private static int AnnotationStart(string text, int offset)
+    // The `@` that starts the attribute the cursor is in.
+    private static int AttributeStart(string text, int offset)
     {
         var index = Math.Clamp(offset, 0, text.Length);
 
@@ -117,7 +117,7 @@ public static class AttributeCompletion
         return -1;
     }
 
-    // Skips the annotation run (including arguments and stacked annotations) and returns the declaration keyword,
+    // Skips the attribute run (including arguments and stacked attributes) and returns the declaration keyword,
     // ignoring modifiers such as `public` or `static`.
     private static (string? Word, int Start) NextDeclarationToken(string text, int at)
     {
@@ -132,7 +132,7 @@ public static class AttributeCompletion
 
             if (text[index] == '@')
             {
-                index = SkipAnnotation(text, index);
+                index = SkipAttribute(text, index);
                 continue;
             }
 
@@ -152,7 +152,7 @@ public static class AttributeCompletion
         }
     }
 
-    private static int SkipAnnotation(string text, int index)
+    private static int SkipAttribute(string text, int index)
     {
         index++; // the @
 

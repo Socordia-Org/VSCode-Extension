@@ -43,7 +43,7 @@ public static class CaretContextResolver
         if (MacroCompletion.IsMacroCall(text, offset))
             return new(CaretContextKind.Macro, word, offset, container);
 
-        // Inside the string of a caller-info annotation the parameter names of its signature fit, not attribute names.
+        // Inside the string of a caller-info attribute the parameter names of its signature fit, not attribute names.
         if (CallerArgumentCompletion.IsCallerArgumentName(text, offset))
             return new(CaretContextKind.CallerArgumentName, word, offset, container);
 

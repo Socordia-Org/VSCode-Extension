@@ -12,9 +12,9 @@ public sealed class AddDocCommentCodeFix : ICodeFixProvider
 
     public IEnumerable<CodeFix> Fix(Finding finding, string documentText)
     {
-        // The parser reads the doc comment before the annotations and modifiers, so the comment has to go above them;
+        // The parser reads the doc comment before the attributes and modifiers, so the comment has to go above them;
         // otherwise it would attach to no declaration and the diagnostic would stay.
-        var start = AnnotationPlacement.AboveAnnotations(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
+        var start = AttributePlacement.AboveAttributes(documentText, RuleSupport.LineStart(documentText, finding.Span.Start));
         var indent = new string([.. documentText.Skip(start).TakeWhile(c => c == ' ' || c == '\t')]);
         var nl = Environment.NewLine;
 

@@ -1,3 +1,4 @@
+using Attribute = Socordia.CodeAnalysis.AST.Attribute;
 using System.Collections.Concurrent;
 using System.Reflection;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -7,7 +8,7 @@ using Socordia.CodeAnalysis.AST.Declarations;
 namespace Socordia.LSP.Core;
 
 // An attribute type that can be written as `@Name`. The label drops the `Attribute` suffix, because the compiler
-// appends it again when it resolves the annotation.
+// appends it again when it resolves the attribute.
 public sealed record AttributeInfo(string Label, string? Namespace, AttributeTargets Targets, string FullName);
 
 // Finds attribute types for `@` completion. Attributes are visible like other imported names: from the document's
@@ -159,7 +160,7 @@ public static class AttributeCatalog
     private static bool Matches(AttributeInfo info, AttributeTargets? target) =>
         target is null || info.Targets == AttributeTargets.All || info.Targets.HasFlag(target.Value);
 
-    // The compiler appends `Attribute` to an annotation name, so `@Obsolete` is what the user writes.
+    // The compiler appends `Attribute` to an attribute name, so `@Obsolete` is what the user writes.
     private static string LabelOf(string typeName) =>
         typeName.EndsWith("Attribute", StringComparison.Ordinal) && typeName.Length > "Attribute".Length
             ? typeName[..^"Attribute".Length]

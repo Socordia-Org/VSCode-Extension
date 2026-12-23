@@ -345,8 +345,8 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
 
     // MSTest marks the class with `@TestClass` and every test with `@TestMethod` (or the older `@DataTestMethod`).
     private static bool IsTestDeclaration(Declaration declaration) =>
-        declaration.Annotations.Any(annotation =>
-            annotation.Is("TestClass") || annotation.Is("TestMethod") || annotation.Is("DataTestMethod"));
+        declaration.Attributes.Any(attribute =>
+            attribute.Is("TestClass") || attribute.Is("TestMethod") || attribute.Is("DataTestMethod"));
 
     // The filter reaches `dotnet test --filter FullyQualifiedName~...`; a method carries its class so a name shared
     // by two test classes does not select the wrong test. A Socordia class gets its methods from an `implement` block,

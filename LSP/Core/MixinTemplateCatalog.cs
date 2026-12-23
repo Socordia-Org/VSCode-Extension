@@ -129,13 +129,13 @@ internal static class MixinTemplateCatalog
 
             Repeats the block once per indexer. Inside it `$indexer` is the current indexer.
             """, InsertText: "$indexers"),
-        new("$annotations", "member loop", """
+        new("$attributes", "member loop", """
             ```scs
-            $annotations { ... }
+            $attributes { ... }
             ```
 
-            Repeats the block once per annotation. Inside it `$annotation` is the current annotation and `$annotations` holds them all. As a function, `$annotations()` returns the number of annotations.
-            """, InsertText: "$annotations"),
+            Repeats the block once per attribute. Inside it `$attribute` is the current attribute and `$attributes` holds them all. As a function, `$attributes()` returns the number of attributes.
+            """, InsertText: "$attributes"),
         new("$constants", "member loop", """
             ```scs
             $constants { ... }
@@ -155,13 +155,13 @@ internal static class MixinTemplateCatalog
 
             True when the target has a member of the given kind and name. Singular and plural kind names both work.
             """, CompletionItemKind.Function, "$has("),
-        new("$hasAnnotation", "predicate", """
+        new("$hasAttribute", "predicate", """
             ```scs
-            $hasAnnotation(Name)
+            $hasAttribute(Name)
             ```
 
-            True when the target or member has an annotation of that name.
-            """, CompletionItemKind.Function, "$hasAnnotation("),
+            True when the target or member has an attribute of that name.
+            """, CompletionItemKind.Function, "$hasAttribute("),
         new("$implements", "predicate", """
             ```scs
             $implements(IFoo)
@@ -256,8 +256,8 @@ internal static class MixinTemplateCatalog
         new("$indexer", "indexer", """
             Inside `$indexers`: the current indexer.
             """, CompletionItemKind.Variable),
-        new("$annotation", "annotation", """
-            Inside `$annotations`: the current annotation.
+        new("$attribute", "attribute", """
+            Inside `$attributes`: the current attribute.
             """, CompletionItemKind.Variable),
         new("$constant", "constant", """
             Inside `$constants`: the current constant, enum member or union case type.

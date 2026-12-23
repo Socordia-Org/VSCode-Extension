@@ -37,7 +37,7 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
             }
         }
 
-        // A finding covered by a SuppressMessage annotation is hidden here, as it is in the build.
+        // A finding covered by a SuppressMessage attribute is hidden here, as it is in the build.
         return context.Findings
             .Where(finding => !SuppressionFilter.IsSuppressed(unit.Declarations.Children.OfType<Declaration>(),
                 finding.Descriptor.Id, finding.Span))

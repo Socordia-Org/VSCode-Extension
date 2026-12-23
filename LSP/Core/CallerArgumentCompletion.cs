@@ -10,13 +10,13 @@ public static class CallerArgumentCompletion
 {
     private static readonly string[] Markers = ["CallerArgumentExpression", "CallerArgumentName"];
 
-    // Whether the caret is inside the string of one of the caller-info annotations, such as `@CallerArgumentName("val|`.
+    // Whether the caret is inside the string of one of the caller-info attributes, such as `@CallerArgumentName("val|`.
     public static bool IsCallerArgumentName(string text, int offset)
     {
         if (offset <= 0 || offset > text.Length)
             return false;
 
-        // Walk back over the string the caret is in: the opening quote, then the `(` and the annotation name before it.
+        // Walk back over the string the caret is in: the opening quote, then the `(` and the attribute name before it.
         var quote = text.LastIndexOf('"', offset - 1);
         if (quote < 0 || text.LastIndexOf('\n', offset - 1) > quote)
             return false;
@@ -37,7 +37,7 @@ public static class CallerArgumentCompletion
         return nameStart > 0 && text[nameStart - 1] == '@' && Markers.Contains(name);
     }
 
-    // The parameter names of the function the annotation belongs to, the caller-info marker's own parameter excluded.
+    // The parameter names of the function the attribute belongs to, the caller-info marker's own parameter excluded.
     public static IEnumerable<CompletionItem> GetItems(IReadOnlyList<AstNode> matchings)
     {
         var function = matchings.OfType<FunctionDefinition>().LastOrDefault();

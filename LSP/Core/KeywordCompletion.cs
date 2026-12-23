@@ -37,7 +37,7 @@ public static partial class KeywordCompletion
     };
 
     [GeneratedRegex(@"^(\s*@\w+(\([^)]*\))?)+")]
-    private static partial Regex AnnotationPrefix();
+    private static partial Regex AttributePrefix();
 
     [GeneratedRegex(@"^catch\s*\([^)]*\)$")]
     private static partial Regex CatchSignature();
@@ -74,7 +74,7 @@ public static partial class KeywordCompletion
         if (IsUsingAliasContinuation(before))
             return [Keyword("as", sortText)];
 
-        if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
+        if (!IsDeclarationStart(AttributePrefix().Replace(before, string.Empty).Trim()))
             return [];
 
         return KeywordsOf(PlacementOf(matchings)).Select(keyword => Keyword(keyword, sortText));
@@ -101,7 +101,7 @@ public static partial class KeywordCompletion
         if (before == "let" || IsUsingAliasContinuation(before))
             return false;
 
-        if (!IsDeclarationStart(AnnotationPrefix().Replace(before, string.Empty).Trim()))
+        if (!IsDeclarationStart(AttributePrefix().Replace(before, string.Empty).Trim()))
             return false;
 
         placement = PlacementOf(matchings);

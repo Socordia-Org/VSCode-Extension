@@ -46,7 +46,7 @@ public class CompletionHandler : ICompletionHandler
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
             WorkDoneProgress = false,
-            // `#` starts a macro call, `@` starts an annotation, `::` selects a static member, `<` opens a
+            // `#` starts a macro call, `@` starts an attribute, `::` selects a static member, `<` opens a
             // generic argument list, `$` starts an interpolation or mixin template token, `|` starts a transform chain
             // and `/` starts a doc comment, so the
             // editor asks as soon as they are typed.
@@ -123,7 +123,7 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.CallerArgumentName:
                 return CallerArgumentCompletion.GetItems(matchings);
 
-            // After `@` only attribute types fit, narrowed by the target of the declaration the annotation belongs to.
+            // After `@` only attribute types fit, narrowed by the target of the declaration the attribute belongs to.
             case CaretContextKind.Attribute:
                 return AttributeCompletion.GetItems(text, offset, matchings, buffer,
                     _bufferManager.GetBuffers(), assemblies);
