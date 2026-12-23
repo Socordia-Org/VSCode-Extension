@@ -59,6 +59,14 @@ internal static class MixinTemplateCatalog
 
             Generates a constructor around the block. An optional header before the block becomes the parameter list.
             """, InsertText: "$init "),
+        new("$factory", "factory method", """
+            ```scs
+            $factory Create(X: i32) { ... }
+            $factory Origin { ... }
+            ```
+
+            Generates a static factory method returning an instance of the target type. The header names the method and optionally declares its parameters; without parentheses an empty parameter list is added.
+            """, InsertText: "$factory "),
         new("$rule", "rule declaration", """
             ```scs
             $rule(side, selector) { ... }
@@ -185,6 +193,15 @@ internal static class MixinTemplateCatalog
 
             True when the target type is mutable, or when the named member is mutable. A class and a `mut struct` are mutable; a plain `struct`, `enum`, `union`, `interface` and referenced value type are not. In a member loop, bare `$isMutable` is the mutability of the current member.
             """, CompletionItemKind.Function, "$isMutable("),
+        new("$isStatic", "predicate", """
+            ```scs
+            $isStatic()
+            $isStatic(field, Count)
+            $isStatic(method, Run)
+            ```
+
+            True when the target type is static, or when the named member is static. In a member loop, bare `$isStatic` is the staticness of the current member, so a loop can be filtered with `where: $isStatic`.
+            """, CompletionItemKind.Function, "$isStatic("),
         new("$param", "predicate", """
             ```scs
             $param(Name)
@@ -233,9 +250,6 @@ internal static class MixinTemplateCatalog
             """, CompletionItemKind.Variable),
         new("$last", "loop flag", """
             True for the last member of a member loop.
-            """, CompletionItemKind.Variable),
-        new("$isStatic", "member flag", """
-            True when the current member is static.
             """, CompletionItemKind.Variable),
         new("$isReadOnly", "member flag", """
             True when the current member is read-only.

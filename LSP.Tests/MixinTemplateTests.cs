@@ -75,6 +75,7 @@ public class MixinTemplateTests
 
         Assert.Contains("$fields", labels);
         Assert.Contains("$if", labels);
+        Assert.Contains("$factory", labels);
         Assert.Contains("$doc", labels);
         Assert.Contains("$pascal", labels);
     }
@@ -241,6 +242,19 @@ public class MixinTemplateTests
             """, "?class");
 
         Assert.Contains("A class target", hover);
+    }
+
+    [Fact]
+    public async Task HoverFactoryDirective_ShowsDocumentation()
+    {
+        var hover = await HoverAt("""
+            mixin Tag
+            {
+                $factory Create(X: i32) { }
+            }
+            """, "$factory");
+
+        Assert.Contains("Generates a static factory method", hover);
     }
 
     [Fact]

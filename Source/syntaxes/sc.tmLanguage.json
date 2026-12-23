@@ -84,7 +84,7 @@
         },
         {
           "name": "keyword.control.mixin.sc",
-          "match": "(?<![\\w$])\\$(?:if|when|else|let|const|init|rule|code|doc)(?![\\w])"
+          "match": "(?<![\\w$])\\$(?:if|when|else|let|const|init|factory|rule|code|doc)(?![\\w])"
         },
         {
           "name": "keyword.control.mixin.loop.sc",
