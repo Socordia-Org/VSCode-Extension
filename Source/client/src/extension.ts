@@ -18,6 +18,9 @@ import {
 } from 'vscode-languageclient/node';
 import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
 import { createProject, installTemplates, projectTypes, validateProjectName } from './newProject';
+import { installCompiler } from './installCompiler';
+import { compileToIr, irFailureMessage, missingCompilerMessage, type IrCompilerResult } from './ir';
+import { installDotNetSdk, SupportedDotNetSdkChannel } from './installDotNetSdk';
 import { fetchLatestSdkVersion, referencesSocordiaSdk, updateSdkVersionInProject } from './updateSdk';
 import { registerWindowsFileAssociation } from './windowsFileAssociation';
 
@@ -48,6 +51,8 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject()),
         commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion()),
+        commands.registerCommand("socordia.installCompiler", () => installCompilerCommand()),
+        commands.registerCommand("socordia.installDotNetSdk", () => installDotNetSdkCommand()),
         commands.registerCommand("socordia.registerFileAssociation", () => registerFileAssociation(context, true))
     );
 
@@ -58,8 +63,10 @@ export function activate(context: ExtensionContext) {
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(METADATA_SCHEME, new MetadataSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(MIXIN_SCHEME, new MetadataSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(IR_SCHEME, new IrSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, new GeneratedSourceProvider()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileCurrentFile", () => decompileCurrentFile()));
+    context.subscriptions.push(commands.registerCommand("socordia.showIr", () => showIr()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileMember",
         (uri: string, typeName: string, methodName: string | null) => decompileMember(uri, typeName, methodName)));
     context.subscriptions.push(commands.registerCommand("socordia.showGeneratedCode",
@@ -144,6 +151,51 @@ const MIXIN_SCHEME = "socordia-mixin";
 const GENERATED_SCHEME = "socordia-generated";
 const IL_SCHEME = "socordia-il";
 const IL_LANGUAGE = "socordia-il";
+const IR_SCHEME = "socordia-ir";
+const IR_LANGUAGE = "socordia-il";
+
+// The IR the compiler printed for a file, keyed by the file path in the URI query.
+const irOutputs = new Map<string, string>();
+
+// Provides the IR the compiler emitted for a document. The text is read-only, like a declaration document.
+class IrSourceProvider implements TextDocumentContentProvider {
+    provideTextDocumentContent(uri: Uri): string {
+        return irOutputs.get(uri.query) ?? "";
+    }
+}
+
+// Runs the compiler tool with `--emit-ir` for the active Socordia document and opens the printed IR beside the
+// editor, read-only.
+async function showIr(): Promise<void> {
+    const active = window.activeTextEditor?.document;
+    if (!active || active.languageId !== "scs") {
+        window.showWarningMessage("Open a Socordia (.scs) file to show its IR.");
+        return;
+    }
+
+    let result: IrCompilerResult;
+    try {
+        result = await window.withProgress(
+            { location: ProgressLocation.Notification, title: "Emitting IR" },
+            () => compileToIr(active.fileName));
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        window.showErrorMessage(code === "ENOENT"
+            ? missingCompilerMessage()
+            : `Could not run the compiler: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+    }
+
+    if (result.exitCode !== 0) {
+        window.showErrorMessage(irFailureMessage(result));
+        return;
+    }
+
+    irOutputs.set(active.fileName, result.stdout);
+    const uri = Uri.parse(`${IR_SCHEME}:/${encodeURIComponent(path.parse(active.fileName).name)}.ir?${encodeURIComponent(active.fileName)}`);
+    const document = await languages.setTextDocumentLanguage(await workspace.openTextDocument(uri), IR_LANGUAGE);
+    await window.showTextDocument(document, { viewColumn: ViewColumn.Beside, preview: false, preserveFocus: true });
+}
 
 // Provides the IL of the built assembly of a document. The text is read-only, like a declaration document.
 class IlSourceProvider implements TextDocumentContentProvider {
@@ -525,6 +577,32 @@ async function updateSdkVersion(): Promise<void> {
         }
     } catch (error) {
         window.showErrorMessage(`Could not update the Socordia SDK version: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+// Installs the Socordia compiler (`scc`) as a global .NET tool, so it can be used from any terminal.
+async function installCompilerCommand(): Promise<void> {
+    try {
+        await window.withProgress(
+            { location: ProgressLocation.Notification, title: "Installing the Socordia compiler" },
+            () => installCompiler());
+        window.showInformationMessage("The Socordia compiler is installed as the global tool 'scc'.");
+    } catch (error) {
+        window.showErrorMessage(`Could not install the Socordia compiler: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+// Installs the newest .NET SDK the compiler supports for the current user and adds it to this session's PATH.
+async function installDotNetSdkCommand(): Promise<void> {
+    try {
+        const result = await window.withProgress(
+            { location: ProgressLocation.Notification, title: `Installing the .NET SDK ${SupportedDotNetSdkChannel}` },
+            () => installDotNetSdk());
+        window.showInformationMessage(
+            `The .NET SDK ${SupportedDotNetSdkChannel} is installed in '${result.installDirectory}'. ` +
+            "The directory was added to PATH for this VS Code session; add it to your PATH to use 'dotnet' from other terminals.");
+    } catch (error) {
+        window.showErrorMessage(`Could not install the .NET SDK: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 

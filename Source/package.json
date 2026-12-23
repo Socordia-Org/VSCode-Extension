@@ -94,6 +94,11 @@
         "category": "Socordia"
       },
       {
+        "command": "socordia.showIr",
+        "title": "Socordia: Show IR of Current File",
+        "category": "Socordia"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -104,6 +109,14 @@
       {
         "command": "socordia.updateSdkVersion",
         "title": "Socordia: Update SDK Version"
+      },
+      {
+        "command": "socordia.installCompiler",
+        "title": "Socordia: Install Compiler as Global Tool"
+      },
+      {
+        "command": "socordia.installDotNetSdk",
+        "title": "Socordia: Install .NET SDK (11.0)"
       },
       {
         "command": "socordia.registerFileAssociation",
@@ -126,6 +139,11 @@
     ],
     "menus": {
       "editor/context": [
+        {
+          "command": "socordia.showIr",
+          "when": "resourceExtname == .scs",
+          "group": "navigation"
+        },
         {
           "command": "socordia.runLooseFile",
           "when": "resourceExtname == .scs",
@@ -280,7 +298,7 @@
     "compile": "npm run webpack",
     "watch": "tsc -watch -p ./",
     "test": "npm run test:unit && npm run test:packaging && npm run test:vsix",
-    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js",
+    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/ir.test.js",
     "test:packaging": "node --test test/packaging.test.mjs",
     "test:vsix": "node --test test/vsixStartup.test.mjs",
     "publish:server": "node ../scripts/publish-server.mjs",

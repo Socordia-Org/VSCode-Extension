@@ -4,5 +4,5 @@
     "outDir": "out-test",
     "rootDir": "client/src"
   },
-  "include": ["client/src/serverLocator.ts", "client/src/newProject.ts", "client/src/netcoredbg.ts", "client/src/updateSdk.ts", "client/src/windowsFileAssociation.ts"]
+  "include": ["client/src/serverLocator.ts", "client/src/newProject.ts", "client/src/installCompiler.ts", "client/src/installDotNetSdk.ts", "client/src/netcoredbg.ts", "client/src/updateSdk.ts", "client/src/windowsFileAssociation.ts", "client/src/ir.ts"]
 }
