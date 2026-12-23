@@ -43,7 +43,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         if (buffer is null)
             return Task.FromResult<SemanticTokens?>(null);
 
-        var model = new WorkspaceSemanticModel(workspace).ModelFor(buffer);
+        var model = workspace.Semantics.ModelFor(buffer);
         var text = buffer.Document.Text;
         var tokens = new List<(int Line, int Character, int Length, int Type)>();
 

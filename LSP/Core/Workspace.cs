@@ -35,6 +35,13 @@ public class Workspace(BufferManager bufferManager)
     // Bumped whenever a buffer is added, changed or removed; keys cached snapshots of the workspace.
     public long Version => bufferManager.Version;
 
+    private WorkspaceSemanticModel? _semantics;
+
+    // One semantic model per workspace, shared by every query: its compilation is reused until a buffer changes, so a
+    // completion or hover request does not compile the snapshot again.
+    public WorkspaceSemanticModel Semantics =>
+        LazyInitializer.EnsureInitialized(ref _semantics, () => new WorkspaceSemanticModel(this));
+
     private ProjectModel? _projects;
 
     // Projects are read once per folder. Reading them again would only be needed after a project file changes.

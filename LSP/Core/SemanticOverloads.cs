@@ -12,7 +12,7 @@ public static class SemanticOverloads
     public static List<FunctionSignature> ForCall(BufferManager buffers, Workspace workspace, CompilationUnit buffer,
         IReadOnlyList<string> assemblies, int offset, string callee, string? receiver, string? constructorType)
     {
-        var model = new WorkspaceSemanticModel(workspace)
+        var model = workspace.Semantics
             .ModelFor(buffer, NodesAt(buffer.Declarations, offset), offset);
 
         if (receiver is not null)

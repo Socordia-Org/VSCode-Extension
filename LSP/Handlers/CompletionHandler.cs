@@ -130,7 +130,7 @@ public class CompletionHandler : ICompletionHandler
             // After `unit` in a type position only unit types and unit groups fit.
             case CaretContextKind.UnitTypePosition:
             {
-                var unitModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                var unitModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
                 return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies, unitModel);
             }
 
@@ -143,7 +143,7 @@ public class CompletionHandler : ICompletionHandler
             // a type's name the mixins fit too, and the `includes` keyword is written in front of the chosen one.
             case CaretContextKind.MixinReference:
             {
-                var mixinModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                var mixinModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
                 return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies,
                     MixinCompletion.HeaderKeyword(text, position), mixinModel);
             }
@@ -173,14 +173,14 @@ public class CompletionHandler : ICompletionHandler
                 if (!StaticMemberCompletion.TryGetTypeName(text, offset, out var typeName))
                     return [];
 
-                var staticModel = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                var staticModel = _workspace.Semantics.ModelFor(buffer, matchings, offset);
                 return StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies,
                     staticModel);
 
             default:
                 var namedArguments = NamedArgumentCompletion.GetItems(
                     text, offset, buffer, _bufferManager, _workspace, assemblies);
-                var model = new WorkspaceSemanticModel(_workspace).ModelFor(buffer, matchings, offset);
+                var model = _workspace.Semantics.ModelFor(buffer, matchings, offset);
                 var completions = _completionManager.GetItems(
                     new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version,
                         model));

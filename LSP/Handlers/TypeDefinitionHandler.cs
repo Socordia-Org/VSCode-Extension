@@ -30,7 +30,7 @@ public class TypeDefinitionHandler(BufferManager bufferManager, Workspace worksp
 
         var offset = workspace.OffsetAt(uri, request.Position);
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
-        var model = new WorkspaceSemanticModel(workspace)
+        var model = workspace.Semantics
             .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
         var symbol = model.ResolveName(cursorNode, identifier).Symbol;
 

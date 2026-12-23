@@ -22,7 +22,7 @@ public class InlayHintHandler(BufferManager bufferManager, Workspace workspace, 
             return Task.FromResult<InlayHintContainer?>(new InlayHintContainer());
 
         _ = resolver;
-        var model = new WorkspaceSemanticModel(workspace).ModelFor(buffer);
+        var model = workspace.Semantics.ModelFor(buffer);
 
         InlayHint[] hints =
         [

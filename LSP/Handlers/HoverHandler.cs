@@ -64,7 +64,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
             return Task.FromResult<Hover?>(CreateHover(keywordDoc, buffer, identifierSpan));
         var cursorNode = ScopeResolver.Innermost(buffer.Declarations, offset);
         var assemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        var model = new WorkspaceSemanticModel(workspace)
+        var model = workspace.Semantics
             .ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset);
         var information = model.ResolveName(cursorNode, identifier);
         var symbol = information.Symbol?.Declaration is { } declaration && information.Symbol.Unit is { } unit

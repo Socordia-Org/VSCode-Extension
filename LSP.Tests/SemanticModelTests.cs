@@ -221,6 +221,19 @@ public class SemanticModelTests
     }
 
     [Fact]
+    public void Workspace_SharesOneCachedSemanticModel()
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(Path, "func main() { }\n");
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(Path), unit);
+        var workspace = new Workspace(buffers);
+
+        Assert.Same(workspace.Semantics, workspace.Semantics);
+        var first = workspace.Semantics.ModelFor(unit).Compilation;
+        Assert.Same(first, workspace.Semantics.ModelFor(unit).Compilation);
+    }
+
+    [Fact]
     public async Task ParallelQueries_ReturnTheSameResult()
     {
         const string text = """

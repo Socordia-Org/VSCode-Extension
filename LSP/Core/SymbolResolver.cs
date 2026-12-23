@@ -20,7 +20,7 @@ public sealed class SymbolResolver
     public SymbolResolver(BufferManager bufferManager, Workspace workspace)
     {
         _ = bufferManager;
-        _semantic = new WorkspaceSemanticModel(workspace);
+        _semantic = workspace.Semantics;
     }
 
     public ResolvedSymbol? Resolve(CompilationUnit unit, AstNode? cursorNode, string name)
