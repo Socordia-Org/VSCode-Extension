@@ -1,5 +1,7 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Patterns;
 using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.CodeAnalysis.AST.Statements.Loops;
 
@@ -11,6 +13,9 @@ public static class ScopeResolver
     // so a parameter or let binding shadows a top-level declaration with the same name.
     public static AstNode? Resolve(RootBlock root, AstNode? cursorNode, string name)
     {
+        if (cursorNode is Identifier self && self.Name == name && PatternScopes.DeclaringPatternOf(self) is not null)
+            return self;
+
         // The root block has no parent, and asking for it throws, so the walk stops at the last node with one.
         for (var node = cursorNode; node is not null; node = node.HasParent ? node.Parent : null)
         {
@@ -21,6 +26,13 @@ public static class ScopeResolver
                 ForStatement loop => loop.VarExpr is Identifier variable && variable.Name == name ? variable : null,
                 CatchStatement catchStatement =>
                     catchStatement.ExceptionValueName.Name == name ? catchStatement.ExceptionValueName : null,
+                MatchArm arm when !PatternScopes.IsWithin(arm.Pattern, cursorNode) =>
+                    PatternScopes.BindingNamed(PatternScopes.Bindings(arm.Pattern), name),
+                IfStatement ifStatement when PatternScopes.IsWithin(ifStatement.Body, cursorNode) =>
+                    FirstPatternBinding(PatternScopes.PositivePatterns(ifStatement.Condition), name),
+                BinaryOperatorExpression { Operator: "&&" or "and" } binary
+                    when PatternScopes.IsWithin(binary.Right, cursorNode) && PatternScopes.IsInIfCondition(binary) =>
+                    FirstPatternBinding(PatternScopes.PositivePatterns(binary.Left), name),
                 Block block => FromBlock(block, cursorNode, name),
                 _ => null
             };
@@ -47,6 +59,12 @@ public static class ScopeResolver
     private static AstNode? FromSignature(Signature signature, string name)
     {
         return signature.Parameters.FirstOrDefault(parameter => parameter.Name == name);
+    }
+
+    private static Identifier? FirstPatternBinding(IEnumerable<Pattern> patterns, string name)
+    {
+        return patterns.Select(pattern => PatternScopes.BindingNamed(PatternScopes.Bindings(pattern), name))
+            .FirstOrDefault(binding => binding is not null);
     }
 
     // Fields and methods of the type that contains the cursor are visible by their bare name inside its members.

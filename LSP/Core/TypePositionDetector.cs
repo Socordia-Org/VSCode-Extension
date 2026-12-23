@@ -4,7 +4,7 @@ using Socordia.CodeAnalysis.Parsing;
 namespace Socordia.LSP.Core;
 
 // Decides from the tokens whether the caret stands where a type name is expected: after `:` in its type meanings,
-// `->`, `as`, `of`, after `|` in a type union, and after a comma inside a type list.
+// `->`, `as`, `is`, `of`, after `|` in a type union, and after a comma inside a type list.
 public static class TypePositionDetector
 {
     public static bool IsTypePosition(string text, int offset)
@@ -28,6 +28,7 @@ public static class TypePositionDetector
         {
             case TokenType.Arrow:
             case TokenType.As:
+            case TokenType.Is:
             case TokenType.Of:
             case TokenType.Implements:
             case TokenType.Requires:
@@ -199,6 +200,7 @@ public static class TypePositionDetector
                 case TokenType.Colon:
                 case TokenType.Arrow:
                 case TokenType.As:
+                case TokenType.Is:
                 case TokenType.Of:
                     return i;
 

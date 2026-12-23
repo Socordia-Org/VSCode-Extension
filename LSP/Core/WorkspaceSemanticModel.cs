@@ -48,4 +48,7 @@ public sealed class WorkspaceSemanticModel(Workspace workspace) : ISemanticModel
 
     public IEnumerable<(string Document, (int Start, int End) Span)> FindUsages(string name) =>
         workspace.FindUsages(name);
+
+    public string? TypeDisplayOf(CompilationUnit unit, AstNode node) =>
+        ModelFor(unit).GetTypeInfo(node).Display;
 }

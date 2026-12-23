@@ -137,6 +137,9 @@ public sealed class SymbolResolver
     {
         var type = DeclaredTypeOf(symbol) ?? "?";
 
+        if (PatternScopes.DeclaringPatternOf(identifier) is not null)
+            return $"(pattern variable) {identifier.Name}: {type}";
+
         return identifier.Parent switch
         {
             ForStatement => $"(loop variable) {identifier.Name}: {type}",
