@@ -52,6 +52,19 @@ public class DocumentFormattingTests
         Assert.Equal(expected, DocumentFormattingHandler.Format(input, options));
     }
 
+    // `**`, `<<` and `>>` are one operator each, so they stay together and are spaced like the other binary operators.
+    [Theory]
+    [InlineData("let x = side**2;", "let x = side ** 2;")]
+    [InlineData("let x = 1<<4;", "let x = 1 << 4;")]
+    [InlineData("let x = value>>8;", "let x = value>>8;")]
+    [InlineData("let x = 2**-1;", "let x = 2 ** -1;")]
+    public void ShiftAndPowerOperators_StayTogether(string input, string expected)
+    {
+        var options = new EditorFormattingOptions { SpaceAroundOperators = true };
+
+        Assert.Equal(expected, DocumentFormattingHandler.Format(input, options));
+    }
+
     // A pipe inside the arguments of a call is part of that call, so it is not split off its line.
     [Fact]
     public void Pipeline_InsideBrackets_IsNotSplit()
