@@ -156,6 +156,8 @@ socordia_diagnostic.SOC043.severity = error
 socordia_diagnostic.SOC044.severity = warning
 # SOC045 - An `Approx` is used as the key of a dictionary or a set. Default: warning.
 socordia_diagnostic.SOC045.severity = warning
+# SOC046 - A feature needs a newer `SocordiaLangVersion` than the project sets. Default: error.
+socordia_diagnostic.SOC046.severity = error
 
 # SOC034 - Operator applied to a field of a mixin. Default: warning.
 socordia_diagnostic.SOC034.severity = warning

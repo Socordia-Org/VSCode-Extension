@@ -44,8 +44,11 @@ public class Workspace(BufferManager bufferManager)
 
     private ProjectModel? _projects;
 
-    // Projects are read once per folder. Reading them again would only be needed after a project file changes.
+    // Projects are read once per folder, and read again only after a project file is changed by the editor.
     public ProjectModel Projects => _projects ??= ProjectModel.Load(ProjectDirectory);
+
+    // Drops the cached projects, so the next request reads the project files again.
+    public void ReloadProjects() => _projects = null;
 
     // The DLLs reachable from the project of the given document, including transitively referenced projects. The base
     // library is referenced by every loose program and its modules are imported by default, so every workspace sees
@@ -74,6 +77,13 @@ public class Workspace(BufferManager bufferManager)
     {
         var project = Projects.ProjectOf(documentPath);
         return project is null ? [] : Projects.ReachableAnalyzers(project);
+    }
+
+    // The SocordiaLangVersion the project of the given document sets, or null when it sets none or lies outside a project.
+    public string? LanguageVersionFor(string documentPath)
+    {
+        var project = Projects.ProjectOf(documentPath);
+        return project is null ? null : Projects.Projects.GetValueOrDefault(project)?.LanguageVersion;
     }
 
     // Loads every .scs file of the project that holds the open document, so references and macros across files can

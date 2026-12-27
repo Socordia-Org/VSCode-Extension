@@ -72,6 +72,27 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             }));
         }
 
+        // SOC046 is repaired by raising SocordiaLangVersion in the project file to the version the feature needs.
+        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
+        {
+            if (resolved.Finding.Descriptor.Id != LanguageVersionAnalyzer.Descriptor.Id || resolved.Finding.Data is not { } minimum)
+                continue;
+
+            var title = $"Set SocordiaLangVersion to {minimum}";
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<Diagnostic>(ToDiagnostic(buffer, resolved)),
+                Command = new Command
+                {
+                    Title = title,
+                    Name = ExecuteCommandHandler.SetLanguageVersion,
+                    Arguments = new JArray { uri.ToString(), minimum }
+                }
+            }));
+        }
+
         // Refactorings do not depend on a finding, so they are offered for every request on the document.
         foreach (var refactoring in registry.Refactorings)
         {
@@ -115,7 +136,8 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         var units = bufferManager.GetBuffers().ToList();
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
-                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts, workspace.Semantics)
+                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts, workspace.Semantics,
+                workspace.LanguageVersionFor(buffer.Document.Name))
             .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
             .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }

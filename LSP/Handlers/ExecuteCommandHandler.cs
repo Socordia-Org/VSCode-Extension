@@ -18,14 +18,15 @@ namespace Socordia.LSP.Handlers;
 // the commands the client registers itself. The edit is sent to the editor, which applies it to the document.
 public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLanguageServer workspaceServer,
     IWindowLanguageServer windowServer, FeatureSettings features, IEditorConfigOptionsProvider editorConfig,
-    TextDocumentSyncHandler documents) : ExecuteCommandHandlerBase
+    TextDocumentSyncHandler documents, Workspace workspace) : ExecuteCommandHandlerBase
 {
     public const string SortImports = "socordia.lsp.sortImports";
     public const string RunTest = "socordia.lsp.runTest";
     public const string RunProgram = "socordia.lsp.runProgram";
     public const string SetSeverity = "socordia.lsp.setSeverity";
+    public const string SetLanguageVersion = "socordia.lsp.setLanguageVersion";
 
-    public static readonly string[] Commands = [SortImports, RunTest, RunProgram, SetSeverity];
+    public static readonly string[] Commands = [SortImports, RunTest, RunProgram, SetSeverity, SetLanguageVersion];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -42,6 +43,10 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         // either.
         if (request.Command == SetSeverity)
             return SetSeverityAsync(request);
+
+        // Raising the language version is the quick fix of SOC046, so it is not hidden by the switch either.
+        if (request.Command == SetLanguageVersion)
+            return SetLanguageVersionAsync(request);
 
         if (!features.ExecuteCommands)
             return Unit.Task;
@@ -161,6 +166,29 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
                     })
                 }))
         };
+    }
+
+    // Writes SocordiaLangVersion into the project file of the document, then tells the editor it changed so the new
+    // version applies at once.
+    private Task<Unit> SetLanguageVersionAsync(ExecuteCommandParams request)
+    {
+        if (request.Arguments is not { Count: >= 2 } arguments
+            || arguments[0] is not JValue { Type: JTokenType.String } uriValue || uriValue.Value is not string uriText
+            || arguments[1] is not JValue { Type: JTokenType.String } versionValue || versionValue.Value is not string version)
+            return Unit.Task;
+
+        var documentPath = DocumentUri.Parse(uriText).GetFileSystemPath();
+        var projectFile = ProjectModel.FindProjectFile(documentPath);
+        if (projectFile is null || !File.Exists(projectFile))
+            return Unit.Task;
+
+        var text = File.ReadAllText(projectFile);
+        File.WriteAllText(projectFile, ProjectFileWriter.SetLanguageVersion(text, version));
+
+        // The project was read before the write, so it is read again for the new version to apply.
+        workspace.ReloadProjects();
+
+        return Unit.Task;
     }
 
     private async Task<Unit> RunTestAsync(ExecuteCommandParams request, CancellationToken cancellationToken)

@@ -192,7 +192,7 @@ public class TextDocumentSyncHandler(
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
                      projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
-                     workspace.Semantics))
+                     workspace.Semantics, workspace.LanguageVersionFor(cu.Document.Name)))
         {
             if (SeverityMap.Of(resolved.Severity) is not { } severity)
                 continue;

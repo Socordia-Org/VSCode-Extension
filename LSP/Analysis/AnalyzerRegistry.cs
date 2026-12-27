@@ -18,6 +18,8 @@ public sealed class AnalyzerRegistry
     public AnalyzerRegistry()
     {
         _analyzers.AddRange(BuiltIn.All);
+        // Editor-only: the compiler reports the same error itself, so the build does not run this rule.
+        _analyzers.Add(new LanguageVersionAnalyzer());
         _fixes.Add(new MissingImportCodeFix());
         _fixes.Add(new TypeNameCodeFix());
         _fixes.Add(new DuplicateImportCodeFix());

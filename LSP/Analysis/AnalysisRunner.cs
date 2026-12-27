@@ -15,11 +15,21 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
         Func<string, IEnumerable<string>>? namesInModule = null,
         IReadOnlyList<CompilationUnit>? units = null,
         ITypeContractProvider? types = null,
-        ISemanticModel? semantic = null)
+        ISemanticModel? semantic = null,
+        string? languageVersion = null)
     {
         registry.LoadAll(projectAnalyzers);
 
-        var context = new AnalysisContext(unit, namespacesOf, namesInModule, severities.OptionsOf(filePath), units, types)
+        var options = severities.OptionsOf(filePath);
+        if (languageVersion is not null)
+        {
+            options = new Dictionary<string, string>(options, StringComparer.OrdinalIgnoreCase)
+            {
+                [LanguageVersionAnalyzer.OptionKey] = languageVersion
+            };
+        }
+
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule, options, units, types)
         {
             Semantic = semantic
         };

@@ -288,11 +288,16 @@ public sealed class ProjectModel
         var assemblies = new List<string>();
         var projectReferences = new List<string>();
         var analyzers = new List<string>();
+        string? languageVersion = null;
 
         foreach (var element in document.Descendants())
         {
             switch (element.Name.LocalName)
             {
+                case "SocordiaLangVersion":
+                    languageVersion ??= element.Value.Trim();
+                    break;
+
                 // Analyzer DLLs listed by the project. Roslyn loads only these, not every referenced library.
                 case "SocordiaAnalyzer":
                     var analyzer = element.Attribute("Include")?.Value;
@@ -329,7 +334,7 @@ public sealed class ProjectModel
             }
         }
 
-        return new ProjectInfo(assemblies, projectReferences, analyzers);
+        return new ProjectInfo(assemblies, projectReferences, analyzers, languageVersion);
     }
 
     // Finds the DLLs of a NuGet package in the local cache. The requested version is used when present,
@@ -384,7 +389,9 @@ public sealed class ProjectModel
     }
 }
 
+// LanguageVersion is the value of SocordiaLangVersion, or null when the project does not set one.
 public sealed record ProjectInfo(
     IReadOnlyList<string> AssemblyPaths,
     IReadOnlyList<string> ProjectReferences,
-    IReadOnlyList<string> AnalyzerPaths);
+    IReadOnlyList<string> AnalyzerPaths,
+    string? LanguageVersion = null);
