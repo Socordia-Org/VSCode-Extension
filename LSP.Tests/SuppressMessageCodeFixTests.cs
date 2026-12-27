@@ -25,7 +25,7 @@ public class SuppressMessageCodeFixTests
         var change = Assert.Single(fix.Changes);
         var updated = text.Insert(change.Start, change.NewText);
 
-        Assert.StartsWith("@SuppressMessage(\"Socordia\", \"SOC007\", Justification = \"TODO:", updated, StringComparison.Ordinal);
+        Assert.StartsWith("@SuppressMessage(\"SOC\", \"SOC007\", Justification = \"TODO:", updated, StringComparison.Ordinal);
 
         // The span moves with the inserted line, so the analyzer runs again on the updated text, as the editor does
         // after an edit, and the filter is checked against the finding it reports there.

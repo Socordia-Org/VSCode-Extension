@@ -7,7 +7,7 @@ namespace Socordia.LSP.Analysis;
 // justification, so the fix writes a placeholder the author replaces.
 public sealed class SuppressMessageCodeFix : ICodeFixProvider
 {
-    private const string Category = "Socordia";
+    private const string Category = "SOC";
 
     // Every built-in analyzer can be suppressed, so the fix applies to each of their diagnostics.
     public IReadOnlyList<string> FixableDiagnosticIds { get; } =
