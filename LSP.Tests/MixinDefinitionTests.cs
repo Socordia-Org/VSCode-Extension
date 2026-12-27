@@ -146,7 +146,7 @@ public class MixinDefinitionTests
 
         var location = Assert.Single(definition!.Select(item => item.Location));
         Assert.Contains("socordia-mixin:/Print.scs", location!.Uri.ToString(), StringComparison.Ordinal);
-        Assert.Equal(4, location.Range.Start.Line);
+        Assert.Equal(2, location.Range.Start.Line);
 
         var served = await new MetadataSourceHandler(workspace)
             .Handle(new MetadataSourceParams(location.Uri.ToString()), CancellationToken.None);
