@@ -176,7 +176,7 @@ public class SignatureHelpTests
 
         Assert.NotNull(help);
         Assert.Equal(0, help!.ActiveSignature);
-        Assert.Equal("func choose(values: i32[]): none", help.Signatures!.First().Label);
+        Assert.Equal("func choose(values: mut i32[]): none", help.Signatures!.First().Label);
     }
 
     [Fact]
