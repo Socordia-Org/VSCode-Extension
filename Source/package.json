@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.1.34",
+  "version": "1.1.35",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.66.0"
@@ -17,7 +17,8 @@
     "Languages"
   ],
   "activationEvents": [
-    "onLanguage:scs"
+    "onLanguage:scs",
+    "onStartupFinished"
   ],
   "main": "./dist/extension",
   "contributes": {
@@ -109,6 +110,10 @@
       {
         "command": "socordia.updateSdkVersion",
         "title": "Socordia: Update SDK Version"
+      },
+      {
+        "command": "socordia.setup",
+        "title": "Socordia: Install Required Tools"
       },
       {
         "command": "socordia.installCompiler",
@@ -302,7 +307,7 @@
     "compile": "npm run webpack",
     "watch": "tsc -watch -p ./",
     "test": "npm run test:unit && npm run test:packaging && npm run test:vsix",
-    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/installSocordiaSdk.test.js test/ir.test.js",
+    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/installSocordiaSdk.test.js test/firstRunSetup.test.js test/ir.test.js",
     "test:packaging": "node --test test/packaging.test.mjs",
     "test:vsix": "node --test test/vsixStartup.test.mjs",
     "publish:server": "node ../scripts/publish-server.mjs",

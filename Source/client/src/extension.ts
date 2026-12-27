@@ -18,10 +18,13 @@ import {
 } from 'vscode-languageclient/node';
 import { resolveExtensionRoot, resolveServerBinary, startupFailureMessage } from './serverLocator';
 import { createProject, installTemplates, projectTypes, validateProjectName } from './newProject';
-import { installCompiler } from './installCompiler';
+import { installCompiler, listsCompilerTool } from './installCompiler';
 import { compileToIr, irFailureMessage, missingCompilerMessage, type IrCompilerResult } from './ir';
-import { installDotNetSdk, SupportedDotNetSdkChannel } from './installDotNetSdk';
-import { installSocordiaSdk } from './installSocordiaSdk';
+import { installDotNetSdk, runCommand, SupportedDotNetSdkChannel } from './installDotNetSdk';
+import { installSocordiaSdk, parseDotNetSdkList } from './installSocordiaSdk';
+import {
+  hasSupportedDotNetSdk, runFirstRunSetup, setupPrompt, setupSummary, type SetupActions
+} from './firstRunSetup';
 import { fetchLatestSdkVersion, referencesSocordiaSdk, SdkPackageName, updateSdkVersionInProject } from './updateSdk';
 import { registerWindowsFileAssociation } from './windowsFileAssociation';
 
@@ -52,10 +55,11 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject()),
         commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion()),
+        commands.registerCommand("socordia.setup", () => runSetup(context)),
         commands.registerCommand("socordia.installCompiler", () => installCompilerCommand()),
         commands.registerCommand("socordia.installDotNetSdk", () => installDotNetSdkCommand()),
         commands.registerCommand("socordia.installSocordiaSdk", () => installSocordiaSdkCommand()),
-        commands.registerCommand("socordia.registerFileAssociation", () => registerFileAssociation(context, true))
+        commands.registerCommand("socordia.registerFileAssociation", () => registerFileAssociationCommand(context))
     );
 
     watchFeatureSettings(context);
@@ -80,41 +84,123 @@ export function activate(context: ExtensionContext) {
 
     void startClient();
     void reportMissingTools(context);
-    registerFileAssociation(context);
+    registerFileAssociation(context).catch(error => {
+        output?.warn(`Could not register the .scs file association: ${errorMessage(error)}`);
+    });
+    void offerFirstRunSetup(context).catch(error => {
+        output?.warn(`Could not run the Socordia setup: ${errorMessage(error)}`);
+    });
 }
 
 const FILE_ASSOCIATION_STATE_KEY = "windowsFileAssociation";
+const FIRST_RUN_STATE_KEY = "firstRunSetup";
 
 // Registers .scs for the current user on Windows once per VS Code executable and install path, so double-clicking a
-// file opens it in the editor and Explorer shows the language icon. The command runs the registration again.
-function registerFileAssociation(context: ExtensionContext, explicit = false): void {
+// file opens it in the editor and Explorer shows the language icon. `force` registers even when nothing changed.
+async function registerFileAssociation(context: ExtensionContext, force = false): Promise<void> {
     if (process.platform !== "win32") {
-        if (explicit) {
-            window.showInformationMessage("Registering the .scs file association is only available on Windows.");
-        }
         return;
     }
 
     const iconPath = path.join(extensionRoot ?? context.extensionPath, "media", "logo.ico");
     const marker = `${process.execPath}|${iconPath}`;
-    if (!explicit && context.globalState.get<string>(FILE_ASSOCIATION_STATE_KEY) === marker) {
+    if (!force && context.globalState.get<string>(FILE_ASSOCIATION_STATE_KEY) === marker) {
         return;
     }
 
-    void registerWindowsFileAssociation({ executablePath: process.execPath, iconPath })
-        .then(async () => {
-            await context.globalState.update(FILE_ASSOCIATION_STATE_KEY, marker);
-            if (explicit) {
-                window.showInformationMessage("Socordia files (.scs) are now associated with VS Code.");
-            }
-        })
-        .catch(error => {
-            const message = error instanceof Error ? error.message : String(error);
-            output?.warn(`Could not register the .scs file association: ${message}`);
-            if (explicit) {
-                window.showErrorMessage(`Could not register the .scs file association: ${message}`);
-            }
-        });
+    await registerWindowsFileAssociation({ executablePath: process.execPath, iconPath });
+    await context.globalState.update(FILE_ASSOCIATION_STATE_KEY, marker);
+}
+
+// The command registers where the automatic registration has to say whether it worked or why it did not run.
+async function registerFileAssociationCommand(context: ExtensionContext): Promise<void> {
+    if (process.platform !== "win32") {
+        window.showInformationMessage("Registering the .scs file association is only available on Windows.");
+        return;
+    }
+
+    try {
+        await registerFileAssociation(context, true);
+        window.showInformationMessage("Socordia files (.scs) are now associated with VS Code.");
+    } catch (error) {
+        window.showErrorMessage(`Could not register the .scs file association: ${errorMessage(error)}`);
+    }
+}
+
+// The first start offers to install the tools Socordia needs. The answer is remembered, so the question does not come
+// back; a dialog dismissed without an answer asks again on the next start.
+async function offerFirstRunSetup(context: ExtensionContext): Promise<void> {
+    if (context.globalState.get<boolean>(FIRST_RUN_STATE_KEY)) {
+        return;
+    }
+
+    const answer = await window.showInformationMessage(setupPrompt(process.platform), "Install", "Not now");
+    if (answer === undefined) {
+        return;
+    }
+
+    await context.globalState.update(FIRST_RUN_STATE_KEY, true);
+    if (answer === "Install") {
+        await runSetup(context);
+    }
+}
+
+// Installs the tools Socordia needs and reports the result. The first-start dialog and the command run it.
+async function runSetup(context: ExtensionContext): Promise<void> {
+    const results = await window.withProgress(
+        { location: ProgressLocation.Notification, title: "Setting up Socordia" },
+        progress => runFirstRunSetup(setupActions(context), {
+            onStep: (step, index, total) => progress.report({ message: `${index + 1}/${total}: ${step.label}` }),
+        }));
+
+    for (const result of results) {
+        output?.info(`Socordia setup: ${result.label}: ${result.status}` +
+            (result.detail ? ` (${result.detail})` : ""));
+    }
+
+    const summary = setupSummary(results);
+    if (!summary.ok) {
+        window.showWarningMessage(summary.message);
+        return;
+    }
+
+    window.showInformationMessage(summary.message);
+    void reportMissingTools(context);
+}
+
+function setupActions(context: ExtensionContext): SetupActions {
+    return {
+        isDotNetSdkInstalled: hasDotNetSdk,
+        installDotNetSdk: async () => { await installDotNetSdk(); },
+        installSocordiaSdk: () => installSocordiaSdk(),
+        isCompilerInstalled: hasCompilerTool,
+        installCompiler: async () => { await installCompiler(); },
+        installTemplates,
+        registerFileAssociation: async () => { await registerFileAssociation(context); },
+    };
+}
+
+// The compiler and the templates target net11.0, so an .NET SDK older than the supported channel is not enough.
+async function hasDotNetSdk(): Promise<boolean> {
+    try {
+        const result = await runCommand("dotnet", ["--list-sdks"]);
+        return result.exitCode === 0 && hasSupportedDotNetSdk(parseDotNetSdkList(result.output));
+    } catch {
+        return false;
+    }
+}
+
+async function hasCompilerTool(): Promise<boolean> {
+    try {
+        const result = await runCommand("dotnet", ["tool", "list", "--global"]);
+        return result.exitCode === 0 && listsCompilerTool(result.output);
+    } catch {
+        return false;
+    }
+}
+
+function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
 }
 
 // Shows a warning in the status bar when a tool Socordia needs is missing, so the problem stays visible after the
@@ -133,6 +219,10 @@ async function reportMissingTools(context: ExtensionContext): Promise<void> {
     }
 
     if (missing.length === 0) {
+        // A setup run after the warning installed the tool, so the status item shows the server state again.
+        if (statusBar?.text.startsWith("$(warning)")) {
+            showState(client?.state ?? State.Stopped);
+        }
         return;
     }
 

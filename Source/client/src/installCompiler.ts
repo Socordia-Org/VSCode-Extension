@@ -16,6 +16,16 @@ export function compilerToolInstallArguments(): string[] {
 }
 
 /**
+ * Reports whether the output of `dotnet tool list --global` lists the compiler. The command prints a table with one
+ * tool per line: the package id, its version and the commands it provides.
+ */
+export function listsCompilerTool(toolListOutput: string): boolean {
+    return toolListOutput
+        .split(/\r?\n/)
+        .some(line => line.trim().split(/\s+/)[0].toLowerCase() === CompilerToolPackage.toLowerCase());
+}
+
+/**
  * Installs the latest Socordia compiler tool globally. Rejects with the CLI output when `dotnet` fails.
  */
 export async function installCompiler(run: typeof runDotnet = runDotnet): Promise<string> {

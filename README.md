@@ -24,6 +24,19 @@ with the MSTest adapter (`--filter FullyQualifiedName~<name>`); the result is sh
 a restart applies a change. The wording follows the language of the editor: `Run test`, or `Test ausführen` in a
 German editor.
 
+## First start: install the required tools
+
+The extension activates when VS Code starts and when a `.scs` file is opened. On the first
+start it offers to install everything Socordia needs: the .NET SDK 11.0 (only when no SDK of
+that channel or newer is installed), the Socordia SDK, the compiler `scc` as a global tool, the project templates and,
+on Windows, the `.scs` file association. The notification reports the progress of every step and afterwards what was
+installed or why a step failed; a failed step does not stop the following ones, and when the .NET SDK cannot be
+installed the steps that need `dotnet` are skipped. Accepting **Install** remembers the answer, so the question stays
+away; **Not now** and closing the notification ask again on the next start.
+
+The command **Socordia: Install Required Tools** runs the same setup at any time. What is already installed is skipped,
+so the command only fills in what is missing.
+
 ## Windows file association
 
 On Windows the extension registers `.scs` for the current user on first activation: the registry entry points to
