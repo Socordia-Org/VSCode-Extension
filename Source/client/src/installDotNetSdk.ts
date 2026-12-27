@@ -124,7 +124,8 @@ export async function installDotNetSdk(options: InstallDotNetSdkOptions = {}): P
     }
 }
 
-function runCommand(command: string, args: string[]): Promise<CommandResult> {
+/** Runs a command and resolves with its exit code and combined stdout and stderr output. */
+export function runCommand(command: string, args: string[]): Promise<CommandResult> {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, { windowsHide: true });
         let output = "";
@@ -135,7 +136,8 @@ function runCommand(command: string, args: string[]): Promise<CommandResult> {
     });
 }
 
-function downloadFile(url: string, destination: string, redirects = 3): Promise<void> {
+/** Downloads a URL to a file, following up to three redirects. */
+export function downloadFile(url: string, destination: string, redirects = 3): Promise<void> {
     return new Promise((resolve, reject) => {
         https.get(url, { headers: { "User-Agent": "socordia-vscode" } }, response => {
             const status = response.statusCode ?? 0;

@@ -44,6 +44,12 @@ The command **Socordia: Install Compiler as Global Tool** runs `dotnet tool inst
 the latest compiler on NuGet. Afterwards `scc` is available in every terminal. The .NET SDK must be installed; the
 command above installs the supported version.
 
+The command **Socordia: Install Socordia SDK** downloads the latest `Socordia.Sdk` package from nuget.org and installs
+it into the `Sdks` folder of the highest installed .NET SDK, next to `Microsoft.NET.Sdk`. Projects can then reference
+the SDK without a version: `<Project Sdk="Socordia.Sdk">`. A running MSBuild server is stopped first, and an existing
+installation is only replaced after the new content has been staged, so a locked installation stays intact. On Windows
+the command asks for administrator rights, because the dotnet installation is usually protected.
+
 ## Type hints for variables
 
 A variable written without a type shows the type of its initializer as a hint after its name: `let count = 3;` reads

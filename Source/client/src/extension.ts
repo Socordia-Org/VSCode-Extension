@@ -21,7 +21,8 @@ import { createProject, installTemplates, projectTypes, validateProjectName } fr
 import { installCompiler } from './installCompiler';
 import { compileToIr, irFailureMessage, missingCompilerMessage, type IrCompilerResult } from './ir';
 import { installDotNetSdk, SupportedDotNetSdkChannel } from './installDotNetSdk';
-import { fetchLatestSdkVersion, referencesSocordiaSdk, updateSdkVersionInProject } from './updateSdk';
+import { installSocordiaSdk } from './installSocordiaSdk';
+import { fetchLatestSdkVersion, referencesSocordiaSdk, SdkPackageName, updateSdkVersionInProject } from './updateSdk';
 import { registerWindowsFileAssociation } from './windowsFileAssociation';
 
 let client: LanguageClient | undefined;
@@ -53,6 +54,7 @@ export function activate(context: ExtensionContext) {
         commands.registerCommand("socordia.updateSdkVersion", () => updateSdkVersion()),
         commands.registerCommand("socordia.installCompiler", () => installCompilerCommand()),
         commands.registerCommand("socordia.installDotNetSdk", () => installDotNetSdkCommand()),
+        commands.registerCommand("socordia.installSocordiaSdk", () => installSocordiaSdkCommand()),
         commands.registerCommand("socordia.registerFileAssociation", () => registerFileAssociation(context, true))
     );
 
@@ -603,6 +605,25 @@ async function installDotNetSdkCommand(): Promise<void> {
             "The directory was added to PATH for this VS Code session; add it to your PATH to use 'dotnet' from other terminals.");
     } catch (error) {
         window.showErrorMessage(`Could not install the .NET SDK: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
+// Installs the newest Socordia.Sdk from NuGet into the Sdks folder of the newest .NET SDK, so projects need no version.
+async function installSocordiaSdkCommand(): Promise<void> {
+    try {
+        const result = await window.withProgress(
+            { location: ProgressLocation.Notification, title: `Installing the Socordia SDK ${SdkPackageName}` },
+            () => installSocordiaSdk());
+        const message = `${SdkPackageName} ${result.version} is installed in ` +
+            `${result.targets.map(target => `'${target}'`).join(", ")}. ` +
+            'Projects can now use <Project Sdk="Socordia.Sdk"> without a version.';
+        if (result.warnings.length > 0) {
+            window.showWarningMessage(`${message} ${result.warnings.join(" ")}`);
+        } else {
+            window.showInformationMessage(message);
+        }
+    } catch (error) {
+        window.showErrorMessage(`Could not install the Socordia SDK: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 

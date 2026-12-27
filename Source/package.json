@@ -119,6 +119,10 @@
         "title": "Socordia: Install .NET SDK (11.0)"
       },
       {
+        "command": "socordia.installSocordiaSdk",
+        "title": "Socordia: Install Socordia SDK"
+      },
+      {
         "command": "socordia.registerFileAssociation",
         "title": "Socordia: Register .scs File Association (Windows)"
       },
@@ -298,7 +302,7 @@
     "compile": "npm run webpack",
     "watch": "tsc -watch -p ./",
     "test": "npm run test:unit && npm run test:packaging && npm run test:vsix",
-    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/ir.test.js",
+    "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/installSocordiaSdk.test.js test/ir.test.js",
     "test:packaging": "node --test test/packaging.test.mjs",
     "test:vsix": "node --test test/vsixStartup.test.mjs",
     "publish:server": "node ../scripts/publish-server.mjs",
