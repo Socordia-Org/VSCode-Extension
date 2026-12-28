@@ -24,7 +24,18 @@ public class ExtraRulesTests
     {
         var buffers = new BufferManager();
         var unit = new DocumentParser(buffers, _ => []).Parse(System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "main.scs")), text);
-        var context = new AnalysisContext(unit, name => name == "IList" ? ["System.Collections.Generic"] : []);
+        var context = new AnalysisContext(unit, name => name == "IList`1" ? ["System.Collections.Generic"] : []);
+        analyzer.Analyze(context);
+
+        return context.Findings;
+    }
+
+    // Runs with the core libraries' namespaces, so the lookup sees both the generic and the non-generic IEnumerable.
+    private static IReadOnlyList<Finding> RunWithCoreNamespaces(IDiagnosticAnalyzer analyzer, string text)
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(System.IO.Path.GetFullPath(System.IO.Path.Combine("project", "main.scs")), text);
+        var context = new AnalysisContext(unit, name => Utils.NamespacesDeclaring(name, []));
         analyzer.Analyze(context);
 
         return context.Findings;
@@ -193,6 +204,29 @@ public class ExtraRulesTests
             "tag not_empty<T>(value: IList<T>) where value.Count > 0;\n");
 
         Assert.Contains(findings, finding => finding.Message.Contains("'IList' is not imported"));
+    }
+
+    [Fact]
+    public void GenericType_SuggestsTheNamespaceOfTheGenericDefinition()
+    {
+        var findings = RunWithCoreNamespaces(new MissingImportAnalyzer(), "func Run(items: IEnumerable<i32>) { }\n");
+
+        Assert.Equal("System.Collections.Generic", Assert.Single(findings, finding => finding.Message.Contains("'IEnumerable' is not imported")).Data);
+    }
+
+    [Fact]
+    public void NonGenericType_KeepsTheNamespaceOfTheNonGenericDefinition()
+    {
+        var findings = RunWithCoreNamespaces(new MissingImportAnalyzer(), "func Run(items: IEnumerable) { }\n");
+
+        Assert.Equal("System.Collections", Assert.Single(findings, finding => finding.Message.Contains("'IEnumerable' is not imported")).Data);
+    }
+
+    [Fact]
+    public void GenericArity_SelectsOnlyTheDefinitionWithThatArity()
+    {
+        Assert.Equal(["System.Collections.Generic"], Utils.NamespacesDeclaring("IEnumerable`1", []));
+        Assert.Equal(["System.Collections"], Utils.NamespacesDeclaring("IEnumerable", []));
     }
 
     [Fact]
