@@ -167,7 +167,7 @@
       },
       {
         "command": "socordia.openSolution",
-        "title": "Open Solution",
+        "title": "Open Solution or Project",
         "category": "Socordia",
         "icon": "$(folder-opened)"
       },

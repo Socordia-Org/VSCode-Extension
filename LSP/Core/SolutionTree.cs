@@ -24,6 +24,14 @@ public static class SolutionTree
         return nodes.Select(WithReferences).ToList();
     }
 
+    // A single project that is in no solution, as the outline shows it: the project node with its references below it,
+    // the shape a project of a solution has as well.
+    public static IReadOnlyList<SolutionNode> Project(string projectPath)
+    {
+        var full = Path.GetFullPath(projectPath);
+        return [WithReferences(new SolutionNode(Path.GetFileNameWithoutExtension(full), "project", full, []))];
+    }
+
     // Each project that exists on disk gets its references as children. A missing or unreadable project keeps no
     // references, so one broken project does not hide the rest of the solution.
     private static SolutionNode WithReferences(SolutionNode node)

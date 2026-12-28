@@ -111,7 +111,8 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     return this.roots();
   }
 
-  // The top level of the outline is the solution of the workspace, or nothing when it has none.
+  // The top level of the outline is the solution of the workspace, or the single project it holds when it has no
+  // solution, or nothing when it has neither.
   private async roots(): Promise<OutlineNode[]> {
     const client = this.client();
     const folder = workspace.workspaceFolders?.[0];
@@ -502,23 +503,27 @@ async function revealInExplorer(node: OutlineNode | undefined): Promise<void> {
   await commands.executeCommand('revealFileInOS', uri);
 }
 
-// Opens a solution from the workspace or from anywhere on disk. The chosen solution's folder becomes the workspace, so the
-// outline shows that solution.
-async function openSolution(): Promise<void> {
+// Opens a solution or a single project from the workspace or from anywhere on disk. The chosen file's folder becomes the
+// workspace, so the outline shows that solution, or that project when its folder holds no solution.
+async function openSolutionOrProject(): Promise<void> {
   const picked = await window.showOpenDialog({
-    title: 'Open Solution',
+    title: 'Open Solution or Project',
     canSelectFiles: true,
     canSelectFolders: false,
     canSelectMany: false,
-    openLabel: 'Open Solution',
-    filters: { 'Solutions': ['sln', 'slnx'] },
+    openLabel: 'Open',
+    filters: {
+      'Solutions and Projects': ['sln', 'slnx', 'scsproj', 'csproj', 'fsproj', 'vbproj'],
+      'Solutions': ['sln', 'slnx'],
+      'Projects': ['scsproj', 'csproj', 'fsproj', 'vbproj'],
+    },
   });
-  const solution = picked?.[0];
-  if (!solution) {
+  const file = picked?.[0];
+  if (!file) {
     return;
   }
 
-  await commands.executeCommand('vscode.openFolder', Uri.file(path.dirname(solution.fsPath)));
+  await commands.executeCommand('vscode.openFolder', Uri.file(path.dirname(file.fsPath)));
 }
 
 // Adds a project that exists in the workspace but is not in the solution yet. The projects offered are the ones the
@@ -703,7 +708,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     }),
     commands.registerCommand('socordia.addExistingProject', () => addExistingProject(provider, client)),
     commands.registerCommand('socordia.revealInExplorer', (node?: OutlineNode) => revealInExplorer(node)),
-    commands.registerCommand('socordia.openSolution', () => openSolution()),
+    commands.registerCommand('socordia.openSolution', () => openSolutionOrProject()),
     commands.registerCommand('socordia.removeProjectFromSolution', (node?: OutlineNode) =>
       removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),

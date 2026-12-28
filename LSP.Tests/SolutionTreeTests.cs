@@ -1,4 +1,5 @@
 using Socordia.LSP.Core;
+using Socordia.LSP.Handlers;
 using Xunit;
 
 namespace Socordia.LSP.Tests;
@@ -141,5 +142,92 @@ public class SolutionTreeTests : IDisposable
         Assert.Equal("libs", folder.Label);
         Assert.Equal("Core", Assert.Single(folder.Children).Label);
         Assert.Contains(tree, node => node.Kind == "project" && node.Label == "App");
+    }
+
+    // A project that is in no solution is a project node just like one of a solution, with its references below it.
+    [Fact]
+    public void Project_ShowsASingleProjectWithItsReferences()
+    {
+        var project = Path.Combine(_root, "App.scsproj");
+        File.WriteAllText(project, """
+            <Project>
+              <ItemGroup>
+                <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var tree = SolutionTree.Project(project);
+
+        var node = Assert.Single(tree);
+        Assert.Equal("App", node.Label);
+        Assert.Equal("project", node.Kind);
+        Assert.Equal(project, node.Path);
+        Assert.Equal("Packages", Assert.Single(node.Children).Label);
+    }
+
+    // A folder without a solution shows the project it holds, so a single project is outlined like one of a solution.
+    [Fact]
+    public async Task Handle_ShowsTheSingleProjectOfAFolderWithoutASolution()
+    {
+        File.WriteAllText(Path.Combine(_root, "App.scsproj"), "<Project />");
+        var document = Path.Combine(_root, "Program.scs");
+        File.WriteAllText(document, "");
+
+        var result = await new SolutionTreeHandler().Handle(new SolutionTreeParams(document), CancellationToken.None);
+
+        Assert.Null(result.Solution);
+        var node = Assert.Single(result.Nodes);
+        Assert.Equal("App", node.Label);
+        Assert.Equal("project", node.Kind);
+        Assert.Equal(Path.Combine(_root, "App.scsproj"), node.Path);
+    }
+
+    // A folder that holds several projects without a solution shows the one the document belongs to, which names itself
+    // when the document is a project file.
+    [Fact]
+    public async Task Handle_ShowsTheProjectFileThatWasAskedForAmongSeveralProjects()
+    {
+        File.WriteAllText(Path.Combine(_root, "App.scsproj"), "<Project />");
+        var asked = Path.Combine(_root, "Lib.scsproj");
+        File.WriteAllText(asked, "<Project />");
+
+        var result = await new SolutionTreeHandler().Handle(new SolutionTreeParams(asked), CancellationToken.None);
+
+        Assert.Null(result.Solution);
+        Assert.Equal("Lib", Assert.Single(result.Nodes).Label);
+    }
+
+    // A solution is the outline when the folder has one, even for a project the solution does not list.
+    [Fact]
+    public async Task Handle_PrefersTheSolutionOverASingleProject()
+    {
+        File.WriteAllText(Path.Combine(_root, "App.scsproj"), "<Project />");
+        var solution = Path.Combine(_root, "App.slnx");
+        File.WriteAllText(solution, """
+            <Solution>
+              <Project Path="App.scsproj" />
+            </Solution>
+            """);
+        var document = Path.Combine(_root, "Unlisted.scs");
+        File.WriteAllText(document, "");
+
+        var result = await new SolutionTreeHandler().Handle(new SolutionTreeParams(document), CancellationToken.None);
+
+        Assert.Equal(solution, result.Solution);
+        Assert.Equal("App", Assert.Single(result.Nodes).Label);
+    }
+
+    // A document in a folder without a solution and without a project leaves the outline empty.
+    [Fact]
+    public async Task Handle_AnswersWithNoNodesWhenTheDocumentBelongsToNoProject()
+    {
+        var document = Path.Combine(_root, "Loose.scs");
+        File.WriteAllText(document, "");
+
+        var result = await new SolutionTreeHandler().Handle(new SolutionTreeParams(document), CancellationToken.None);
+
+        Assert.Null(result.Solution);
+        Assert.Empty(result.Nodes);
     }
 }

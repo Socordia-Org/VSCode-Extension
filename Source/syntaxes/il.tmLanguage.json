@@ -79,8 +79,8 @@
     "opcodes": {
       "patterns": [
         {
-          "name": "keyword.operator.il",
-          "match": "\\b(ldc|ldarg|ldarga|ldloc|ldloca|stloc|starg|ldstr|ldnull|ldfld|ldflda|stfld|ldsfld|ldsflda|stsfld|call|callvirt|newobj|ret|nop|br|brtrue|brfalse|beq|bne|bge|bgt|ble|blt|throw|dup|pop|box|unbox|castclass|isinst|newarr|ldelem|ldelema|stelem|ldlen|ceq|cgt|clt|add|sub|mul|div|rem|neg|not|and|or|xor|shl|shr|conv|leave|switch|ldtoken|tail|volatile|constrained|initobj|sizeof|readonly|ldind|stind|ldelem|stelem|ldobj|stobj|ldftn|ldvirtftn|calli|jmp|brnull|brinst|break|rethrow|endfinally|endfilter|arglist|localloc|cpobj|cpblk|initblk|mkrefany|refanyval|refanytype|ckfinite|unaligned|no|leave\\.s|br\\.s)(?:\\.[A-Za-z0-9_]+)*\\b"
+          "name": "keyword.control.il",
+          "match": "\\b(add|and|arglist|beq|bge|bgt|ble|blt|bne|box|br|break|brfalse|brinst|brnull|brtrue|brzero|call|calli|callvirt|castclass|ceq|cgt|ckfinite|clt|constrained|conv|cpblk|cpobj|div|dup|endfault|endfilter|endfinally|initblk|initobj|isinst|jmp|ldarg|ldarga|ldc|ldelema|ldelem|ldfld|ldflda|ldftn|ldind|ldlen|ldloca|ldloc|ldnull|ldobj|ldsfld|ldsflda|ldstr|ldtoken|ldvirtftn|leave|localloc|mkrefany|mul|neg|newarr|newobj|nop|not|no|or|pop|readonly|refanytype|refanyval|rem|ret|rethrow|shl|shr|sizeof|starg|stelem|stfld|stind|stloc|stobj|stsfld|sub|switch|tail|throw|unaligned|unbox|volatile|xor)(?:\\.[A-Za-z0-9_]+)*\\.?(?!\\w)"
         }
       ]
     },
