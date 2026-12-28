@@ -51,8 +51,8 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
       if (!node.isFolder) {
         item.command = { command: 'vscode.open', title: 'Open', arguments: [node.uri] };
       }
-      // Socordia files get their own context value, so only they offer rename and delete.
-      item.contextValue = !node.isFolder && node.uri.fsPath.endsWith('.scs') ? 'socordiaFile' : undefined;
+      // Folders and Socordia files get their own context values, so only they offer their own actions.
+      item.contextValue = node.isFolder ? 'folder' : node.uri.fsPath.endsWith('.scs') ? 'socordiaFile' : undefined;
       item.iconPath = node.isFolder ? ThemeIcon.Folder : ThemeIcon.File;
       return item;
     }
@@ -348,6 +348,40 @@ async function deleteFile(node: OutlineNode | undefined, provider: ProjectOutlin
   provider.refresh();
 }
 
+// Creates a folder in the folder of the node, which is the project folder or a folder inside it. The folder name must be
+// a valid identifier, because a folder becomes a namespace part.
+async function newFolder(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
+  let parent: string | undefined;
+  if (node instanceof EntryNode && node.isFolder) {
+    parent = node.uri.fsPath;
+  } else if (node && 'solutionNode' in node && node.solutionNode.kind === 'project' && node.solutionNode.path) {
+    parent = path.dirname(node.solutionNode.path);
+  }
+  if (!parent) {
+    window.showWarningMessage('Choose a project or a folder to add a folder to.');
+    return;
+  }
+
+  const name = await window.showInputBox({
+    title: 'New folder',
+    prompt: 'Name of the folder. It becomes a namespace part.',
+    validateInput: value => /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? undefined
+      : 'Use only letters, digits and underscores, and start with a letter or underscore.'
+  });
+  if (!name) {
+    return;
+  }
+
+  const target = Uri.file(path.join(parent, name.trim()));
+  if (await exists(target)) {
+    window.showErrorMessage(`${name.trim()} already exists here.`);
+    return;
+  }
+
+  await workspace.fs.createDirectory(target);
+  provider.refresh();
+}
+
 // Whether a file exists at the given location.
 async function exists(uri: Uri): Promise<boolean> {
   try {
@@ -493,6 +527,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.buildProjectFromOutline', (node?: OutlineNode) => buildFromOutline(node, build)),
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
+    commands.registerCommand('socordia.newFolder', (node?: OutlineNode) => newFolder(node, provider)),
     commands.registerCommand('socordia.removeProjectFromSolution', (node?: OutlineNode) =>
       removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),

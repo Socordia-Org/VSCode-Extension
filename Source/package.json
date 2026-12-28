@@ -143,6 +143,12 @@
         "category": "Socordia"
       },
       {
+        "command": "socordia.newFolder",
+        "title": "New Folder",
+        "category": "Socordia",
+        "icon": "$(new-folder)"
+      },
+      {
         "command": "socordia.removeProjectFromSolution",
         "title": "Remove from Solution",
         "category": "Socordia"
@@ -273,6 +279,11 @@
           "command": "socordia.removeProjectFromSolution",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "3_remove"
+        },
+        {
+          "command": "socordia.newFolder",
+          "when": "view == socordia.projectOutline && (viewItem == project || viewItem == folder)",
+          "group": "0_create"
         },
         {
           "command": "socordia.renameSocordiaFile",
