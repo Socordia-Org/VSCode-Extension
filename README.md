@@ -110,7 +110,9 @@ base classes, implemented interfaces and mixins.
 
 The language server resolves assemblies and analyzers in the requesting document's project context. It uses the
 NuGet restore assets when available and refreshes its index as source files, project files and workspace folders
-change.
+change. Other projects' cached CLR types do not become visible merely because their files were opened first.
+Import links use the declared module, not the filename. Renaming a source file does not rewrite imports, because
+that operation does not rename a Socordia module.
 
 ## Organize imports and live diagnostics
 

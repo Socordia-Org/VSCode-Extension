@@ -193,24 +193,8 @@ internal sealed class ReferenceSymbolBinder(SemanticModel model)
 
     private Symbol? BindCall(CallExpression call, IEnumerable<Symbol> candidates, bool preferCurrentModule)
     {
-        var names = call.Arguments.Select(argument => (argument as NamedArgument)?.Name).ToArray();
-        var matching = candidates.Where(candidate =>
-        {
-            var parameters = candidate.Parameters.Select(parameter => new ArgumentParameter(parameter.Name,
-                !parameter.IsOptional && !parameter.IsParams, parameter.IsParams)).ToArray();
-            return ArgumentBinder.TryBind(names, parameters, parameters.All(parameter => !string.IsNullOrEmpty(parameter.Name)),
-                out _, out _);
-        }).ToList();
-
-        if (preferCurrentModule)
-        {
-            var own = matching.Where(candidate => candidate.Unit is { } unit && ModuleNames.Of(unit) == _module).ToList();
-            if (own.Count > 0)
-                matching = own;
-        }
-
-        // The available semantic overloads are shape-based; do not guess between same-shape candidates.
-        return Unique(matching);
+        var result = model.GetOverloads(call, candidates, preferCurrentModule);
+        return result.Result == BindingResult.Success ? result.Selected : null;
     }
 
     private static Symbol? Unique(IEnumerable<Symbol> candidates)

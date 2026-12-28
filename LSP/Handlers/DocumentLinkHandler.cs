@@ -4,14 +4,13 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 using Socordia.CodeAnalysis.AST;
-using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.LSP.Core;
-using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+using Socordia.Semantics.Modules;
 
 namespace Socordia.LSP.Handlers;
 
-// Makes the module of each import clickable. The link opens the document that declares that module, when one is open
-// in the project.
+// Makes the module of each import clickable. The link opens the document that explicitly declares that module, when a
+// single one is present in the project.
 public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspace, FeatureSettings features) : IDocumentLinkHandler
 {
     public Task<DocumentLinkContainer?> Handle(DocumentLinkParams request, CancellationToken cancellationToken)
@@ -21,26 +20,25 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
 
         var uri = request.TextDocument.Uri;
         var buffer = bufferManager.GetBuffer(uri);
-        if (buffer is null)
+        if (buffer is null || !ModuleLinks.IsCurrent(bufferManager, buffer))
             return Task.FromResult<DocumentLinkContainer?>(null);
 
-        var document = buffer.Document.Name;
-        var modules = TargetsOf(workspace.UnitsFor(document));
-
+        var model = workspace.Semantics.ModelFor(buffer, cancellationToken: cancellationToken);
         var links = new List<DocumentLink>();
-        foreach (var statement in buffer.Declarations.Children.OfType<ImportStatement>())
+
+        foreach (var import in model.GetImports())
         {
-            var path = ModuleNames.PathOf(statement.Expression);
-            if (path.Length == 0 || statement.Expression.Span is not { } span)
+            var target = model.ResolveImportTarget(import);
+            if (target is null)
                 continue;
 
-            if (!modules.TryGetValue(path, out var target))
+            if (ModuleLinks.PathSpanOf(buffer, import) is not { } span)
                 continue;
 
             links.Add(new DocumentLink
             {
-                Range = workspace.RangeOf(document, span),
-                Target = DocumentUri.FromFileSystemPath(target)
+                Range = workspace.RangeOf(buffer, span),
+                Target = DocumentUri.FromFileSystemPath(target.Document.Name)
             });
         }
 
@@ -49,32 +47,8 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
 
     // The document each module links to. A module declared by one open document links to it. A module declared by
     // several has no single document to open, so it is left out rather than linked to an arbitrary one.
-    public static Dictionary<string, string> TargetsOf(IEnumerable<CompilationUnit> units)
-    {
-        var targets = new Dictionary<string, string>(StringComparer.Ordinal);
-        var documentsOf = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-
-        foreach (var unit in units)
-        {
-            var module = ModuleNames.Of(unit);
-            if (module is null)
-                continue;
-
-            if (!documentsOf.TryGetValue(module, out var documents))
-                documentsOf[module] = documents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            documents.Add(unit.Document.Name);
-            targets[module] = unit.Document.Name;
-        }
-
-        foreach (var (module, documents) in documentsOf)
-        {
-            if (documents.Count != 1)
-                targets.Remove(module);
-        }
-
-        return targets;
-    }
+    public static Dictionary<string, string> TargetsOf(IEnumerable<CompilationUnit> units) =>
+        ModuleResolution.UniqueModuleTargets(units);
 
     public Task<DocumentLink> Handle(DocumentLink request, CancellationToken cancellationToken) => Task.FromResult(request);
 

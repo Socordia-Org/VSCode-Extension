@@ -63,4 +63,21 @@ public class PatternHoverTests
     {
         Assert.Contains("(pattern variable) c: Circle", HoverAt(Source, "c.radius"));
     }
+
+    [Fact]
+    public void Hover_ReportsTheSubjectTypeInsideAMatchingBranch()
+    {
+        const string text = """
+            class Circle { }
+            func run(subject: obj) {
+                if (subject is Circle) {
+                    let narrowed = subject;
+                }
+                let unchanged = subject;
+            }
+            """;
+
+        Assert.Contains("Type in this branch: `Circle`", HoverAt(text, "subject;"));
+        Assert.DoesNotContain("Type in this branch", HoverAt(text.Replace("let narrowed = subject;", "let narrowed = 1;"), "subject;"));
+    }
 }

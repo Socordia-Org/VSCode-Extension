@@ -3,6 +3,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
+using Socordia.CodeAnalysis.AST.Expressions;
+using Socordia.CodeAnalysis.AST.Statements;
 using Socordia.LSP.Core;
 using Socordia.Semantics;
 using Socordia.Semantics.Library;
@@ -104,6 +106,13 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         }
 
         var value = resolver.Describe(symbol);
+        if (cursorNode is Identifier use && use.Name == identifier && !ReferenceEquals(symbol.Node, use)
+            && symbol.Node is VariableStatement or ParameterDeclaration
+            && model.GetTypeInfo(use).Type is { } effective
+            && model.GetTypeInfo(symbol.Node).Type is { } declared && !effective.Equals(declared))
+        {
+            value += $"\n\nType in this branch: `{effective.Display}`";
+        }
 
         if (SymbolFormat.IsFreeFunction(symbol.Node))
         {

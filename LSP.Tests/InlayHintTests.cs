@@ -48,11 +48,9 @@ public class InlayHintTests
     }
 
     [Fact]
-    public void StaticLibraryCallWithDifferentReturnTypes_ShowsNoHint()
+    public void StaticLibraryCallWithDifferentReturnTypes_ShowsTheSelectedReturnType()
     {
-        // `Console.OpenStandardInput` returns one type, but `Convert.ChangeType` and others differ per overload:
-        // `Math.Abs` returns a different type for each number type, so no single type is known.
-        Assert.Empty(Hints("func f() { let value = System.Math::Abs(1); }"));
+        Assert.Equal(": i32", Assert.Single(Hints("func f() { let value = System.Math::Abs(1); }")).Label.ToString());
     }
 
     [Fact]

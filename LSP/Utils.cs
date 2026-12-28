@@ -81,13 +81,25 @@ public static class Utils
     public static string? StaticReturnType(string qualifiedTypeName, string functionName) =>
         LibraryIndex.StaticReturnType(qualifiedTypeName, functionName);
 
+    public static string? StaticReturnType(string qualifiedTypeName, string functionName,
+        IEnumerable<string> projectAssemblies) =>
+        LibraryIndex.StaticReturnType(qualifiedTypeName, functionName, projectAssemblies);
+
     // The type an instance or static library method returns, written the way Socordia writes it.
     public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic) =>
         LibraryIndex.MethodReturnType(qualifiedTypeName, methodName, isStatic);
 
+    public static string? MethodReturnType(string qualifiedTypeName, string methodName, bool isStatic,
+        IEnumerable<string> projectAssemblies) =>
+        LibraryIndex.MethodReturnType(qualifiedTypeName, methodName, isStatic, projectAssemblies);
+
     // The type of a library property or field, written the way Socordia writes it.
     public static string? ValueType(string qualifiedTypeName, string memberName) =>
         LibraryIndex.ValueType(qualifiedTypeName, memberName);
+
+    public static string? ValueType(string qualifiedTypeName, string memberName,
+        IEnumerable<string> projectAssemblies) =>
+        LibraryIndex.ValueType(qualifiedTypeName, memberName, projectAssemblies);
 
     // All public library types the index knows, for completion in positions that expect a type name.
     public static IReadOnlyList<Type> KnownLibraryTypes(IEnumerable<string> projectAssemblies) =>
