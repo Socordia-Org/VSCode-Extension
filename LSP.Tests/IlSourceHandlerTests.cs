@@ -37,6 +37,41 @@ public class IlSourceHandlerTests
         Assert.Contains("MetadataDeclarationRendererTests", result.Text);
     }
 
+    // A source written after the assembly was built makes the build stale, so the editor rebuilds before it decompiles.
+    [Fact]
+    public async Task Handle_ReportsAStaleBuildWhenASourceChangedAfterIt()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "socordia-stale-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var project = Path.Combine(root, "App.scsproj");
+            var source = Path.Combine(root, "main.scs");
+            var assembly = Path.Combine(root, "bin", "Debug", "net10.0", "App.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(assembly)!);
+            File.WriteAllText(project, "<Project />");
+            File.WriteAllText(source, "function main() {}");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "LSP.Tests.dll"), assembly);
+
+            File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddHours(-1));
+            File.SetLastWriteTimeUtc(assembly, DateTime.UtcNow);
+            var fresh = await new IlSourceHandler(new Workspace(new BufferManager())).Handle(
+                new IlSourceParams(source), CancellationToken.None);
+
+            File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddHours(1));
+            var stale = await new IlSourceHandler(new Workspace(new BufferManager())).Handle(
+                new IlSourceParams(source), CancellationToken.None);
+
+            Assert.False(fresh.Stale);
+            Assert.True(stale.Stale);
+            Assert.Equal(project, stale.Project);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Handle_ReportsAMissingBuildForADocumentOutsideAProject()
     {

@@ -16,9 +16,10 @@ public record IlSourceParams(string Document, string? TypeName = null, string? M
     public const string Name = "socordia/ilSource";
 }
 
-// NotBuilt is set when the project has no build output yet, so the editor can offer to compile it. Project is the
-// project file to build.
-public record IlSourceResult(string? Text, string? Error, bool NotBuilt = false, string? Project = null);
+// NotBuilt is set when the project has no build output yet, so the editor can offer to compile it. Stale is set when a
+// source or project file changed after the assembly was built, so the editor rebuilds before it decompiles. Project is
+// the project file to build.
+public record IlSourceResult(string? Text, string? Error, bool NotBuilt = false, string? Project = null, bool Stale = false);
 
 public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSourceParams, IlSourceResult>
 {
@@ -32,13 +33,55 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
                 "The project has no built assembly yet.", NotBuilt: true, Project: project));
         }
 
+        var stale = IsStale(project!, assembly);
+
         // Without a type the whole assembly is shown, the way the command for the current file does.
         if (request.TypeName is null)
-            return Task.FromResult(new IlSourceResult(Disassemble(assembly, null, null), null));
+            return Task.FromResult(new IlSourceResult(Disassemble(assembly, null, null), null, Project: project, Stale: stale));
 
         // An empty method name is the lens of the type itself: the command passes it as an empty string, not as null.
         var methodName = string.IsNullOrEmpty(request.MethodName) ? null : request.MethodName;
-        return Task.FromResult(new IlSourceResult(Disassemble(assembly, request.TypeName, methodName), null));
+        return Task.FromResult(new IlSourceResult(Disassemble(assembly, request.TypeName, methodName), null,
+            Project: project, Stale: stale));
+    }
+
+    // True when a source or project file of the project was written after the assembly was built.
+    private static bool IsStale(string project, string assembly)
+    {
+        var built = File.GetLastWriteTimeUtc(assembly);
+        var projectDirectory = Path.GetDirectoryName(project)!;
+        var pending = new Stack<string>();
+        pending.Push(projectDirectory);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(current))
+                {
+                    var extension = Path.GetExtension(file);
+                    if ((extension.Equals(".scs", StringComparison.OrdinalIgnoreCase)
+                         || extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase))
+                        && File.GetLastWriteTimeUtc(file) > built)
+                        return true;
+                }
+
+                // The build output holds copies of the sources, so its folders are skipped.
+                foreach (var folder in Directory.EnumerateDirectories(current))
+                {
+                    if (!ProjectModel.IsBuildOutput(folder))
+                        pending.Push(folder);
+                }
+            }
+            catch (Exception)
+            {
+                // An unreadable folder cannot hold a newer source.
+            }
+        }
+
+        return false;
     }
 
     // The assembly the build writes for the project of the document: bin/<config>/<tfm>/<name>.dll, the path the launch

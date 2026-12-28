@@ -307,22 +307,29 @@ class IlSourceProvider implements TextDocumentContentProvider {
     }
 }
 
-// Asks the server whether the document's project is built. When it is not, the user is asked to compile it first. A
-// yes builds the project and the caller continues; a no or a failed build stops the decompile.
+// Asks the server whether the document's project is built. When it has never been built, the user is asked to compile
+// it first. When a source changed since the last build, the project is rebuilt without asking, so the decompile shows
+// the current code. A yes builds the project and the caller continues; a no or a failed build stops the decompile.
 async function ensureBuilt(document: string): Promise<boolean> {
     if (!client) {
         return false;
     }
 
-    const probe = await client.sendRequest<{ notBuilt: boolean; project: string | null }>(
+    const probe = await client.sendRequest<{ notBuilt: boolean; stale: boolean; project: string | null }>(
         "socordia/ilSource", { document, typeName: "" });
-    if (!probe.notBuilt) {
+    if (!probe.notBuilt && !probe.stale) {
         return true;
     }
 
-    const answer = await window.showInformationMessage(
-        "This project has not been compiled yet. Compile it now to decompile?", "Compile", "Cancel");
-    if (answer !== "Compile" || !probe.project) {
+    if (probe.notBuilt) {
+        const answer = await window.showInformationMessage(
+            "This project has not been compiled yet. Compile it now to decompile?", "Compile", "Cancel");
+        if (answer !== "Compile" || !probe.project) {
+            return false;
+        }
+    }
+
+    if (!probe.project) {
         return false;
     }
 
