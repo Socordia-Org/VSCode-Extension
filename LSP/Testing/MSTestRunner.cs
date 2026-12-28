@@ -12,15 +12,25 @@ public static class MSTestRunner
 {
     public static string FilterOf(string name) => $"FullyQualifiedName~{name}";
 
-    public static IReadOnlyList<string> BuildArguments(string projectFile, string filter) =>
-    [
-        "test",
-        projectFile,
-        "--filter",
-        FilterOf(filter),
-        "--verbosity",
-        "minimal"
-    ];
+    // A null filter runs every test of the project.
+    public static IReadOnlyList<string> BuildArguments(string projectFile, string? filter)
+    {
+        List<string> arguments = ["test", projectFile];
+        if (filter is not null)
+            arguments.AddRange(["--filter", FilterOf(filter)]);
+        arguments.AddRange(["--verbosity", "minimal"]);
+        return arguments;
+    }
+
+    // Runs every test of the project that holds the document, or of the first project when no document is given.
+    public static async Task<TestRunOutcome> RunAllAsync(string? documentPath, CancellationToken cancellationToken = default)
+    {
+        var projectFile = documentPath is null ? null : ProjectModel.FindProjectFile(documentPath);
+        if (projectFile is null)
+            return new TestRunOutcome(false, "No Socordia project file was found for this document.");
+
+        return await RunProjectAsync(projectFile, null, cancellationToken);
+    }
 
     public static Task<TestRunOutcome> RunAsync(DocumentUri documentUri, string filter,
         CancellationToken cancellationToken = default) =>
@@ -36,7 +46,7 @@ public static class MSTestRunner
         return await RunProjectAsync(projectFile, filter, cancellationToken);
     }
 
-    public static async Task<TestRunOutcome> RunProjectAsync(string projectFile, string filter,
+    public static async Task<TestRunOutcome> RunProjectAsync(string projectFile, string? filter,
         CancellationToken cancellationToken = default)
     {
         var startInfo = new ProcessStartInfo("dotnet")

@@ -22,11 +22,12 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
 {
     public const string SortImports = "socordia.lsp.sortImports";
     public const string RunTest = "socordia.lsp.runTest";
+    public const string RunAllTests = "socordia.lsp.runAllTests";
     public const string RunProgram = "socordia.lsp.runProgram";
     public const string SetSeverity = "socordia.lsp.setSeverity";
     public const string SetLanguageVersion = "socordia.lsp.setLanguageVersion";
 
-    public static readonly string[] Commands = [SortImports, RunTest, RunProgram, SetSeverity, SetLanguageVersion];
+    public static readonly string[] Commands = [SortImports, RunTest, RunAllTests, RunProgram, SetSeverity, SetLanguageVersion];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -34,6 +35,10 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         // server-side commands.
         if (request.Command == RunTest)
             return RunTestAsync(request, cancellationToken);
+
+        // Running every test is the action of the project outline, so it has the same standing as a single test.
+        if (request.Command == RunAllTests)
+            return RunAllTestsAsync(request, cancellationToken);
 
         // Running the program is the action of the play button above `main`, so it has the same standing as a test.
         if (request.Command == RunProgram)
@@ -201,6 +206,25 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         var outcome = await MSTestRunner.RunAsync(DocumentUri.Parse(uriText), filter, cancellationToken);
         TestResults.Record(filter, outcome.Success);
         workspaceServer.SendCodeLensRefresh(new CodeLensRefreshParams());
+
+        windowServer.ShowMessage(new ShowMessageParams
+        {
+            Type = outcome.Success ? MessageType.Info : MessageType.Error,
+            Message = outcome.Message
+        });
+
+        return Unit.Value;
+    }
+
+    private async Task<Unit> RunAllTestsAsync(ExecuteCommandParams request, CancellationToken cancellationToken)
+    {
+        // The first argument is the active document, or null when no Socordia file is open.
+        var documentPath = request.Arguments is { Count: >= 1 } arguments
+            && arguments[0] is JValue { Type: JTokenType.String } value && value.Value is string uriText
+            ? DocumentUri.Parse(uriText).GetFileSystemPath()
+            : null;
+
+        var outcome = await MSTestRunner.RunAllAsync(documentPath, cancellationToken);
 
         windowServer.ShowMessage(new ShowMessageParams
         {

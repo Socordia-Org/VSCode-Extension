@@ -106,6 +106,18 @@
         "enablement": "resourceExtname == .scs"
       },
       {
+        "command": "socordia.runAllTests",
+        "title": "Socordia: Run All Tests",
+        "category": "Socordia",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "socordia.refreshProjectOutline",
+        "title": "Socordia: Refresh Project Outline",
+        "category": "Socordia",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -153,6 +165,18 @@
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "socordia.runAllTests",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        },
+        {
+          "command": "socordia.refreshProjectOutline",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        }
+      ],
       "editor/context": [
         {
           "command": "socordia.showIr",
@@ -233,6 +257,23 @@
         ]
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "socordia",
+          "title": "Socordia",
+          "icon": "images/socordia.svg"
+        }
+      ]
+    },
+    "views": {
+      "socordia": [
+        {
+          "id": "socordia.projectOutline",
+          "name": "Project Outline"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "socordia.sortImports",

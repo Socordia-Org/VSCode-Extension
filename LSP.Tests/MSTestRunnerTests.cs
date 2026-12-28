@@ -15,6 +15,15 @@ public class MSTestRunnerTests
             arguments);
     }
 
+    // Running all tests of a project passes no filter, so every test of the project is selected.
+    [Fact]
+    public void BuildArguments_WithoutFilter_RunsEveryTestOfTheProject()
+    {
+        var arguments = MSTestRunner.BuildArguments(@"C:\project\Tests.scsproj", null);
+
+        Assert.Equal(["test", @"C:\project\Tests.scsproj", "--verbosity", "minimal"], arguments);
+    }
+
     [Fact]
     public async Task RunAsync_WithoutProject_ReportsMissingProject()
     {

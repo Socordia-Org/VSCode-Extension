@@ -67,6 +67,7 @@ public static class Program
                 .WithHandler<MetadataSourceHandler>()
                 .WithHandler<GeneratedSourceHandler>()
                 .WithHandler<IlSourceHandler>()
+                .WithHandler<SolutionTreeHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 

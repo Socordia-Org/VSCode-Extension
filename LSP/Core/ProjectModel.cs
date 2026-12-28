@@ -272,6 +272,21 @@ public sealed class ProjectModel
         return null;
     }
 
+    // The solution of a folder, preferring the `.slnx` format over the `.sln` one, or null when the folder has none.
+    public static string? SolutionFileIn(string directory)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(directory, "*.slnx", SearchOption.TopDirectoryOnly).OrderBy(file => file, Paths).FirstOrDefault()
+                ?? Directory.EnumerateFiles(directory, "*.sln", SearchOption.TopDirectoryOnly).OrderBy(file => file, Paths).FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            // An unreadable folder simply holds no solution.
+            return null;
+        }
+    }
+
     internal static bool IsProjectFile(string file) => IsSocordiaProject(file) ||
         file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
 

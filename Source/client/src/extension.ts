@@ -27,6 +27,7 @@ import {
 } from './firstRunSetup';
 import { fetchLatestSdkVersion, referencesSocordiaSdk, SdkPackageName, updateSdkVersionInProject } from './updateSdk';
 import { registerWindowsFileAssociation } from './windowsFileAssociation';
+import { registerProjectOutline } from './projectOutline';
 
 let client: LanguageClient | undefined;
 let statusBar: StatusBarItem | undefined;
@@ -64,6 +65,8 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
     watchBuildStatus(context);
+    registerProjectOutline(context, () => client);
+    context.subscriptions.push(commands.registerCommand("socordia.runAllTests", () => runAllTests()));
 
     // Goto definition opens a type of a referenced assembly or a library mixin as a virtual document. Their text comes
     // from the server.
@@ -621,6 +624,34 @@ async function runTest(uri: string, filter: string): Promise<void> {
         await client.sendRequest("workspace/executeCommand", {
             command: "socordia.lsp.runTest",
             arguments: [uri, filter]
+        });
+    } catch (error) {
+        window.showErrorMessage(`Socordia test run failed: ${error}`);
+    }
+}
+
+// Runs every test of the project of the active Socordia file, or of the first project in the workspace when no file is
+// open. The server runs `dotnet test` on the project without a filter and reports the result in a message.
+async function runAllTests(): Promise<void> {
+    if (!client) {
+        return;
+    }
+
+    const active = window.activeTextEditor?.document;
+    let document = active && active.languageId === "scs" ? active.uri.toString() : null;
+    if (!document) {
+        // A project file locates its own project, so it stands in for a document.
+        document = (await workspace.findFiles("**/*.scsproj", "**/{bin,obj,node_modules}/**", 1))[0]?.toString() ?? null;
+    }
+    if (!document) {
+        window.showWarningMessage("No Socordia project was found in this workspace.");
+        return;
+    }
+
+    try {
+        await client.sendRequest("workspace/executeCommand", {
+            command: "socordia.lsp.runAllTests",
+            arguments: [document]
         });
     } catch (error) {
         window.showErrorMessage(`Socordia test run failed: ${error}`);
