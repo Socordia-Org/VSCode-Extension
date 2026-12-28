@@ -3,7 +3,7 @@
 import * as path from 'path';
 import { execFile } from 'child_process';
 import {
-  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
+  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeColor, ThemeIcon, TreeDataProvider, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
@@ -37,6 +37,9 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
   // The project files of the solution as they were last loaded, offered when a reference is added.
   projectFiles: string[] = [];
 
+  // The build state of each project, keyed by project file, as the server last reported it.
+  readonly buildStates = new Map<string, BuildState>();
+
   constructor(private readonly client: () => LanguageClient | undefined) {}
 
   refresh(): void {
@@ -63,6 +66,11 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
       : TreeItemCollapsibleState.None;
     const item = new TreeItem(data.label, collapsible);
     item.iconPath = iconOf(data.kind);
+    // A project shows whether its build is current, once the outline has checked it.
+    if (data.kind === 'project' && data.path && this.buildStates.has(data.path)) {
+      item.iconPath = buildStateIcon(this.buildStates.get(data.path)!);
+      item.description = this.buildStates.get(data.path) === 'current' ? undefined : this.buildStates.get(data.path) === 'outdated' ? 'outdated' : 'not built';
+    }
     if (data.path) {
       item.tooltip = data.path;
       if (data.kind === 'project' || data.kind === 'projectReference') {
@@ -112,7 +120,23 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     const result = await client.sendRequest<{ solution: string | null; nodes: SolutionNodeData[] }>(
       'socordia/solutionTree', { document: document.fsPath });
     this.projectFiles = projectFilesIn(result.nodes);
+    await this.checkBuildStates(client);
     return result.nodes.map(solutionNode => ({ solutionNode }));
+  }
+
+  // Asks the server for each project whether it is built and current. A project's own file stands in for a document,
+  // because the server looks at the folder of the document.
+  private async checkBuildStates(client: LanguageClient): Promise<void> {
+    this.buildStates.clear();
+    for (const project of this.projectFiles) {
+      try {
+        const probe = await client.sendRequest<{ notBuilt: boolean; stale: boolean }>(
+          'socordia/ilSource', { document: project, typeName: '' });
+        this.buildStates.set(project, probe.notBuilt ? 'notBuilt' : probe.stale ? 'outdated' : 'current');
+      } catch {
+        // A project the server cannot check keeps its plain icon.
+      }
+    }
   }
 }
 
@@ -288,6 +312,18 @@ async function addProjectReference(node: OutlineNode | undefined, provider: Proj
 
   await runDotnetWithProgress(`Referencing ${picked.label}`,
     ['add', project, 'reference', picked.candidate], path.dirname(project), provider);
+}
+
+// The build state of a project: current, outdated, or never built.
+type BuildState = 'current' | 'outdated' | 'notBuilt';
+
+// The icon of a project's build state, so the outline shows it at a glance.
+function buildStateIcon(state: BuildState): ThemeIcon {
+  switch (state) {
+    case 'current': return new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
+    case 'outdated': return new ThemeIcon('warning', new ThemeColor('list.warningForeground'));
+    case 'notBuilt': return new ThemeIcon('circle-outline');
+  }
 }
 
 // Every project file in a solution tree, in the order the tree lists them.
