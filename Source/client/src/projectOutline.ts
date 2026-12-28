@@ -100,10 +100,10 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
       // A project passes its own file on to the nodes below it, so a reference group can find the project it belongs to.
       const owner = node.solutionNode.kind === 'project' ? node.solutionNode.path ?? undefined : node.projectFile;
       const children: OutlineNode[] = node.solutionNode.children.map(child => ({ solutionNode: child, projectFile: owner }));
-      // A project lists its files and folders first, then its references, which the server sent as children.
+      // A project lists its references first, then its files and folders.
       if (node.solutionNode.kind === 'project' && node.solutionNode.path) {
         const entries = await listEntries(path.dirname(node.solutionNode.path));
-        return [...entries, ...children];
+        return [...children, ...entries];
       }
       return children;
     }

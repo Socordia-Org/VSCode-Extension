@@ -139,7 +139,7 @@
       },
       {
         "command": "socordia.openProjectFile",
-        "title": "Open Project File",
+        "title": "Edit Project",
         "category": "Socordia"
       },
       {
