@@ -4,7 +4,7 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
-## Unreleased
+## 1.3.1 – 2026-12-28
 
 ### Changed
 - The decompile lens of a free function and of a method is titled **Decompile function**; it was **Decompile method**.
