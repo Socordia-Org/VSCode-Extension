@@ -143,6 +143,11 @@
         "category": "Socordia"
       },
       {
+        "command": "socordia.removeProjectFromSolution",
+        "title": "Remove from Solution",
+        "category": "Socordia"
+      },
+      {
         "command": "socordia.renameSocordiaFile",
         "title": "Rename",
         "category": "Socordia"
@@ -263,6 +268,11 @@
           "command": "socordia.openProjectFile",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "1_project"
+        },
+        {
+          "command": "socordia.removeProjectFromSolution",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "3_remove"
         },
         {
           "command": "socordia.renameSocordiaFile",

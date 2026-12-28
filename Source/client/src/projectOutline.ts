@@ -358,6 +358,33 @@ async function exists(uri: Uri): Promise<boolean> {
   }
 }
 
+// Removes a project from the solution after the user confirms. The project folder and its files stay on disk; only the
+// entry in the solution file goes.
+async function removeFromSolution(node: OutlineNode | undefined, provider: ProjectOutlineProvider,
+  client: () => LanguageClient | undefined): Promise<void> {
+  const project = projectFileOf(node);
+  const current = client();
+  if (!project || !current) {
+    window.showWarningMessage('Choose a project to remove from the solution.');
+    return;
+  }
+
+  const solution = await findSolution(current);
+  if (!solution) {
+    window.showWarningMessage('No solution was found for this workspace.');
+    return;
+  }
+
+  const name = path.basename(project);
+  const answer = await window.showWarningMessage(
+    `Remove ${name} from the solution? Its files stay on disk.`, { modal: true }, 'Remove');
+  if (answer !== 'Remove') {
+    return;
+  }
+
+  await runDotnetWithProgress(`Removing ${name}`, ['sln', solution, 'remove', project], path.dirname(solution), provider);
+}
+
 // The project file of a Packages or Projects group, or undefined when the node is another kind of node.
 function referenceProjectOf(node: OutlineNode | undefined): string | undefined {
   if (!node || !('solutionNode' in node)) {
@@ -466,6 +493,8 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.buildProjectFromOutline', (node?: OutlineNode) => buildFromOutline(node, build)),
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
+    commands.registerCommand('socordia.removeProjectFromSolution', (node?: OutlineNode) =>
+      removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),
     commands.registerCommand('socordia.deleteSocordiaFile', (node?: OutlineNode) => deleteFile(node, provider)),
     commands.registerCommand('socordia.addPackageToProject', (node?: OutlineNode) => addPackage(node, provider)),
