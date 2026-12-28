@@ -286,6 +286,11 @@
           "group": "0_create"
         },
         {
+          "command": "revealFileInOS",
+          "when": "view == socordia.projectOutline && (viewItem == project || viewItem == folder || viewItem == socordiaFile)",
+          "group": "4_reveal"
+        },
+        {
           "command": "socordia.renameSocordiaFile",
           "when": "view == socordia.projectOutline && viewItem == socordiaFile",
           "group": "2_file"
