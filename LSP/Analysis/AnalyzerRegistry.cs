@@ -47,6 +47,7 @@ public sealed class AnalyzerRegistry
         _fixes.Add(new PreferCancellationTokenOverloadCodeFix());
         _fixes.Add(new ExhaustivenessCodeFix());
         _fixes.Add(new SuppressMessageCodeFix());
+        _fixes.Add(new PrimaryConstructorFix());
 
         _refactorings.Add(new SortImportsRefactoring());
         _refactorings.Add(new CallChainToPipeRefactoring());

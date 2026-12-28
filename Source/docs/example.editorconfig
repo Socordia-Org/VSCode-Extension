@@ -160,6 +160,8 @@ socordia_diagnostic.SOC045.severity = warning
 socordia_diagnostic.SOC046.severity = error
 # SOC047 - A use of a declaration marked `@Experimental`. Default: warning.
 socordia_diagnostic.SOC047.severity = warning
+# SOC048 - A constructor only stores its parameters and can be a primary constructor. Default: suggestion.
+socordia_diagnostic.SOC048.severity = suggestion
 
 # SOC034 - Operator applied to a field of a mixin. Default: warning.
 socordia_diagnostic.SOC034.severity = warning
