@@ -61,4 +61,25 @@ public class ExperimentalUseTests
 
         Assert.Empty(Run(text));
     }
+
+    // A module marked experimental marks each of its declarations, with the module's message.
+    [Fact]
+    public void ModuleDefault_ReportsAUseOfAnUndecoratedDeclaration()
+    {
+        var text = "@Experimental(\"The module is experimental\")\nmodule Lib;\nfunc helper() -> i32 { return 1; }\nfunc main() { let x = helper(); }\n";
+
+        var finding = Assert.Single(Run(text));
+        Assert.Contains("The module is experimental", finding.Message, StringComparison.Ordinal);
+    }
+
+    // A declaration with its own attribute keeps that one, so it overrides the module default.
+    [Fact]
+    public void DeclarationAttribute_OverridesTheModuleDefault()
+    {
+        var text = "@Experimental(\"The module is experimental\")\nmodule Lib;\n@Experimental(\"Own message\")\nfunc helper() -> i32 { return 1; }\nfunc main() { let x = helper(); }\n";
+
+        var finding = Assert.Single(Run(text));
+        Assert.Contains("Own message", finding.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("The module is experimental", finding.Message, StringComparison.Ordinal);
+    }
 }
