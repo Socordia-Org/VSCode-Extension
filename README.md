@@ -91,7 +91,7 @@ The server answers the following LSP requests. Features marked with a switch can
 - Code lenses (`textDocument/codeLens`) above declarations: the reference count (`socordia.referencesCodeLens.enabled`),
   **Run test** and **Run tests** above MSTest classes and methods (`socordia.testsCodeLens.enabled`), **Show generated
   code** above types that include mixins (`socordia.generatedCodeLens.enabled`), **Decompile type** and **Decompile
-  method**, the implementation count of mixins and types, and **▶ Run** and **Debug** above `main`.
+    function**, the implementation count of mixins and types, and **▶ Run** and **Debug** above `main`.
 - Inlay hints (`textDocument/inlayHint`) for the type of a variable written without one (`socordia.inlayHints.variableTypes`).
 - Inline values (`textDocument/inlineValue`) for the variables of the visible range while the debugger runs.
 - Semantic tokens (`textDocument/semanticTokens/full`) that paint types, functions, methods and macros, including the

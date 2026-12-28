@@ -4,6 +4,15 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## Unreleased
+
+### Changed
+- The decompile lens of a free function and of a method is titled **Decompile function**; it was **Decompile method**.
+
+### Fixed
+- The decompile lens found no generic type, such as `Box<T>`, because the assembly names it `Box`1`. The lookup now matches the source name.
+- The decompile lens of an operator found no method, because the compiler emits `add` as `op_Addition`. The lookup now matches the CIL name too.
+
 ## 1.3.0 – 2026-12-28
 
 Language server built from `769f99a` of this repository.

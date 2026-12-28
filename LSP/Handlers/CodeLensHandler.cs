@@ -263,7 +263,7 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
             Range = workspace.RangeOf(buffer, span),
             Command = new Command
             {
-                Title = methodName is null ? "Decompile type" : "Decompile method",
+                Title = methodName is null ? "Decompile type" : "Decompile function",
                 Name = DecompileMember,
                 Arguments = new JArray { uri.ToString(), typeName, methodName }
             }

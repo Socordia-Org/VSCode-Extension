@@ -5,6 +5,8 @@ using System.Reflection.Metadata.Ecma335;
 using ICSharpCode.Decompiler.Metadata;
 using MediatR;
 using OmniSharp.Extensions.JsonRpc;
+using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.Operators;
 using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
@@ -158,25 +160,29 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
             return output.ToString();
         }
 
-        // A method is matched by the name the source gives it. Accessors the compiler adds, such as get_Item, are not
-        // part of that name and are not shown for it.
+        // A method is matched by the name the source gives it. An operator is declared with a readable name such as add, but
+        // the compiler emits it as op_Addition, so the CIL name is matched as well. Accessors the compiler adds, such as
+        // get_Item, are not part of that name and are not shown for it.
+        var emittedName = OperatorNames.TryGetCilName(methodName, out var cilName) ? cilName : methodName;
         var definition = metadata.GetTypeDefinition((TypeDefinitionHandle)handle);
         foreach (var methodHandle in definition.GetMethods())
         {
-            if (metadata.GetString(metadata.GetMethodDefinition(methodHandle).Name) == methodName)
+            var name = metadata.GetString(metadata.GetMethodDefinition(methodHandle).Name);
+            if (name == methodName || name == emittedName)
                 disassembler.DisassembleMethod(peFile, methodHandle);
         }
 
         return output.ToString();
     }
 
-    // A lens names the type by its source name, which the compiler emits inside its namespace. A name without a namespace
-    // matches the type of that source name; a full name matches exactly.
+    // A lens names the type by its source name, which the compiler emits inside its namespace. A generic type is emitted
+    // with its arity, such as Box`1, so the arity is removed before the comparison. A name without a namespace matches the
+    // type of that source name; a full name matches exactly.
     private static bool IsNamed(MetadataReader metadata, TypeDefinitionHandle handle, string requestedName)
     {
         var definition = metadata.GetTypeDefinition(handle);
         var @namespace = metadata.GetString(definition.Namespace);
-        var name = metadata.GetString(definition.Name);
+        var name = NameText.StripArity(metadata.GetString(definition.Name));
         var full = @namespace.Length == 0 ? name : $"{@namespace}.{name}";
         return full == requestedName || (!requestedName.Contains('.') && name == requestedName);
     }

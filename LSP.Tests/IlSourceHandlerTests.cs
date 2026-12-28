@@ -4,6 +4,17 @@ using Xunit;
 
 namespace Socordia.LSP.Tests;
 
+// A generic type of the test assembly, looked up by its source name.
+public class GenericLookupTarget<T>
+{
+}
+
+// An operator of the test assembly. The compiler emits `add` as op_Addition, so a lookup by the source name must match it.
+public class OperatorLookupTarget
+{
+    public static OperatorLookupTarget operator +(OperatorLookupTarget left, OperatorLookupTarget right) => left;
+}
+
 // Decompile current file shows the IL of the built assembly of the document's project.
 public class IlSourceHandlerTests
 {
@@ -35,6 +46,35 @@ public class IlSourceHandlerTests
         Assert.Null(result.Error);
         Assert.Contains(".class", result.Text);
         Assert.Contains("MetadataDeclarationRendererTests", result.Text);
+    }
+
+    // A generic type is emitted with its arity, so its source name must still find it.
+    [Fact]
+    public async Task Handle_FindsAGenericTypeByItsSourceName()
+    {
+        var document = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "LSP.Tests", "IlSourceHandlerTests.cs"));
+        var workspace = new Workspace(new BufferManager());
+
+        var result = await new IlSourceHandler(workspace).Handle(
+            new IlSourceParams(document, "GenericLookupTarget"), CancellationToken.None);
+
+        Assert.Null(result.Error);
+        Assert.Contains(".class", result.Text);
+        Assert.Contains("GenericLookupTarget" + "`1", result.Text);
+    }
+
+    // An operator lens names the operator by its source name, `add`, and the compiler emits it as op_Addition.
+    [Fact]
+    public async Task Handle_FindsAnOperatorByItsSourceName()
+    {
+        var document = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "LSP.Tests", "IlSourceHandlerTests.cs"));
+        var workspace = new Workspace(new BufferManager());
+
+        var result = await new IlSourceHandler(workspace).Handle(
+            new IlSourceParams(document, "OperatorLookupTarget", "add"), CancellationToken.None);
+
+        Assert.Null(result.Error);
+        Assert.Contains("op_Addition", result.Text);
     }
 
     // A source written after the assembly was built makes the build stale, so the editor rebuilds before it decompiles.
