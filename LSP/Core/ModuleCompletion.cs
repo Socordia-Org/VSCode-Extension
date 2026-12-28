@@ -132,7 +132,7 @@ public static class ModuleCompletion
         Label = segment,
         Kind = CompletionItemKind.Module,
         Detail = parent.Length > 0 ? $"{parent}.{segment}" : segment,
-        LabelDetails = new CompletionItemLabelDetails { Detail = "module" },
+        LabelDetails = new CompletionItemLabelDetails(),
         TextEdit = edit is null ? null : (TextEditOrInsertReplaceEdit)edit
     };
 
