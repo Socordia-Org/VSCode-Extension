@@ -42,7 +42,7 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
   // The build state of each project, keyed by project file, as the server last reported it.
   readonly buildStates = new Map<string, BuildState>();
 
-  constructor(private readonly client: () => LanguageClient | undefined) {}
+  constructor(private readonly client: () => LanguageClient | undefined, private readonly nugetIcon?: Uri) {}
 
   refresh(): void {
     this.changed.fire(undefined);
@@ -70,7 +70,7 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     // glance; an outdated or missing build gets a short note instead.
     const state = data.kind === 'project' && data.path ? this.buildStates.get(data.path) : undefined;
     const item = new TreeItem(state === 'current' ? `${data.label} ✓` : data.label, collapsible);
-    item.iconPath = iconOf(data.kind);
+    item.iconPath = data.kind === 'package' && this.nugetIcon ? this.nugetIcon : iconOf(data.kind);
     if (state === 'current') {
       item.description = 'built';
     } else if (state === 'outdated') {
@@ -680,7 +680,7 @@ async function findSolution(client: LanguageClient): Promise<string | undefined>
 export function registerProjectOutline(context: ExtensionContext, client: () => LanguageClient | undefined,
   build: (project: string) => Promise<boolean>, log: { info(message: string): void; error(message: string): void; show(): void }): ProjectOutlineProvider {
   output = log;
-  const provider = new ProjectOutlineProvider(client);
+  const provider = new ProjectOutlineProvider(client, Uri.joinPath(context.extensionUri, 'media', 'nuget.svg'));
   const view = window.createTreeView('socordia.projectOutline', {
     treeDataProvider: provider,
     showCollapseAll: true,
