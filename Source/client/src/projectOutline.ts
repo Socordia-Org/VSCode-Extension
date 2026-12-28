@@ -2,7 +2,7 @@
 
 import * as path from 'path';
 import {
-  EventEmitter, ExtensionContext, FileType, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
+  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
@@ -130,6 +130,74 @@ function iconOf(kind: SolutionNodeData['kind']): ThemeIcon {
   }
 }
 
+// Asks for a template and a name, creates the project from the template and adds it to the solution of the workspace.
+// The new project is shown in the outline after it is added.
+async function addProjectToSolution(provider: ProjectOutlineProvider, client: () => LanguageClient | undefined): Promise<void> {
+  const current = client();
+  if (!current) {
+    return;
+  }
+
+  const solution = await findSolution(current);
+  if (!solution) {
+    window.showWarningMessage('No solution was found for this workspace.');
+    return;
+  }
+
+  const templates = await current.sendRequest<{ templates: { short: string; name: string }[]; error: string | null }>(
+    'socordia/listTemplates', {});
+  if (templates.error || templates.templates.length === 0) {
+    window.showErrorMessage(`No Socordia project templates are installed. ${templates.error ?? ''}`.trim());
+    return;
+  }
+
+  const picked = await window.showQuickPick(
+    templates.templates.map(template => ({ label: template.name, description: template.short, short: template.short })),
+    { title: 'New Socordia project', placeHolder: 'Choose the project template' });
+  if (!picked) {
+    return;
+  }
+
+  const name = await window.showInputBox({
+    title: 'New Socordia project',
+    prompt: 'Name of the project. It becomes the folder, the assembly and the namespace.',
+    validateInput: value => /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? undefined
+      : 'Use only letters, digits and underscores, and start with a letter or underscore.'
+  });
+  if (!name) {
+    return;
+  }
+
+  const result = await window.withProgress(
+    { location: ProgressLocation.Notification, title: 'Creating project' },
+    () => current.sendRequest<{ project: string | null; error: string | null }>(
+      'socordia/addProject', { solution, template: picked.short, name: name.trim() }));
+
+  if (result.error || !result.project) {
+    window.showErrorMessage(`Could not add the project: ${result.error ?? 'unknown error'}`);
+    return;
+  }
+
+  window.showInformationMessage(`Added ${name.trim()} to the solution.`);
+  provider.refresh();
+}
+
+// The solution of the workspace, found by the server from the first Socordia file of the workspace.
+async function findSolution(client: LanguageClient): Promise<string | undefined> {
+  const folder = workspace.workspaceFolders?.[0];
+  if (!folder) {
+    return undefined;
+  }
+
+  const document = (await workspace.findFiles(new RelativePattern(folder.uri, '**/*.{scs,scsproj}'), '**/{bin,obj,node_modules}/**', 1))[0];
+  if (!document) {
+    return undefined;
+  }
+
+  const result = await client.sendRequest<{ solution: string | null }>('socordia/solutionTree', { document: document.fsPath });
+  return result.solution ?? undefined;
+}
+
 // Shows the project outline in its own view. The view refreshes when a Socordia file is created, deleted or saved.
 export function registerProjectOutline(context: ExtensionContext, client: () => LanguageClient | undefined): ProjectOutlineProvider {
   const provider = new ProjectOutlineProvider(client);
@@ -142,6 +210,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     watcher.onDidCreate(() => provider.refresh()),
     watcher.onDidDelete(() => provider.refresh()),
     commands.registerCommand('socordia.refreshProjectOutline', () => provider.refresh()),
+    commands.registerCommand('socordia.addProjectToSolution', () => addProjectToSolution(provider, client)),
   );
 
   return provider;

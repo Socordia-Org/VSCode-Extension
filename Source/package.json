@@ -118,6 +118,11 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "socordia.addProjectToSolution",
+        "title": "New Project in Solution",
+        "icon": "$(add)"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -172,9 +177,26 @@
           "group": "navigation"
         },
         {
+          "command": "socordia.addProjectToSolution",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        },
+        {
           "command": "socordia.refreshProjectOutline",
           "when": "view == socordia.projectOutline",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "socordia.addProjectToSolution",
+          "when": "view == socordia.projectOutline && viewItem == solutionFolder",
+          "group": "inline"
+        },
+        {
+          "command": "socordia.addProjectToSolution",
+          "when": "view == socordia.projectOutline && viewItem == solutionFolder",
+          "group": "0_create"
         }
       ],
       "editor/context": [

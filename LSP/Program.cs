@@ -68,6 +68,8 @@ public static class Program
                 .WithHandler<GeneratedSourceHandler>()
                 .WithHandler<IlSourceHandler>()
                 .WithHandler<SolutionTreeHandler>()
+                .WithHandler<ListTemplatesHandler>()
+                .WithHandler<AddProjectHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 
