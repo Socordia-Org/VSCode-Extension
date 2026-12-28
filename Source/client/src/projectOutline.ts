@@ -154,7 +154,7 @@ async function listEntries(directory: string): Promise<EntryNode[]> {
   const entries = await workspace.fs.readDirectory(uri);
   return entries
     .filter(([name]) => name !== 'bin' && name !== 'obj' && name !== 'node_modules' && !name.startsWith('.')
-      && !name.toLowerCase().endsWith('.scsproj'))
+      && !/\.[a-z]*proj$/i.test(name))
     .sort(([a, aType], [b, bType]) => (aType === bType ? a.localeCompare(b) : (aType & FileType.Directory ? -1 : 1)))
     .map(([name, type]) => new EntryNode(Uri.joinPath(uri, name), (type & FileType.Directory) !== 0));
 }
@@ -162,7 +162,7 @@ async function listEntries(directory: string): Promise<EntryNode[]> {
 // Finds one Socordia file or project of the workspace, so the server can locate the solution that holds it. A project
 // file works as well as a source file, because the server only looks at its folder.
 async function findAnyDocument(root: Uri): Promise<Uri | undefined> {
-  const found = await workspace.findFiles(new RelativePattern(root, '**/*.{scs,scsproj}'), '**/{bin,obj,node_modules}/**', 1);
+  const found = await workspace.findFiles(new RelativePattern(root, `{**/*.scs,${PROJECT_GLOB}}`), '**/{bin,obj,node_modules}/**', 1);
   return found[0];
 }
 
@@ -337,6 +337,9 @@ function projectFilesIn(nodes: SolutionNodeData[]): string[] {
 function solutionProjectsOf(provider: ProjectOutlineProvider): string[] {
   return provider.projectFiles;
 }
+
+// Every MSBuild project file: .scsproj, .csproj, .fsproj, .vbproj and the rest. The outline lists them all.
+const PROJECT_GLOB = '**/*.*proj';
 
 // The drag and drop of the outline. Only Socordia files can be dragged, and they can be dropped on a folder of a project
 // or on the project itself. The file keeps its name and moves into the target folder.
@@ -532,7 +535,7 @@ async function addExistingProject(provider: ProjectOutlineProvider, client: () =
   }
 
   const listed = new Set(provider.projectFiles.map(file => path.normalize(file).toLowerCase()));
-  const candidates = (await workspace.findFiles('**/*.scsproj', '**/{bin,obj,node_modules}/**'))
+  const candidates = (await workspace.findFiles(PROJECT_GLOB, '**/{bin,obj,node_modules}/**'))
     .map(uri => uri.fsPath)
     .filter(file => !listed.has(path.normalize(file).toLowerCase()));
   if (candidates.length === 0) {
@@ -658,7 +661,7 @@ async function findSolution(client: LanguageClient): Promise<string | undefined>
     return undefined;
   }
 
-  const document = (await workspace.findFiles(new RelativePattern(folder.uri, '**/*.{scs,scsproj}'), '**/{bin,obj,node_modules}/**', 1))[0];
+  const document = (await workspace.findFiles(new RelativePattern(folder.uri, `{**/*.scs,${PROJECT_GLOB}}`), '**/{bin,obj,node_modules}/**', 1))[0];
   if (!document) {
     return undefined;
   }
@@ -678,7 +681,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     dragAndDropController: new OutlineDragAndDrop(provider),
   });
 
-  const watcher = workspace.createFileSystemWatcher('**/*.{scs,scsproj,sln,slnx}');
+  const watcher = workspace.createFileSystemWatcher(`{**/*.scs,${PROJECT_GLOB},**/*.sln,**/*.slnx}`);
   context.subscriptions.push(
     view,
     watcher,

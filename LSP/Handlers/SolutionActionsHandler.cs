@@ -84,7 +84,8 @@ public class AddProjectHandler : IJsonRpcRequestHandler<AddProjectParams, AddPro
         if (created.ExitCode != 0)
             return new AddProjectResult(null, created.Output.Trim());
 
-        var project = Directory.EnumerateFiles(output, "*.scsproj", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        // Any MSBuild project file counts, so a template for another language still adds its project.
+        var project = Directory.EnumerateFiles(output, "*.*proj", SearchOption.TopDirectoryOnly).FirstOrDefault();
         if (project is null)
             return new AddProjectResult(null, "The template did not create a project file.");
 

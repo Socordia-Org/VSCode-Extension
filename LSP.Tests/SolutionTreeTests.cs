@@ -94,6 +94,32 @@ public class SolutionTreeTests : IDisposable
         Assert.Equal("System.Net.Http", Assert.Single(groups[2].Children).Label);
     }
 
+    // A solution lists any MSBuild project, so a C# project shows its references like a Socordia one does.
+    [Fact]
+    public void Read_ListsAPlainCSharpProjectWithItsReferences()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+              </ItemGroup>
+            </Project>
+            """);
+        var solution = Path.Combine(_root, "App.slnx");
+        File.WriteAllText(solution, """
+            <Solution>
+              <Project Path="Lib.csproj" />
+            </Solution>
+            """);
+
+        var tree = SolutionTree.Read(solution);
+
+        var project = Assert.Single(tree);
+        Assert.Equal("Lib", project.Label);
+        Assert.Equal("project", project.Kind);
+        Assert.Equal("Packages", Assert.Single(project.Children).Label);
+    }
+
     // A `.slnx` keeps its projects and folders in XML, and a folder's name is the path without its slashes.
     [Fact]
     public void Read_ReadsFoldersAndProjectsOfASlnx()
