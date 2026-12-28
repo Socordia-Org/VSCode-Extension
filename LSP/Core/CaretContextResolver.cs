@@ -57,6 +57,10 @@ public static class CaretContextResolver
         if (MixinCompletion.IsMixinReference(text, position) || MixinCompletion.HeaderKeyword(text, position) is not null)
             return new(CaretContextKind.MixinReference, word, offset, container);
 
+        // After `Enum::Member |` the next operand is a value of that enum, so the enum's members come first.
+        if (FlagOperandDetector.TryGetEnumName(text, offset, out _))
+            return new(CaretContextKind.FlagOperand, word, offset, container);
+
         // After `:`, `->`, `as`, `of`, `|` and a comma in a type list only types fit. This works from the tokens,
         // so a broken tree does not hide a type position.
         if (TypePositionDetector.IsTypePosition(text, offset))

@@ -175,15 +175,43 @@ public class CompletionHandler : ICompletionHandler
                 return StaticMemberCompletion.GetItems(units, buffer, typeName, assemblies,
                     staticModel, offset);
 
+            // After `Enum::Member |` the members of that enum come first, then everything else that fits.
+            case CaretContextKind.FlagOperand:
+                var flagModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
+                var flagMembers = FlagOperandDetector.TryGetEnumName(text, offset, out var enumName)
+                    ? StaticMemberCompletion.GetItems(units, buffer, enumName, assemblies, flagModel, offset)
+                        .Where(item => item.Kind == CompletionItemKind.EnumMember)
+                        .Select(item => new CompletionItem
+                        {
+                            Label = item.Label,
+                            Kind = item.Kind,
+                            Detail = item.Detail,
+                            LabelDetails = item.LabelDetails,
+                            Documentation = item.Documentation,
+                            SortText = "0" + item.Label
+                        })
+                        .ToList()
+                    : [];
+
+                return flagMembers.Concat(DefaultItems(caret, text, offset, matchings, buffer, assemblies,
+                    cancellationToken));
+
             default:
-                var namedArguments = NamedArgumentCompletion.GetItems(
-                    text, offset, buffer, _bufferManager, _workspace, assemblies, cancellationToken);
-                var model = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
-                var completions = _completionManager.GetItems(
-                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _workspace.Version,
-                        model));
-                return namedArguments.Count == 0 ? completions : namedArguments.Concat(completions);
+                return DefaultItems(caret, text, offset, matchings, buffer, assemblies, cancellationToken);
         }
+    }
+
+    // The completions of the general providers, with the named arguments of the call at the caret in front.
+    private IEnumerable<CompletionItem> DefaultItems(CaretContext caret, string text, int offset,
+        IReadOnlyList<AstNode> matchings, CompilationUnit buffer, IReadOnlyList<string> assemblies,
+        CancellationToken cancellationToken)
+    {
+        var namedArguments = NamedArgumentCompletion.GetItems(
+            text, offset, buffer, _bufferManager, _workspace, assemblies, cancellationToken);
+        var model = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
+        var completions = _completionManager.GetItems(
+            new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _workspace.Version, model));
+        return namedArguments.Count == 0 ? completions : namedArguments.Concat(completions);
     }
 
     private IEnumerable<CompletionItem> TypePositionItems(string text, int offset, CompilationUnit? buffer,

@@ -28,6 +28,7 @@ public enum CaretContextKind
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,
+    FlagOperand,
     OperatorName,
     VariableName
 }
