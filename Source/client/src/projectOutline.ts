@@ -428,6 +428,40 @@ async function exists(uri: Uri): Promise<boolean> {
   }
 }
 
+// Adds a project that exists in the workspace but is not in the solution yet. The projects offered are the ones the
+// outline does not list under the solution.
+async function addExistingProject(provider: ProjectOutlineProvider, client: () => LanguageClient | undefined): Promise<void> {
+  const current = client();
+  if (!current) {
+    return;
+  }
+
+  const solution = await findSolution(current);
+  if (!solution) {
+    window.showWarningMessage('No solution was found for this workspace.');
+    return;
+  }
+
+  const listed = new Set(provider.projectFiles.map(file => path.normalize(file).toLowerCase()));
+  const candidates = (await workspace.findFiles('**/*.scsproj', '**/{bin,obj,node_modules}/**'))
+    .map(uri => uri.fsPath)
+    .filter(file => !listed.has(path.normalize(file).toLowerCase()));
+  if (candidates.length === 0) {
+    window.showInformationMessage('Every Socordia project of the workspace is already in the solution.');
+    return;
+  }
+
+  const picked = await window.showQuickPick(
+    candidates.map(candidate => ({ label: path.basename(candidate, path.extname(candidate)), description: candidate, candidate })),
+    { title: 'Add existing project to the solution', placeHolder: 'Choose the project file' });
+  if (!picked) {
+    return;
+  }
+
+  await runDotnetWithProgress(`Adding ${picked.label}`, ['sln', solution, 'add', picked.candidate],
+    path.dirname(solution), provider);
+}
+
 // Removes a project from the solution after the user confirms. The project folder and its files stay on disk; only the
 // entry in the solution file goes.
 async function removeFromSolution(node: OutlineNode | undefined, provider: ProjectOutlineProvider,
@@ -564,6 +598,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
     commands.registerCommand('socordia.newFolder', (node?: OutlineNode) => newFolder(node, provider)),
+    commands.registerCommand('socordia.addExistingProject', () => addExistingProject(provider, client)),
     commands.registerCommand('socordia.removeProjectFromSolution', (node?: OutlineNode) =>
       removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),

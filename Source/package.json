@@ -149,6 +149,12 @@
         "icon": "$(new-folder)"
       },
       {
+        "command": "socordia.addExistingProject",
+        "title": "Add Existing Project to Solution",
+        "category": "Socordia",
+        "icon": "$(file-add)"
+      },
+      {
         "command": "socordia.removeProjectFromSolution",
         "title": "Remove from Solution",
         "category": "Socordia"
@@ -230,6 +236,11 @@
         },
         {
           "command": "socordia.addProjectToSolution",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        },
+        {
+          "command": "socordia.addExistingProject",
           "when": "view == socordia.projectOutline",
           "group": "navigation"
         },
