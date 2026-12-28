@@ -8,7 +8,7 @@ namespace Socordia.LSP.Handlers;
 // clause keyword fits at the start of a clause, so the keywords of the query are offered there.
 public static class QueryCompletion
 {
-    private static readonly string[] Clauses = ["let", "join", "where", "orderby", "select"];
+    private static readonly string[] Clauses = ["let", "join", "where", "orderby", "group", "select"];
 
     // The sequences in scope, as the source of the query. The semantic model decides which types are sequences.
     public static IEnumerable<CompletionItem> SourceItems(SemanticModel model, int offset) =>
