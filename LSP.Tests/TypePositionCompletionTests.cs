@@ -119,6 +119,43 @@ public class TypePositionCompletionTests
     }
 
     [Fact]
+    public void AfterImplementWith_IsTypePosition()
+    {
+        Assert.Equal(CaretContextKind.TypePosition, Resolve("implement BigInteger with ^ { }").Kind);
+    }
+
+    [Fact]
+    public void AfterCommaInWithClause_IsTypePosition()
+    {
+        Assert.Equal(CaretContextKind.TypePosition, Resolve("implement BigInteger with i8..i16, ^ { }").Kind);
+    }
+
+    [Fact]
+    public void AfterRangeInWithClause_IsTypePosition()
+    {
+        Assert.Equal(CaretContextKind.TypePosition, Resolve("implement BigInteger with i8.. ^ { }").Kind);
+    }
+
+    // After `..` in a with clause only the integer types fit, so the range end is recognized on its own.
+    [Theory]
+    [InlineData("implement BigInteger with i8.. ", true)]
+    [InlineData("implement BigInteger with i8..i16, string..", true)]
+    [InlineData("implement BigInteger with i8, ", false)]
+    [InlineData("func f() -> none { let r = 1.. ", false)]
+    public void IsWithRangeEnd_OnlyAfterRangeInWithClause(string text, bool expected)
+    {
+        Assert.Equal(expected, TypePositionDetector.IsWithRangeEnd(text, text.Length));
+    }
+
+    [Fact]
+    public void AfterCommaInArgumentList_IsNotTypePositionForWith()
+    {
+        var context = Resolve("func f() -> none { g(1, ^); }");
+
+        Assert.NotEqual(CaretContextKind.TypePosition, context.Kind);
+    }
+
+    [Fact]
     public void AfterValueAssignment_IsNotTypePosition()
     {
         var context = Resolve("func f() -> none { let x: i32 = ^ }");

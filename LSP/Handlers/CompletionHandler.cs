@@ -189,6 +189,10 @@ public class CompletionHandler : ICompletionHandler
     private IEnumerable<CompletionItem> TypePositionItems(string text, int offset, CompilationUnit? buffer,
         IReadOnlyList<string> assemblies)
     {
+        // After `..` in a `with` clause only the integer types fit, since a range runs over them alone.
+        if (TypePositionDetector.IsWithRangeEnd(text, offset))
+            return RangeCompletion.GetItems();
+
         var tags = TagCompletion.AllTags(assemblies);
         var written = TagCompletion.WrittenTags(text, offset, tags);
         var tagItems = TagCompletion.GetItems(tags, written);

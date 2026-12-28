@@ -7,6 +7,22 @@ namespace Socordia.LSP.Core;
 // `->`, `as`, `is`, `of`, after `|` in a type union, and after a comma inside a type list.
 public static class TypePositionDetector
 {
+    // True when the caret stands right after `..` in the `with` clause of an implement block, where the end of a range
+    // of integer types is written.
+    public static bool IsWithRangeEnd(string text, int offset)
+    {
+        var caret = Math.Clamp(offset, 0, text.Length);
+        var wordStart = caret;
+
+        while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
+            wordStart--;
+
+        var tokens = SignificantTokens(text);
+        var last = LastBefore(tokens, wordStart);
+
+        return last >= 0 && tokens[last].Type == TokenType.RangeOperator && IsWithClauseItem(tokens, last);
+    }
+
     public static bool IsTypePosition(string text, int offset)
     {
         var caret = Math.Clamp(offset, 0, text.Length);
@@ -32,13 +48,18 @@ public static class TypePositionDetector
             case TokenType.Of:
             case TokenType.Implements:
             case TokenType.Requires:
+            case TokenType.With:
                 return true;
 
             case TokenType.Colon:
                 return IsTypeColon(tokens, last);
 
             case TokenType.Comma:
-                return IsTypeListItem(tokens, last);
+                return IsTypeListItem(tokens, last) || IsWithClauseItem(tokens, last);
+
+            // `implement BigInteger with i8..i16`: a range takes a type on its right, as a list item does.
+            case TokenType.RangeOperator:
+                return IsWithClauseItem(tokens, last);
         }
 
         if (lastType is TokenType.Pipe or TokenType.Dot or TokenType.GreaterThan or TokenType.CloseParen
@@ -134,6 +155,33 @@ public static class TypePositionDetector
             return false;
 
         return IsTypeListOwner(tokens, opener);
+    }
+
+    // A comma or `..` inside the `with` clause of an implement block (`implement BigInteger with i8..i16, string`)
+    // separates type items. The clause starts at the `with` token and ends at the block, a semicolon or the next
+    // declaration.
+    private static bool IsWithClauseItem(List<Token> tokens, int separatorIndex)
+    {
+        for (var i = separatorIndex - 1; i >= 0; i--)
+        {
+            switch (tokens[i].Type)
+            {
+                case TokenType.With:
+                    return true;
+
+                case TokenType.Semicolon:
+                case TokenType.OpenCurly:
+                case TokenType.CloseCurly:
+                case TokenType.Implement:
+                case TokenType.Let:
+                case TokenType.Function:
+                case TokenType.Operator:
+                case TokenType.Property:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     // `union Shape(Circle, ^)` lists types in parentheses behind the union name.
