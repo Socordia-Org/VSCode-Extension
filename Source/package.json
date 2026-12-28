@@ -123,6 +123,11 @@
         "icon": "$(add)"
       },
       {
+        "command": "socordia.addFileToProject",
+        "title": "New Socordia File",
+        "icon": "$(new-file)"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -196,6 +201,16 @@
         {
           "command": "socordia.addProjectToSolution",
           "when": "view == socordia.projectOutline && viewItem == solutionFolder",
+          "group": "0_create"
+        },
+        {
+          "command": "socordia.addFileToProject",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "inline"
+        },
+        {
+          "command": "socordia.addFileToProject",
+          "when": "view == socordia.projectOutline && viewItem == project",
           "group": "0_create"
         }
       ],

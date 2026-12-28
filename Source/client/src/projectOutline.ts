@@ -182,6 +182,40 @@ async function addProjectToSolution(provider: ProjectOutlineProvider, client: ()
   provider.refresh();
 }
 
+// Asks for a name and creates a Socordia source file in the folder of the project. The file holds a class of the same
+// name, so it compiles as it is. An existing file is never overwritten, and the file opens after it is created.
+async function addFileToProject(provider: ProjectOutlineProvider, node: OutlineNode | undefined): Promise<void> {
+  if (!node || !('solutionNode' in node) || node.solutionNode.kind !== 'project' || !node.solutionNode.path) {
+    window.showWarningMessage('Choose a project to add a file to.');
+    return;
+  }
+  const project = node.solutionNode.path;
+
+  const name = await window.showInputBox({
+    title: 'New Socordia file',
+    prompt: 'Name of the file. It also names the class in it.',
+    validateInput: value => /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? undefined
+      : 'Use only letters, digits and underscores, and start with a letter or underscore.'
+  });
+  if (!name) {
+    return;
+  }
+
+  const target = Uri.file(path.join(path.dirname(project), `${name.trim()}.scs`));
+  try {
+    await workspace.fs.stat(target);
+    window.showErrorMessage(`${path.basename(target.fsPath)} already exists in this project.`);
+    return;
+  } catch {
+    // The file does not exist yet, which is the case this command creates it for.
+  }
+
+  const className = name.trim();
+  await workspace.fs.writeFile(target, Buffer.from(`public class ${className}\n{\n}\n`, 'utf8'));
+  await window.showTextDocument(await workspace.openTextDocument(target));
+  provider.refresh();
+}
+
 // The solution of the workspace, found by the server from the first Socordia file of the workspace.
 async function findSolution(client: LanguageClient): Promise<string | undefined> {
   const folder = workspace.workspaceFolders?.[0];
@@ -211,6 +245,7 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     watcher.onDidDelete(() => provider.refresh()),
     commands.registerCommand('socordia.refreshProjectOutline', () => provider.refresh()),
     commands.registerCommand('socordia.addProjectToSolution', () => addProjectToSolution(provider, client)),
+    commands.registerCommand('socordia.addFileToProject', (node?: OutlineNode) => addFileToProject(provider, node)),
   );
 
   return provider;
