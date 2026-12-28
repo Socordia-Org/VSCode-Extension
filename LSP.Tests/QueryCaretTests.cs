@@ -35,6 +35,14 @@ public class QueryCaretTests
         Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
     }
 
+    // `into` continues the query over its result, so after `select x into y ` a clause fits again.
+    [Fact]
+    public void AfterIntoName_TheCaretIsAtAClauseAgain()
+    {
+        const string source = "let r = from x in values select x into y ";
+        Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
+    }
+
     // Once the select has started, its value is an expression and no clause fits any more.
     [Fact]
     public void InsideTheSelectValue_NoClauseIsOffered()
