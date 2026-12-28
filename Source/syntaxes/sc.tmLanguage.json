@@ -120,7 +120,7 @@
       "patterns": [
         {
           "name": "keyword.other.sc",
-          "match": "\\b(abstract|async|await|bitfield|break|case|catch|class|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|event|for|from|func|get|global|group|if|implement|implements|import|in|includes|init|into|interface|internal|join|let|macro|match|match_node|mixin|module|mut|of|operator|orderby|out|override|private|prop|protected|public|requires|return|rules|sealed|select|self|set|sizeof|static|struct|super|switch|tag|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|is|finalizer)\\b"
+          "match": "\\b(abstract|async|await|bitfield|break|case|catch|class|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|event|for|from|func|distinct|get|global|group|if|implement|implements|import|in|includes|init|into|interface|internal|join|let|macro|match|match_node|mixin|module|mut|of|operator|orderby|out|override|private|prop|protected|public|requires|return|rules|sealed|select|self|set|sizeof|skip|static|struct|super|switch|tag|take|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|is|finalizer)\\b"
         }
       ]
     },
