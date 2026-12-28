@@ -52,7 +52,6 @@ export function activate(context: ExtensionContext) {
             configureSeverity(uri, rule, currentSeverity)),
         commands.registerCommand("socordia.runTest", (uri: string, filter: string) => runTest(uri, filter)),
         commands.registerCommand("socordia.runProgram", (uri: string) => runProgram(uri)),
-        commands.registerCommand("socordia.explainSelection", () => explainSelection()),
         commands.registerCommand("socordia.runLooseFile", () => runLooseFile()),
         commands.registerCommand("socordia.debugProgram", (uri: string) => debugProgram(uri)),
         commands.registerCommand("socordia.newProject", () => newProject()),
@@ -660,24 +659,6 @@ async function runAllTests(): Promise<void> {
 }
 
 // Runs the program of the project that holds the document, on the play button above `main`.
-// Explains the selected part of a query. The server reads the text, so the selection is sent as the argument.
-async function explainSelection(): Promise<void> {
-    const editor = window.activeTextEditor;
-    if (!client || !editor || editor.selection.isEmpty) {
-        window.showInformationMessage("Select a part of a query to explain it.");
-        return;
-    }
-
-    try {
-        await client.sendRequest("workspace/executeCommand", {
-            command: "socordia.lsp.explainSelection",
-            arguments: [editor.document.getText(editor.selection)]
-        });
-    } catch (error) {
-        window.showErrorMessage(`Socordia could not explain the selection: ${error}`);
-    }
-}
-
 async function runProgram(uri: string): Promise<void> {
     if (!client) {
         return;

@@ -242,12 +242,6 @@
         "title": "Socordia: Run File Without Project",
         "category": "Socordia",
         "enablement": "resourceExtname == .scs"
-      },
-      {
-        "command": "socordia.explainSelection",
-        "title": "Socordia: Explain Selected Query",
-        "category": "Socordia",
-        "enablement": "resourceExtname == .scs"
       }
     ],
     "menus": {
@@ -379,11 +373,6 @@
         {
           "command": "socordia.runLooseFile",
           "when": "resourceExtname == .scs",
-          "group": "navigation"
-        },
-        {
-          "command": "socordia.explainSelection",
-          "when": "resourceExtname == .scs && editorHasSelection",
           "group": "navigation"
         }
       ]
