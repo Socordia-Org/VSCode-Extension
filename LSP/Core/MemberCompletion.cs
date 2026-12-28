@@ -223,10 +223,10 @@ public static class MemberCompletion
                         Label = LabelOf(function),
                         InsertText = SymbolOfOperator(function),
                         Kind = CompletionItemKind.Method,
-                        Detail = SymbolFormat.Detail(function.Signature),
+                        Detail = ExtensionPrefix(member) + SymbolFormat.Detail(function.Signature),
                         LabelDetails = new CompletionItemLabelDetails
                         {
-                            Detail = SymbolFormat.Detail(function.Signature),
+                            Detail = ExtensionPrefix(member) + SymbolFormat.Detail(function.Signature),
                             Description = typeName
                         },
                         Documentation = member.Unit is null
@@ -308,6 +308,9 @@ public static class MemberCompletion
 
         return items.DistinctBy(item => (item.Label, item.Detail));
     }
+
+    // A member that an implement block adds reads as an extension member, as C# shows extension methods: `(extension)`.
+    private static string ExtensionPrefix(MemberSymbol member) => member.IsExtension ? "(extension) " : string.Empty;
 
     // An operator function is offered by its symbol, so `operator func add` reads as `+`. Other functions keep their name.
     private static string LabelOf(FunctionDefinition function) =>

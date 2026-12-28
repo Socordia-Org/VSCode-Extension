@@ -42,6 +42,9 @@ public class ExtensionMemberCompletionTests
 
         var shout = Assert.Single(items, item => item.Label == "Shout");
         Assert.Equal(CompletionItemKind.Method, shout.Kind);
+
+        // As in C#, an extension member is shown with the `(extension)` marker.
+        Assert.StartsWith("(extension) ", shout.Detail, StringComparison.Ordinal);
     }
 
     // An enum has no methods of its own, but what an implement block adds to it is offered after a value of the enum.
