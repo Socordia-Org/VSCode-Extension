@@ -143,6 +143,16 @@
         "category": "Socordia"
       },
       {
+        "command": "socordia.addPackageToProject",
+        "title": "Add NuGet Package",
+        "icon": "$(add)"
+      },
+      {
+        "command": "socordia.addProjectReference",
+        "title": "Add Project Reference",
+        "icon": "$(add)"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -242,6 +252,26 @@
           "command": "socordia.openProjectFile",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "1_project"
+        },
+        {
+          "command": "socordia.addPackageToProject",
+          "when": "view == socordia.projectOutline && viewItem == packagesGroup",
+          "group": "inline"
+        },
+        {
+          "command": "socordia.addPackageToProject",
+          "when": "view == socordia.projectOutline && viewItem == packagesGroup",
+          "group": "0_create"
+        },
+        {
+          "command": "socordia.addProjectReference",
+          "when": "view == socordia.projectOutline && viewItem == projectsGroup",
+          "group": "inline"
+        },
+        {
+          "command": "socordia.addProjectReference",
+          "when": "view == socordia.projectOutline && viewItem == projectsGroup",
+          "group": "0_create"
         }
       ],
       "editor/context": [

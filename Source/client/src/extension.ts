@@ -65,7 +65,7 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
     watchBuildStatus(context);
-    registerProjectOutline(context, () => client, buildProject);
+    registerProjectOutline(context, () => client, buildProject, output!);
     context.subscriptions.push(commands.registerCommand("socordia.runAllTests", () => runAllTests()));
 
     // Goto definition opens a type of a referenced assembly or a library mixin as a virtual document. Their text comes

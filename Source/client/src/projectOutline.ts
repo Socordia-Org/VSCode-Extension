@@ -1,11 +1,15 @@
 'use strict';
 
 import * as path from 'path';
+import { execFile } from 'child_process';
 import {
   EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
+
+// The output channel the dotnet commands write to. It is the channel of the extension, passed in at registration.
+let output: { info(message: string): void; error(message: string): void; show(): void } | undefined;
 
 // A node of the solution tree as the server sends it.
 interface SolutionNodeData {
@@ -21,13 +25,17 @@ class EntryNode {
 }
 
 // A node of the outline: a piece of the solution tree, or a file or folder of a project.
-type OutlineNode = { solutionNode: SolutionNodeData } | EntryNode;
+// `projectFile` is set on the nodes below a project, so a reference group knows the project it belongs to.
+type OutlineNode = { solutionNode: SolutionNodeData; projectFile?: string } | EntryNode;
 
 // Shows the solution of the workspace: its solution folders and projects, and for each project its files, folders and
 // references grouped by kind. The tree comes from the server, which reads the solution file.
 export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
   private readonly changed = new EventEmitter<OutlineNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+
+  // The project files of the solution as they were last loaded, offered when a reference is added.
+  projectFiles: string[] = [];
 
   constructor(private readonly client: () => LanguageClient | undefined) {}
 
@@ -59,7 +67,10 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
         item.resourceUri = Uri.file(data.path);
       }
     }
-    item.contextValue = data.kind;
+    // The two reference groups share a kind, so each gets its own context value for its menu entries.
+    item.contextValue = data.kind === 'referenceGroup'
+      ? (data.label === 'Packages' ? 'packagesGroup' : data.label === 'Projects' ? 'projectsGroup' : data.kind)
+      : data.kind;
     return item;
   }
 
@@ -69,7 +80,9 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     }
 
     if (node) {
-      const children: OutlineNode[] = node.solutionNode.children.map(child => ({ solutionNode: child }));
+      // A project passes its own file on to the nodes below it, so a reference group can find the project it belongs to.
+      const owner = node.solutionNode.kind === 'project' ? node.solutionNode.path ?? undefined : node.projectFile;
+      const children: OutlineNode[] = node.solutionNode.children.map(child => ({ solutionNode: child, projectFile: owner }));
       // A project lists its files and folders first, then its references, which the server sent as children.
       if (node.solutionNode.kind === 'project' && node.solutionNode.path) {
         const entries = await listEntries(path.dirname(node.solutionNode.path));
@@ -96,6 +109,7 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
 
     const result = await client.sendRequest<{ solution: string | null; nodes: SolutionNodeData[] }>(
       'socordia/solutionTree', { document: document.fsPath });
+    this.projectFiles = projectFilesIn(result.nodes);
     return result.nodes.map(solutionNode => ({ solutionNode }));
   }
 }
@@ -225,6 +239,96 @@ async function runProjectTests(node: OutlineNode | undefined, client: () => Lang
   }
 }
 
+// Adds a NuGet package to the project of the Packages group, with an optional version. The package is restored by the
+// dotnet CLI, which writes the PackageReference in the project file.
+async function addPackage(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
+  const project = referenceProjectOf(node);
+  if (!project) {
+    window.showWarningMessage('Choose the Packages group of a project.');
+    return;
+  }
+
+  const name = await window.showInputBox({
+    title: 'Add NuGet package',
+    prompt: 'Name of the package, as on NuGet.org',
+    validateInput: value => value.trim().length > 0 ? undefined : 'Enter a package name.'
+  });
+  if (!name) {
+    return;
+  }
+
+  const version = await window.showInputBox({
+    title: 'Add NuGet package',
+    prompt: 'Version. Leave empty for the latest version.'
+  });
+
+  const args = ['add', project, 'package', name.trim(), ...(version?.trim() ? ['--version', version.trim()] : [])];
+  await runDotnetWithProgress(`Adding ${name.trim()}`, args, path.dirname(project), provider);
+}
+
+// Adds a reference from the project of the Projects group to another project of the solution. The projects offered are
+// the ones the outline lists under the solution.
+async function addProjectReference(node: OutlineNode | undefined, provider: ProjectOutlineProvider,
+  solutionProjects: () => string[]): Promise<void> {
+  const project = referenceProjectOf(node);
+  if (!project) {
+    window.showWarningMessage('Choose the Projects group of a project.');
+    return;
+  }
+
+  const candidates = solutionProjects().filter(candidate => candidate !== project);
+  const picked = await window.showQuickPick(
+    candidates.map(candidate => ({ label: path.basename(candidate, path.extname(candidate)), description: candidate, candidate })),
+    { title: 'Add project reference', placeHolder: 'Choose the project to reference' });
+  if (!picked) {
+    return;
+  }
+
+  await runDotnetWithProgress(`Referencing ${picked.label}`,
+    ['add', project, 'reference', picked.candidate], path.dirname(project), provider);
+}
+
+// Every project file in a solution tree, in the order the tree lists them.
+function projectFilesIn(nodes: SolutionNodeData[]): string[] {
+  return nodes.flatMap(node => [
+    ...(node.kind === 'project' && node.path ? [node.path] : []),
+    ...projectFilesIn(node.children),
+  ]);
+}
+
+// The projects of the solution the outline shows, for the project reference picker.
+function solutionProjectsOf(provider: ProjectOutlineProvider): string[] {
+  return provider.projectFiles;
+}
+
+// The project file of a Packages or Projects group, or undefined when the node is another kind of node.
+function referenceProjectOf(node: OutlineNode | undefined): string | undefined {
+  if (!node || !('solutionNode' in node)) {
+    return undefined;
+  }
+  const { kind, label } = node.solutionNode;
+  const isGroup = kind === 'referenceGroup' && (label === 'Packages' || label === 'Projects');
+  return isGroup ? node.projectFile : undefined;
+}
+
+// Runs a dotnet command with a progress notification, then refreshes the outline, since the references changed.
+async function runDotnetWithProgress(title: string, args: string[], cwd: string, provider: ProjectOutlineProvider): Promise<void> {
+  const ok = await window.withProgress({ location: ProgressLocation.Notification, title }, () =>
+    new Promise<boolean>(resolve => {
+      execFile('dotnet', args, { cwd, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+        output?.info(stdout);
+        output?.info(stderr);
+        if (error) {
+          window.showErrorMessage(`dotnet ${args[0]} failed: ${stderr.trim() || error.message}`);
+        }
+        resolve(!error);
+      });
+    }));
+  if (ok) {
+    provider.refresh();
+  }
+}
+
 // Opens the project file of the node in the editor.
 async function openProjectFile(node: OutlineNode | undefined): Promise<void> {
   const project = projectFileOf(node);
@@ -288,7 +392,8 @@ async function findSolution(client: LanguageClient): Promise<string | undefined>
 
 // Shows the project outline in its own view. The view refreshes when a Socordia file is created, deleted or saved.
 export function registerProjectOutline(context: ExtensionContext, client: () => LanguageClient | undefined,
-  build: (project: string) => Promise<boolean>): ProjectOutlineProvider {
+  build: (project: string) => Promise<boolean>, log: { info(message: string): void; error(message: string): void; show(): void }): ProjectOutlineProvider {
+  output = log;
   const provider = new ProjectOutlineProvider(client);
   const view = window.createTreeView('socordia.projectOutline', { treeDataProvider: provider, showCollapseAll: true });
 
@@ -304,6 +409,9 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.buildProjectFromOutline', (node?: OutlineNode) => buildFromOutline(node, build)),
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
+    commands.registerCommand('socordia.addPackageToProject', (node?: OutlineNode) => addPackage(node, provider)),
+    commands.registerCommand('socordia.addProjectReference', (node?: OutlineNode) =>
+      addProjectReference(node, provider, () => solutionProjectsOf(provider))),
   );
 
   return provider;
