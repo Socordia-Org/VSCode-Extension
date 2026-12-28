@@ -3,7 +3,7 @@
 import * as path from 'path';
 import { execFile } from 'child_process';
 import {
-  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeColor, ThemeIcon, TreeDataProvider, TreeItem,
+  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
@@ -64,12 +64,17 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     const collapsible = data.children.length > 0 || data.kind === 'project'
       ? TreeItemCollapsibleState.Collapsed
       : TreeItemCollapsibleState.None;
-    const item = new TreeItem(data.label, collapsible);
+    // A project keeps the project icon. Once a build exists, a check mark follows its name, so the build is visible at a
+    // glance; an outdated or missing build gets a short note instead.
+    const state = data.kind === 'project' && data.path ? this.buildStates.get(data.path) : undefined;
+    const item = new TreeItem(state === 'current' ? `${data.label} ✓` : data.label, collapsible);
     item.iconPath = iconOf(data.kind);
-    // A project shows whether its build is current, once the outline has checked it.
-    if (data.kind === 'project' && data.path && this.buildStates.has(data.path)) {
-      item.iconPath = buildStateIcon(this.buildStates.get(data.path)!);
-      item.description = this.buildStates.get(data.path) === 'current' ? undefined : this.buildStates.get(data.path) === 'outdated' ? 'outdated' : 'not built';
+    if (state === 'current') {
+      item.description = 'built';
+    } else if (state === 'outdated') {
+      item.description = 'outdated';
+    } else if (state === 'notBuilt') {
+      item.description = 'not built';
     }
     if (data.path) {
       item.tooltip = data.path;
@@ -141,12 +146,14 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
 }
 
 // The entries of a folder, folders first. The build output and the packages folder are left out, as they hold copies or
-// downloads rather than the sources of the project.
+// downloads rather than the sources of the project. The project file is left out too: its project node already stands
+// for it.
 async function listEntries(directory: string): Promise<EntryNode[]> {
   const uri = Uri.file(directory);
   const entries = await workspace.fs.readDirectory(uri);
   return entries
-    .filter(([name]) => name !== 'bin' && name !== 'obj' && name !== 'node_modules' && !name.startsWith('.'))
+    .filter(([name]) => name !== 'bin' && name !== 'obj' && name !== 'node_modules' && !name.startsWith('.')
+      && !name.toLowerCase().endsWith('.scsproj'))
     .sort(([a, aType], [b, bType]) => (aType === bType ? a.localeCompare(b) : (aType & FileType.Directory ? -1 : 1)))
     .map(([name, type]) => new EntryNode(Uri.joinPath(uri, name), (type & FileType.Directory) !== 0));
 }
@@ -162,7 +169,7 @@ async function findAnyDocument(root: Uri): Promise<Uri | undefined> {
 function iconOf(kind: SolutionNodeData['kind']): ThemeIcon {
   switch (kind) {
     case 'solutionFolder': return ThemeIcon.Folder;
-    case 'project': return new ThemeIcon('package');
+    case 'project': return new ThemeIcon('project');
     case 'projectReference': return new ThemeIcon('references');
     case 'package': return new ThemeIcon('extensions');
     case 'assembly': return new ThemeIcon('library');
@@ -317,15 +324,6 @@ async function addProjectReference(node: OutlineNode | undefined, provider: Proj
 // The build state of a project: current, outdated, or never built.
 type BuildState = 'current' | 'outdated' | 'notBuilt';
 
-// The icon of a project's build state, so the outline shows it at a glance.
-function buildStateIcon(state: BuildState): ThemeIcon {
-  switch (state) {
-    case 'current': return new ThemeIcon('pass', new ThemeColor('testing.iconPassed'));
-    case 'outdated': return new ThemeIcon('warning', new ThemeColor('list.warningForeground'));
-    case 'notBuilt': return new ThemeIcon('circle-outline');
-  }
-}
-
 // Every project file in a solution tree, in the order the tree lists them.
 function projectFilesIn(nodes: SolutionNodeData[]): string[] {
   return nodes.flatMap(node => [
@@ -426,6 +424,38 @@ async function exists(uri: Uri): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// Shows a project, folder or file in the operating system's file explorer. The built-in command does the work; this
+// command only passes the path of the node.
+async function revealInExplorer(node: OutlineNode | undefined): Promise<void> {
+  const uri = node instanceof EntryNode ? node.uri
+    : node && 'solutionNode' in node && node.solutionNode.path ? Uri.file(node.solutionNode.path) : undefined;
+  if (!uri) {
+    window.showWarningMessage('Choose a project, folder or file to reveal.');
+    return;
+  }
+
+  await commands.executeCommand('revealFileInOS', uri);
+}
+
+// Opens a solution from the workspace or from anywhere on disk. The chosen solution's folder becomes the workspace, so the
+// outline shows that solution.
+async function openSolution(): Promise<void> {
+  const picked = await window.showOpenDialog({
+    title: 'Open Solution',
+    canSelectFiles: true,
+    canSelectFolders: false,
+    canSelectMany: false,
+    openLabel: 'Open Solution',
+    filters: { 'Solutions': ['sln', 'slnx'] },
+  });
+  const solution = picked?.[0];
+  if (!solution) {
+    return;
+  }
+
+  await commands.executeCommand('vscode.openFolder', Uri.file(path.dirname(solution.fsPath)));
 }
 
 // Adds a project that exists in the workspace but is not in the solution yet. The projects offered are the ones the
@@ -599,6 +629,8 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
     commands.registerCommand('socordia.newFolder', (node?: OutlineNode) => newFolder(node, provider)),
     commands.registerCommand('socordia.addExistingProject', () => addExistingProject(provider, client)),
+    commands.registerCommand('socordia.revealInExplorer', (node?: OutlineNode) => revealInExplorer(node)),
+    commands.registerCommand('socordia.openSolution', () => openSolution()),
     commands.registerCommand('socordia.removeProjectFromSolution', (node?: OutlineNode) =>
       removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),

@@ -155,6 +155,17 @@
         "icon": "$(file-add)"
       },
       {
+        "command": "socordia.revealInExplorer",
+        "title": "Reveal in File Explorer",
+        "category": "Socordia"
+      },
+      {
+        "command": "socordia.openSolution",
+        "title": "Open Solution",
+        "category": "Socordia",
+        "icon": "$(folder-opened)"
+      },
+      {
         "command": "socordia.removeProjectFromSolution",
         "title": "Remove from Solution",
         "category": "Socordia"
@@ -240,6 +251,11 @@
           "group": "navigation"
         },
         {
+          "command": "socordia.openSolution",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        },
+        {
           "command": "socordia.addExistingProject",
           "when": "view == socordia.projectOutline",
           "group": "navigation"
@@ -297,7 +313,7 @@
           "group": "0_create"
         },
         {
-          "command": "revealFileInOS",
+          "command": "socordia.revealInExplorer",
           "when": "view == socordia.projectOutline && (viewItem == project || viewItem == folder || viewItem == socordiaFile)",
           "group": "4_reveal"
         },
@@ -436,6 +452,11 @@
         "when": "editorLangId == scs"
       }
     ],
+    "configurationDefaults": {
+      "files.exclude": {
+        "**/*.scsproj": true
+      }
+    },
     "configuration": {
       "title": "Socordia",
       "properties": {
