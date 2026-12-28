@@ -1,0 +1,46 @@
+namespace Socordia.LSP.Core;
+
+// Where the caret stands in a query: at the source after `in`, or at the start of a clause. Read from the text before the
+// caret on the same line, so it works while the document is still incomplete.
+public static class QueryCaret
+{
+    public enum Position
+    {
+        None,
+        Source,
+        Clause
+    }
+
+    public static Position At(string text, int offset)
+    {
+        var lineStart = text.LastIndexOf('\n', Math.Max(0, offset - 1)) + 1;
+        var before = text[lineStart..offset];
+
+        // A query starts at `from <name>` and needs no `select` before the caret to be open.
+        var from = LastQueryFrom(before);
+        if (from < 0)
+            return Position.None;
+
+        var afterFrom = before[from..];
+        if (HasSelect(afterFrom))
+            return Position.None;
+
+        // The source comes right after `from <name> in`, with only spaces between the keywords and the caret.
+        if (System.Text.RegularExpressions.Regex.IsMatch(afterFrom, @"^from\s+\w+(\s*:\s*[\w<>\[\],\s]+)?\s+in\s*$"))
+            return Position.Source;
+
+        return Position.Clause;
+    }
+
+    // The position of the last `from` of the line that starts a query, as a whole word, or -1.
+    private static int LastQueryFrom(string before)
+    {
+        var index = before.LastIndexOf("from ", StringComparison.Ordinal);
+        return index > 0 && IsWordChar(before[index - 1]) ? -1 : index;
+    }
+
+    private static bool HasSelect(string text) =>
+        text.Contains(" select ", StringComparison.Ordinal) || text.TrimEnd().EndsWith(" select", StringComparison.Ordinal);
+
+    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+}

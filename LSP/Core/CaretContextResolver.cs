@@ -32,6 +32,16 @@ public static class CaretContextResolver
             && GenericTypeCompletion.IsGenericArgumentList(text, offset))
             return new(CaretContextKind.GenericArgument, word, offset, container);
 
+        // Inside a query the source after `in` takes sequences, and a clause keyword takes the clauses. Read from the text,
+        // so it works while the query is still incomplete.
+        switch (QueryCaret.At(text, offset))
+        {
+            case QueryCaret.Position.Source:
+                return new(CaretContextKind.QuerySource, word, offset, container);
+            case QueryCaret.Position.Clause:
+                return new(CaretContextKind.QueryClause, word, offset, container);
+        }
+
         // Mixin template directives, loops, transforms and selectors are not parsed until expansion. Recognizing
         // them from the text keeps completion and hover working while the mixin declaration is still incomplete.
         if (MixinTemplateCompletion.IsTemplateContext(text, offset))

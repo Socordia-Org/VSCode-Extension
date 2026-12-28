@@ -147,6 +147,13 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.OperatorName:
                 return OperatorNameCompletion.GetItems();
 
+            // The source of a query is a sequence in scope; a clause keyword starts the next clause.
+            case CaretContextKind.QuerySource:
+                return QueryCompletion.SourceItems(_workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken), offset);
+
+            case CaretContextKind.QueryClause:
+                return QueryCompletion.ClauseItems();
+
             // Right after `let` only `mut` fits; existing variable names do not.
             case CaretContextKind.VariableName:
                 return KeywordCompletion.ItemsFor(matchings, text, offset);

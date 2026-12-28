@@ -21,6 +21,8 @@ public enum CaretContextKind
     Macro,
     GenericArgument,
     SpreadSource,
+    QuerySource,
+    QueryClause,
     TypePosition,
     UnitTypePosition,
     MixinReference,
