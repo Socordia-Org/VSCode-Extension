@@ -143,6 +143,17 @@
         "category": "Socordia"
       },
       {
+        "command": "socordia.renameSocordiaFile",
+        "title": "Rename",
+        "category": "Socordia"
+      },
+      {
+        "command": "socordia.deleteSocordiaFile",
+        "title": "Delete",
+        "category": "Socordia",
+        "icon": "$(trash)"
+      },
+      {
         "command": "socordia.addPackageToProject",
         "title": "Add NuGet Package",
         "icon": "$(add)"
@@ -252,6 +263,16 @@
           "command": "socordia.openProjectFile",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "1_project"
+        },
+        {
+          "command": "socordia.renameSocordiaFile",
+          "when": "view == socordia.projectOutline && viewItem == socordiaFile",
+          "group": "2_file"
+        },
+        {
+          "command": "socordia.deleteSocordiaFile",
+          "when": "view == socordia.projectOutline && viewItem == socordiaFile",
+          "group": "2_file"
         },
         {
           "command": "socordia.addPackageToProject",

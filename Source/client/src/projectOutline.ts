@@ -51,6 +51,8 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
       if (!node.isFolder) {
         item.command = { command: 'vscode.open', title: 'Open', arguments: [node.uri] };
       }
+      // Socordia files get their own context value, so only they offer rename and delete.
+      item.contextValue = !node.isFolder && node.uri.fsPath.endsWith('.scs') ? 'socordiaFile' : undefined;
       item.iconPath = node.isFolder ? ThemeIcon.Folder : ThemeIcon.File;
       return item;
     }
@@ -301,6 +303,61 @@ function solutionProjectsOf(provider: ProjectOutlineProvider): string[] {
   return provider.projectFiles;
 }
 
+// Renames a Socordia file in its folder. The new name keeps the .scs extension and must not exist already.
+async function renameFile(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
+  if (!node || !(node instanceof EntryNode) || node.isFolder || path.extname(node.uri.fsPath) !== '.scs') {
+    window.showWarningMessage('Choose a Socordia file to rename.');
+    return;
+  }
+
+  const current = path.basename(node.uri.fsPath, '.scs');
+  const name = await window.showInputBox({
+    title: 'Rename Socordia file',
+    value: current,
+    validateInput: value => /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.trim()) ? undefined
+      : 'Use only letters, digits and underscores, and start with a letter or underscore.'
+  });
+  if (!name || name.trim() === current) {
+    return;
+  }
+
+  const target = Uri.file(path.join(path.dirname(node.uri.fsPath), `${name.trim()}.scs`));
+  if (await exists(target)) {
+    window.showErrorMessage(`${path.basename(target.fsPath)} already exists in this folder.`);
+    return;
+  }
+
+  await workspace.fs.rename(node.uri, target, { overwrite: false });
+  provider.refresh();
+}
+
+// Deletes a Socordia file after the user confirms. The deletion goes to the trash, so it can be restored.
+async function deleteFile(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
+  if (!node || !(node instanceof EntryNode) || node.isFolder || path.extname(node.uri.fsPath) !== '.scs') {
+    window.showWarningMessage('Choose a Socordia file to delete.');
+    return;
+  }
+
+  const name = path.basename(node.uri.fsPath);
+  const answer = await window.showWarningMessage(`Delete ${name}?`, { modal: true }, 'Delete');
+  if (answer !== 'Delete') {
+    return;
+  }
+
+  await workspace.fs.delete(node.uri, { useTrash: true });
+  provider.refresh();
+}
+
+// Whether a file exists at the given location.
+async function exists(uri: Uri): Promise<boolean> {
+  try {
+    await workspace.fs.stat(uri);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The project file of a Packages or Projects group, or undefined when the node is another kind of node.
 function referenceProjectOf(node: OutlineNode | undefined): string | undefined {
   if (!node || !('solutionNode' in node)) {
@@ -409,6 +466,8 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.buildProjectFromOutline', (node?: OutlineNode) => buildFromOutline(node, build)),
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
+    commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),
+    commands.registerCommand('socordia.deleteSocordiaFile', (node?: OutlineNode) => deleteFile(node, provider)),
     commands.registerCommand('socordia.addPackageToProject', (node?: OutlineNode) => addPackage(node, provider)),
     commands.registerCommand('socordia.addProjectReference', (node?: OutlineNode) =>
       addProjectReference(node, provider, () => solutionProjectsOf(provider))),
