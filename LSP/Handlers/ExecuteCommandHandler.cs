@@ -201,17 +201,22 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         return Unit.Task;
     }
 
-    // Shows the explanation of the selected text the editor sends. The argument is the selected text itself.
+    // Opens the explanation of the selected text as a Markdown document. The argument is the selected text itself. The
+    // document is written to a temporary file, so the editor can render it with its own Markdown preview.
     private Task<Unit> ExplainSelectionAsync(ExecuteCommandParams request)
     {
         if (request.Arguments is not { Count: >= 1 } arguments
             || arguments[0] is not JValue { Type: JTokenType.String } selectionValue || selectionValue.Value is not string selection)
             return Unit.Task;
 
-        windowServer.ShowMessage(new ShowMessageParams
+        var path = Path.Combine(Path.GetTempPath(), $"socordia-selection-{Guid.NewGuid():N}.md");
+        File.WriteAllText(path, SelectionExplainer.Explain(selection));
+
+        windowServer.ShowDocument(new ShowDocumentParams
         {
-            Type = MessageType.Info,
-            Message = SelectionExplainer.Explain(selection)
+            Uri = DocumentUri.FromFileSystemPath(path),
+            External = false,
+            TakeFocus = true
         });
 
         return Unit.Task;
