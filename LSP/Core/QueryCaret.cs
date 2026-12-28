@@ -27,7 +27,8 @@ public static class QueryCaret
             return Position.None;
 
         // The source comes right after `from <name> in`, with only spaces between the keywords and the caret.
-        if (System.Text.RegularExpressions.Regex.IsMatch(afterFrom, @"^from\s+\w+(\s*:\s*[\w<>\[\],\s]+)?\s+in\s*$"))
+        // `from item at index in` names the position of each element too, so the optional `at <name>` is part of the header.
+        if (System.Text.RegularExpressions.Regex.IsMatch(afterFrom, @"^from\s+\w+(\s*:\s*[\w<>\[\],\s]+)?(\s+at\s+\w+)?\s+in\s*$"))
             return Position.Source;
 
         return Position.Clause;

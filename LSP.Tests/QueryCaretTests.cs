@@ -35,6 +35,14 @@ public class QueryCaretTests
         Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
     }
 
+    // The index of `from item at index` is part of the header, so the caret after `in` is still at the source.
+    [Fact]
+    public void AfterTheIndexAndIn_TheCaretIsAtTheSource()
+    {
+        const string source = "let r = from x at i in ";
+        Assert.Equal(QueryCaret.Position.Source, QueryCaret.At(source, source.Length));
+    }
+
     // An `orderby` comes after the where and before the select, so the caret after it is still at a clause.
     [Fact]
     public void AfterAnOrderbyKey_TheCaretIsStillAtAClause()
