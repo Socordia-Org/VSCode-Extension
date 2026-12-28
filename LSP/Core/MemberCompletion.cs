@@ -200,6 +200,18 @@ public static class MemberCompletion
         var sourceType = members.Members.Any(member => member.Unit is not null);
         var items = new List<CompletionItem>();
 
+        // A named tuple offers its elements by name, each typed as the element it names.
+        foreach (var (elementName, elementType) in model.GetTupleElements(receiverType))
+        {
+            items.Add(new CompletionItem
+            {
+                Label = elementName,
+                Kind = CompletionItemKind.Field,
+                Detail = elementType,
+                LabelDetails = new CompletionItemLabelDetails { Detail = elementType, Description = typeName }
+            });
+        }
+
         foreach (var member in members.Members)
         {
             var module = member.Unit is null ? null : ModuleNames.Of(member.Unit);

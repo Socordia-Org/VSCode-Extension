@@ -95,6 +95,13 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
                 return Task.FromResult<Hover?>(CreateHover($"{header}\n\n{summary}", buffer, identifierSpan));
             }
 
+            // An element of a named tuple has no declaration, so its type is shown from the receiver's tuple type.
+            if (ElementTypeOf(model, cursorNode, identifier) is { } elementType)
+            {
+                var header = $"```scs\n{identifier}: {elementType}\n```";
+                return Task.FromResult<Hover?>(CreateHover(header, buffer, identifierSpan));
+            }
+
             // `print` and `println` are aliases of `System.Console::Write` and `System.Console::WriteLine`, and a free
             // function of an imported module can live in a referenced library. Both have no source declaration, so
             // their overloads come from the semantic model.
@@ -156,6 +163,23 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         return FunctionCatalog.FromSymbols(model.GetFunctionOverloads(name, ModuleNames.NamespacesOf(buffer, assemblies))
             .Where(symbol => symbol.Unit is null ||
                              FunctionCatalog.IsVisible(buffer, symbol.Unit, currentModule, imports)));
+    }
+
+    // The type of the element `name` when the cursor sits on `receiver.name` and the receiver is a named tuple.
+    private static string? ElementTypeOf(SemanticModel model, AstNode? cursorNode, string name)
+    {
+        if (cursorNode is not Identifier member || member.Name != name
+            || member.Parent is not BinaryOperatorExpression { Operator: "." } access
+            || !ReferenceEquals(access.Right, member))
+        {
+            return null;
+        }
+
+        var receiverType = model.GetTypeInfo(access.Left).Type;
+        return model.GetTupleElements(receiverType)
+            .Where(element => element.Name == name)
+            .Select(element => element.Type)
+            .FirstOrDefault();
     }
 
     // True when the node belongs to a mixin declaration, so the name under the caret is the mixin's own.

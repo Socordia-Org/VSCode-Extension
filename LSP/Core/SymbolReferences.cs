@@ -26,7 +26,8 @@ internal sealed class SymbolReferences(Workspace workspace, CancellationToken ca
         };
     }
 
-    internal sealed record Target(string Name, Occurrence Declaration, bool IsLocal);
+    // `ElementOf` is set for a tuple element: the declaration of the tuple variable it belongs to.
+    internal sealed record Target(string Name, Occurrence Declaration, bool IsLocal, AstNode? ElementOf = null);
     internal sealed record Selection(Occurrence Occurrence, Target Target);
 
     public Selection? At(CompilationUnit unit, Position position)
@@ -39,7 +40,70 @@ internal sealed class SymbolReferences(Workspace workspace, CancellationToken ca
 
         workspace.OpenProjectNeighborhood(unit.Document.Name);
         var name = text[span.Start..span.End];
+
+        // An element of a named tuple is renamed with the tuple's receiver, so it is only the same element where the
+        // receiver is the same variable.
+        if (ElementSelection(unit, span, name) is { } element)
+            return element;
+
         return BindingsIn(unit, name, span).SingleOrDefault();
+    }
+
+    // The selection of `receiver.name` where the receiver is a variable of a named tuple type: the target is the
+    // receiver's declaration with the element name, so only the uses of that element are renamed.
+    private Selection? ElementSelection(CompilationUnit unit, (int Start, int End) span, string name)
+    {
+        var access = FindAccess(unit.Declarations, span);
+        if (access is null || !IsElementOf(unit, access, name))
+            return null;
+
+        var receiverDeclaration = ReceiverDeclaration(unit, access);
+        if (receiverDeclaration is null)
+            return null;
+
+        var target = new Target(name, new Occurrence(unit, span), IsLocal: true, ElementOf: receiverDeclaration);
+        return new Selection(new Occurrence(unit, span), target);
+    }
+
+    // The `.` access whose member name sits at the span.
+    private static BinaryOperatorExpression? FindAccess(AstNode root, (int Start, int End) span) =>
+        AstTraversal.Descendants(root).OfType<BinaryOperatorExpression>()
+            .FirstOrDefault(binary => binary.Operator == "." && binary.Right is Identifier member
+                && member.Span == span);
+
+    // True when the receiver of the access is a variable with named elements that include the name.
+    private bool IsElementOf(CompilationUnit unit, BinaryOperatorExpression access, string name) =>
+        ReceiverDeclaration(unit, access) is { } && ElementNamesOf(unit, access) is { } names && names.Contains(name);
+
+    // The declaration of the variable on the left of the access: the nearest parameter or variable of that name before
+    // the access, so a later variable of the same name does not stand for it. Null when there is none.
+    private static AstNode? ReceiverDeclaration(CompilationUnit unit, BinaryOperatorExpression access)
+    {
+        if (access.Left is not Identifier receiver || access.Span is not { } accessSpan)
+            return null;
+
+        return AstTraversal.Descendants(unit.Declarations)
+            .Where(node => node.Span is { } span && span.Start < accessSpan.Start
+                && (node is ParameterDeclaration { Name: var parameter } && parameter == receiver.Name
+                    || node is VariableStatement variable && variable.Name == receiver.Name))
+            .OrderByDescending(node => node.Span!.Value.Start)
+            .FirstOrDefault();
+    }
+
+    // The element names of the tuple type of the receiver's declaration, or null when that type has none.
+    private static List<string>? ElementNamesOf(CompilationUnit unit, BinaryOperatorExpression access)
+    {
+        var declaration = ReceiverDeclaration(unit, access);
+        TupleTypeName? tuple = declaration switch
+        {
+            ParameterDeclaration parameter => parameter.Type as TupleTypeName,
+            VariableStatement variable => variable.Type as TupleTypeName,
+            _ => null
+        };
+
+        return tuple is { ElementNames.Count: > 0 }
+            ? tuple.ElementNames.OfType<string>().ToList()
+            : null;
     }
 
     public Target? ForDeclaration(CompilationUnit unit, Declaration declaration, string name)
@@ -53,6 +117,26 @@ internal sealed class SymbolReferences(Workspace workspace, CancellationToken ca
     {
         if (!IsCurrent(target.Declaration.Unit))
             yield break;
+
+        // A tuple element is found among the accesses whose receiver is the same variable declaration.
+        if (target.ElementOf is not null)
+        {
+            var unit = target.Declaration.Unit;
+            if (includeDeclaration)
+                yield return target.Declaration;
+
+            foreach (var access in AstTraversal.Descendants(unit.Declarations)
+                         .OfType<BinaryOperatorExpression>()
+                         .Where(binary => binary.Operator == "." && binary.Right is Identifier member
+                                          && member.Name == target.Name)
+                         .Where(binary => ReferenceEquals(ReceiverDeclaration(unit, binary), target.ElementOf)))
+            {
+                if (access.Right.Span is { } span && !SameOccurrence(new Occurrence(unit, span), target.Declaration))
+                    yield return new Occurrence(unit, span);
+            }
+
+            yield break;
+        }
 
         if (includeDeclaration && (onlyIn is null || SameDocument(onlyIn, target.Declaration.Unit)))
             yield return target.Declaration;
