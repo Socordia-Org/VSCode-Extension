@@ -27,6 +27,30 @@ public class QueryCaretTests
         Assert.Equal(QueryCaret.Position.None, QueryCaret.At(source, source.Length));
     }
 
+    // A clause comes after the source and before the select: after a where, the caret is still at a clause.
+    [Fact]
+    public void AfterAWhereClause_TheCaretIsStillAtAClause()
+    {
+        const string source = "let r = from x in values where x > 1 ";
+        Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
+    }
+
+    // Once the select has started, its value is an expression and no clause fits any more.
+    [Fact]
+    public void InsideTheSelectValue_NoClauseIsOffered()
+    {
+        const string source = "let r = from x in values select x + ";
+        Assert.Equal(QueryCaret.Position.None, QueryCaret.At(source, source.Length));
+    }
+
+    // A query on the next line is read from that line, so the clauses of an earlier query do not leak into it.
+    [Fact]
+    public void ClausesOfAnEarlierLine_DoNotLeakIntoANewQuery()
+    {
+        const string source = "let r = from x in values select x;\nlet s = from y in ";
+        Assert.Equal(QueryCaret.Position.Source, QueryCaret.At(source, source.Length));
+    }
+
     [Fact]
     public void OutsideAQuery_NothingIsOffered()
     {
