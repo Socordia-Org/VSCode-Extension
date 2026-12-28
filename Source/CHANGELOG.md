@@ -4,6 +4,18 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.3.0 – 2026-12-28
+
+Language server built from `769f99a` of this repository.
+
+### Added
+- **Project Outline** shows a single project when the folder has no solution, so a `.scsproj` or `.csproj` can be opened on its own.
+- **Socordia: Open Solution or Project** (formerly **Open Solution**) also accepts project files.
+- The README lists all features of the extension: views, language server features, settings and tasks.
+
+### Changed
+- IL instructions such as `call` and `ret` are highlighted as keywords in `.il` files, so themes color them.
+
 ## 1.1.32 – 2026-12-23
 
 Language server rebuilt from the compiler at `5e880b75`.
