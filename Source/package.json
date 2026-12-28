@@ -149,6 +149,12 @@
         "icon": "$(new-folder)"
       },
       {
+        "command": "socordia.openNuGetExplorer",
+        "title": "Manage NuGet Packages",
+        "category": "Socordia",
+        "icon": "$(package)"
+      },
+      {
         "command": "socordia.addExistingProject",
         "title": "Add Existing Project to Solution",
         "category": "Socordia",
@@ -256,6 +262,11 @@
           "group": "navigation"
         },
         {
+          "command": "socordia.openNuGetExplorer",
+          "when": "view == socordia.projectOutline",
+          "group": "navigation"
+        },
+        {
           "command": "socordia.addExistingProject",
           "when": "view == socordia.projectOutline",
           "group": "navigation"
@@ -306,6 +317,11 @@
           "command": "socordia.removeProjectFromSolution",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "3_remove"
+        },
+        {
+          "command": "socordia.openNuGetExplorer",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "1_project"
         },
         {
           "command": "socordia.newFolder",

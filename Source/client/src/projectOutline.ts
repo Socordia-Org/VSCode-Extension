@@ -8,6 +8,7 @@ import {
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
+import { openNuGetExplorer, pickProject } from './nugetExplorer';
 
 // The output channel the dotnet commands write to. It is the channel of the extension, passed in at registration.
 let output: { info(message: string): void; error(message: string): void; show(): void } | undefined;
@@ -694,6 +695,12 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
     commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
     commands.registerCommand('socordia.newFolder', (node?: OutlineNode) => newFolder(node, provider)),
+    commands.registerCommand('socordia.openNuGetExplorer', async (node?: OutlineNode) => {
+      const project = projectFileOf(node) ?? await pickProject();
+      if (project) {
+        await openNuGetExplorer(project, client, () => provider.refresh());
+      }
+    }),
     commands.registerCommand('socordia.addExistingProject', () => addExistingProject(provider, client)),
     commands.registerCommand('socordia.revealInExplorer', (node?: OutlineNode) => revealInExplorer(node)),
     commands.registerCommand('socordia.openSolution', () => openSolution()),
