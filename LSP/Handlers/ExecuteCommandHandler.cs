@@ -26,8 +26,9 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
     public const string RunProgram = "socordia.lsp.runProgram";
     public const string SetSeverity = "socordia.lsp.setSeverity";
     public const string SetLanguageVersion = "socordia.lsp.setLanguageVersion";
+    public const string ExplainSelection = "socordia.lsp.explainSelection";
 
-    public static readonly string[] Commands = [SortImports, RunTest, RunAllTests, RunProgram, SetSeverity, SetLanguageVersion];
+    public static readonly string[] Commands = [SortImports, RunTest, RunAllTests, RunProgram, SetSeverity, SetLanguageVersion, ExplainSelection];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
     {
@@ -52,6 +53,10 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         // Raising the language version is the quick fix of SOC046, so it is not hidden by the switch either.
         if (request.Command == SetLanguageVersion)
             return SetLanguageVersionAsync(request);
+
+        // Explaining the selection is the action the user picks on a selected query, so it is not hidden by the switch.
+        if (request.Command == ExplainSelection)
+            return ExplainSelectionAsync(request);
 
         if (!features.ExecuteCommands)
             return Unit.Task;
@@ -192,6 +197,22 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
 
         workspace.ReloadProjects();
         documents.RepublishOpenDocuments();
+
+        return Unit.Task;
+    }
+
+    // Shows the explanation of the selected text the editor sends. The argument is the selected text itself.
+    private Task<Unit> ExplainSelectionAsync(ExecuteCommandParams request)
+    {
+        if (request.Arguments is not { Count: >= 1 } arguments
+            || arguments[0] is not JValue { Type: JTokenType.String } selectionValue || selectionValue.Value is not string selection)
+            return Unit.Task;
+
+        windowServer.ShowMessage(new ShowMessageParams
+        {
+            Type = MessageType.Info,
+            Message = SelectionExplainer.Explain(selection)
+        });
 
         return Unit.Task;
     }
