@@ -35,6 +35,14 @@ public class QueryCaretTests
         Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
     }
 
+    // An `orderby` comes after the where and before the select, so the caret after it is still at a clause.
+    [Fact]
+    public void AfterAnOrderbyKey_TheCaretIsStillAtAClause()
+    {
+        const string source = "let r = from x in values orderby x descending ";
+        Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
+    }
+
     // `into` continues the query over its result, so after `select x into y ` a clause fits again.
     [Fact]
     public void AfterIntoName_TheCaretIsAtAClauseAgain()
