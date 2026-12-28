@@ -65,7 +65,7 @@ export function activate(context: ExtensionContext) {
 
     watchFeatureSettings(context);
     watchBuildStatus(context);
-    registerProjectOutline(context, () => client);
+    registerProjectOutline(context, () => client, buildProject);
     context.subscriptions.push(commands.registerCommand("socordia.runAllTests", () => runAllTests()));
 
     // Goto definition opens a type of a referenced assembly or a library mixin as a virtual document. Their text comes
@@ -409,7 +409,7 @@ async function buildActiveProject(): Promise<void> {
 
 // Runs `dotnet build` on the project file and reports whether it succeeded. The compiler output goes to the output
 // channel, and a failed build offers to show it, so the reason is not lost.
-function buildProject(project: string): Promise<boolean> {
+export function buildProject(project: string): Promise<boolean> {
     return new Promise((resolve) => {
         execFile("dotnet", ["build", project], { cwd: path.dirname(project), maxBuffer: 16 * 1024 * 1024 },
             (error, stdout, stderr) => {

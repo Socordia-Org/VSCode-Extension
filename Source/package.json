@@ -128,6 +128,21 @@
         "icon": "$(new-file)"
       },
       {
+        "command": "socordia.buildProjectFromOutline",
+        "title": "Socordia: Build Project",
+        "category": "Socordia"
+      },
+      {
+        "command": "socordia.runProjectTests",
+        "title": "Socordia: Run Tests of This Project",
+        "category": "Socordia"
+      },
+      {
+        "command": "socordia.openProjectFile",
+        "title": "Open Project File",
+        "category": "Socordia"
+      },
+      {
         "command": "socordia.sortImports",
         "title": "Socordia: Sort Imports"
       },
@@ -212,6 +227,21 @@
           "command": "socordia.addFileToProject",
           "when": "view == socordia.projectOutline && viewItem == project",
           "group": "0_create"
+        },
+        {
+          "command": "socordia.buildProjectFromOutline",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "1_project"
+        },
+        {
+          "command": "socordia.runProjectTests",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "1_project"
+        },
+        {
+          "command": "socordia.openProjectFile",
+          "when": "view == socordia.projectOutline && viewItem == project",
+          "group": "1_project"
         }
       ],
       "editor/context": [

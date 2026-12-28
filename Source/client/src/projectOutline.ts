@@ -182,6 +182,60 @@ async function addProjectToSolution(provider: ProjectOutlineProvider, client: ()
   provider.refresh();
 }
 
+// The project file of a project node, or undefined when the node is not a project.
+function projectFileOf(node: OutlineNode | undefined): string | undefined {
+  if (!node || !('solutionNode' in node) || node.solutionNode.kind !== 'project' || !node.solutionNode.path) {
+    return undefined;
+  }
+  return node.solutionNode.path;
+}
+
+// Builds the project of the node, reporting the result in the output channel like the build of the decompile does.
+async function buildFromOutline(node: OutlineNode | undefined, build: (project: string) => Promise<boolean>): Promise<void> {
+  const project = projectFileOf(node);
+  if (!project) {
+    window.showWarningMessage('Choose a project to build.');
+    return;
+  }
+
+  const built = await window.withProgress(
+    { location: ProgressLocation.Notification, title: `Building ${path.basename(project)}` },
+    () => build(project));
+  if (built) {
+    window.showInformationMessage(`${path.basename(project)} built.`);
+  }
+}
+
+// Runs every test of this project only. The server finds the project from the project file it is given.
+async function runProjectTests(node: OutlineNode | undefined, client: () => LanguageClient | undefined): Promise<void> {
+  const project = projectFileOf(node);
+  const current = client();
+  if (!project || !current) {
+    window.showWarningMessage('Choose a project to run its tests.');
+    return;
+  }
+
+  try {
+    await current.sendRequest('workspace/executeCommand', {
+      command: 'socordia.lsp.runAllTests',
+      arguments: [Uri.file(project).toString()]
+    });
+  } catch (error) {
+    window.showErrorMessage(`Socordia test run failed: ${error}`);
+  }
+}
+
+// Opens the project file of the node in the editor.
+async function openProjectFile(node: OutlineNode | undefined): Promise<void> {
+  const project = projectFileOf(node);
+  if (!project) {
+    window.showWarningMessage('Choose a project to open its project file.');
+    return;
+  }
+
+  await window.showTextDocument(await workspace.openTextDocument(Uri.file(project)));
+}
+
 // Asks for a name and creates a Socordia source file in the folder of the project. The file holds a class of the same
 // name, so it compiles as it is. An existing file is never overwritten, and the file opens after it is created.
 async function addFileToProject(provider: ProjectOutlineProvider, node: OutlineNode | undefined): Promise<void> {
@@ -233,7 +287,8 @@ async function findSolution(client: LanguageClient): Promise<string | undefined>
 }
 
 // Shows the project outline in its own view. The view refreshes when a Socordia file is created, deleted or saved.
-export function registerProjectOutline(context: ExtensionContext, client: () => LanguageClient | undefined): ProjectOutlineProvider {
+export function registerProjectOutline(context: ExtensionContext, client: () => LanguageClient | undefined,
+  build: (project: string) => Promise<boolean>): ProjectOutlineProvider {
   const provider = new ProjectOutlineProvider(client);
   const view = window.createTreeView('socordia.projectOutline', { treeDataProvider: provider, showCollapseAll: true });
 
@@ -246,6 +301,9 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
     commands.registerCommand('socordia.refreshProjectOutline', () => provider.refresh()),
     commands.registerCommand('socordia.addProjectToSolution', () => addProjectToSolution(provider, client)),
     commands.registerCommand('socordia.addFileToProject', (node?: OutlineNode) => addFileToProject(provider, node)),
+    commands.registerCommand('socordia.buildProjectFromOutline', (node?: OutlineNode) => buildFromOutline(node, build)),
+    commands.registerCommand('socordia.runProjectTests', (node?: OutlineNode) => runProjectTests(node, client)),
+    commands.registerCommand('socordia.openProjectFile', (node?: OutlineNode) => openProjectFile(node)),
   );
 
   return provider;
