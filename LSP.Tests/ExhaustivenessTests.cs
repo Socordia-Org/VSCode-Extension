@@ -111,6 +111,70 @@ public class ExhaustivenessTests
     }
 
     [Fact]
+    public void DisjunctionFix_AddsMissingArmsAfterGuardedArmWithoutTrailingComma()
+    {
+        var text = """
+            func choose(v: (i32 | string) | bool, flag: bool) -> i32 {
+                return match v {
+                    i32 => 1,
+                    string when flag => 2 // keep this comment
+                };
+            }
+            """.Replace("\r\n", "\n");
+        var finding = Assert.Single(RunWithSemantic(text));
+        var plan = Assert.IsType<ExhaustivenessMissingCases>(finding.Payload);
+        Assert.Equal(["string", "bool"], plan.Cases);
+        var fix = Assert.Single(new ExhaustivenessCodeFix().Fix(finding, text));
+        Assert.Equal("Add missing cases", fix.Title);
+
+        var updated = Apply(text, fix);
+        Assert.Contains("string when flag => 2, // keep this comment", updated);
+        Assert.Contains("string => default(i32),", updated);
+        Assert.Contains("bool => default(i32),", updated);
+        Assert.Empty(RunWithSemantic(updated));
+        Assert.Empty(new DocumentParser(new BufferManager(), _ => []).Parse(Path, updated).Messages);
+    }
+
+    [Fact]
+    public void DisjunctionFix_UsesTheResultAnnotationWhenArmsDoNotRevealIt()
+    {
+        const string text = "func choose(v: i32 | string) -> i32 { return match v { i32 n => n }; }";
+        var finding = Assert.Single(RunWithSemantic(text));
+        var fix = Assert.Single(new ExhaustivenessCodeFix().Fix(finding, text));
+        var updated = Apply(text, fix);
+
+        Assert.Contains("i32 n => n,", updated);
+        Assert.Contains("string => default(i32),", updated);
+        Assert.Empty(RunWithSemantic(updated));
+    }
+
+    [Fact]
+    public void DisjunctionStatementFix_AddsOnlyTheMissingCase()
+    {
+        var text = """
+            func choose(v: i32 | string) -> i32 {
+                match (v) {
+                    case string: return 1;
+                }
+            }
+            """.Replace("\r\n", "\n");
+        var finding = Assert.Single(Run(text));
+        var fix = Assert.Single(new ExhaustivenessCodeFix().Fix(finding, text));
+        var updated = Apply(text, fix);
+
+        Assert.Contains("case i32:", updated);
+        Assert.DoesNotContain("default:", updated);
+        Assert.Empty(Run(updated));
+    }
+
+    private static string Apply(string text, CodeFix fix)
+    {
+        foreach (var change in fix.Changes.OrderByDescending(change => change.Start))
+            text = text[..change.Start] + change.NewText + text[change.End..];
+        return text;
+    }
+
+    [Fact]
     public void EnumMatchMissingMember_IsReportedAndFixed()
     {
         var text = """

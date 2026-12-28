@@ -1,5 +1,7 @@
+using MrKWatkins.Ast.Position;
 using Socordia.CodeAnalysis.AST.Expressions;
 using Socordia.CodeAnalysis.AST.Statements;
+using Socordia.CodeAnalysis.Parsing;
 
 namespace Socordia.LSP.Analysis;
 
@@ -19,13 +21,28 @@ public sealed class ExhaustivenessCodeFix : ICodeFixProvider
         var span = node.Span ?? finding.Span;
         var newline = documentText.Contains("\r\n") ? "\r\n" : "\n";
         var indentUnit = documentText.Contains("\n\t") || documentText.StartsWith('\t') ? "\t" : "    ";
-        var isExpression = node is MatchExpression;
-
-        if (BraceEdit(documentText, span, plan, newline, indentUnit, isExpression) is not { } edit)
+        if (BraceEdit(documentText, span, plan, newline, indentUnit, node is MatchExpression) is not { } edit)
             yield break;
 
+        List<TextChange> edits = [edit];
+        if (node is MatchExpression expression && expression.Arms.Count > 0)
+        {
+            var tokens = new Lexer().Tokenize(new TextFile("match.scs", documentText));
+            var last = tokens.LastOrDefault(token => token.Start >= span.Start && token.End <= edit.Start
+                && token.Type is not (TokenType.DocComment or TokenType.EOF));
+            if (last is null)
+                yield break;
+            if (last.Type != TokenType.Comma)
+            {
+                if (last.End == edit.Start)
+                    edits[0] = new TextChange(edit.Start, edit.End, "," + edit.NewText);
+                else
+                    edits.Add(new TextChange(last.End, last.End, ","));
+            }
+        }
+
         var title = plan.Kind == ExhaustivenessMissingKind.CatchAll ? "Add catch-all case" : "Add missing cases";
-        yield return new CodeFix(title, [edit]);
+        yield return new CodeFix(title, edits);
     }
 
     private static TextChange? BraceEdit(string text, (int Start, int End) span, ExhaustivenessMissingCases plan,
