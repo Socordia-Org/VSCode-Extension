@@ -3,7 +3,8 @@
 import * as path from 'path';
 import { execFile } from 'child_process';
 import {
-  EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon, TreeDataProvider, TreeItem,
+  DataTransfer, DataTransferItem, EventEmitter, ExtensionContext, FileType, ProgressLocation, RelativePattern, ThemeIcon,
+  TreeDataProvider, TreeDragAndDropController, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace, commands
 } from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
@@ -337,6 +338,64 @@ function solutionProjectsOf(provider: ProjectOutlineProvider): string[] {
   return provider.projectFiles;
 }
 
+// The drag and drop of the outline. Only Socordia files can be dragged, and they can be dropped on a folder of a project
+// or on the project itself. The file keeps its name and moves into the target folder.
+const SOCORDIA_FILE_MIME = 'application/vnd.socordia.file';
+
+class OutlineDragAndDrop implements TreeDragAndDropController<OutlineNode> {
+  readonly dragMimeTypes = [SOCORDIA_FILE_MIME];
+  readonly dropMimeTypes = [SOCORDIA_FILE_MIME];
+
+  constructor(private readonly provider: ProjectOutlineProvider) {}
+
+  handleDrag(source: readonly OutlineNode[], dataTransfer: DataTransfer): void {
+    const files = source.filter((node): node is EntryNode =>
+      node instanceof EntryNode && !node.isFolder && node.uri.fsPath.endsWith('.scs'));
+    if (files.length === 0) {
+      return;
+    }
+    dataTransfer.set(SOCORDIA_FILE_MIME, new DataTransferItem(files.map(file => file.uri.fsPath)));
+  }
+
+  async handleDrop(target: OutlineNode | undefined, dataTransfer: DataTransfer): Promise<void> {
+    const item = dataTransfer.get(SOCORDIA_FILE_MIME);
+    let files: string[] = [];
+    try {
+      files = item ? JSON.parse(await item.asString()) as string[] : [];
+    } catch {
+      files = [];
+    }
+    const folder = dropFolderOf(target);
+    if (!folder || files.length === 0) {
+      return;
+    }
+
+    for (const file of files) {
+      const destination = Uri.file(path.join(folder, path.basename(file)));
+      if (path.dirname(file) === folder) {
+        continue;
+      }
+      if (await exists(destination)) {
+        window.showErrorMessage(`${path.basename(file)} already exists in ${path.basename(folder)}.`);
+        continue;
+      }
+      await workspace.fs.rename(Uri.file(file), destination, { overwrite: false });
+    }
+    this.provider.refresh();
+  }
+}
+
+// The folder a dropped file goes into: a folder of the tree, or the folder of a project. Anything else takes no drop.
+function dropFolderOf(node: OutlineNode | undefined): string | undefined {
+  if (node instanceof EntryNode && node.isFolder) {
+    return node.uri.fsPath;
+  }
+  if (node && 'solutionNode' in node && node.solutionNode.kind === 'project' && node.solutionNode.path) {
+    return path.dirname(node.solutionNode.path);
+  }
+  return undefined;
+}
+
 // Renames a Socordia file in its folder. The new name keeps the .scs extension and must not exist already.
 async function renameFile(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
   if (!node || !(node instanceof EntryNode) || node.isFolder || path.extname(node.uri.fsPath) !== '.scs') {
@@ -613,7 +672,11 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
   build: (project: string) => Promise<boolean>, log: { info(message: string): void; error(message: string): void; show(): void }): ProjectOutlineProvider {
   output = log;
   const provider = new ProjectOutlineProvider(client);
-  const view = window.createTreeView('socordia.projectOutline', { treeDataProvider: provider, showCollapseAll: true });
+  const view = window.createTreeView('socordia.projectOutline', {
+    treeDataProvider: provider,
+    showCollapseAll: true,
+    dragAndDropController: new OutlineDragAndDrop(provider),
+  });
 
   const watcher = workspace.createFileSystemWatcher('**/*.{scs,scsproj,sln,slnx}');
   context.subscriptions.push(
