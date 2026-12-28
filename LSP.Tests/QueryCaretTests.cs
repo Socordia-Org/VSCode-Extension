@@ -35,6 +35,14 @@ public class QueryCaretTests
         Assert.Equal(QueryCaret.Position.Clause, QueryCaret.At(source, source.Length));
     }
 
+    // `aggregate sum` ends the query with its value like a select, so no clause fits after it.
+    [Fact]
+    public void AfterAggregate_TheQueryIsClosed()
+    {
+        const string source = "let r = from x in values aggregate sum ";
+        Assert.Equal(QueryCaret.Position.None, QueryCaret.At(source, source.Length));
+    }
+
     // The index of `from item at index` is part of the header, so the caret after `in` is still at the source.
     [Fact]
     public void AfterTheIndexAndIn_TheCaretIsAtTheSource()

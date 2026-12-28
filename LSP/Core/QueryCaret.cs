@@ -41,14 +41,15 @@ public static class QueryCaret
         return index > 0 && IsWordChar(before[index - 1]) ? -1 : index;
     }
 
-    // True when the last `select` is not continued by `into`, so the query has ended with its value.
+    // True when the last result (`select` or `aggregate`) is not continued by `into`, so the query has ended with its value.
     private static bool HasOpenSelect(string text)
     {
-        var select = text.LastIndexOf(" select", StringComparison.Ordinal);
-        if (select < 0)
+        var result = Math.Max(text.LastIndexOf(" select", StringComparison.Ordinal),
+            text.LastIndexOf(" aggregate", StringComparison.Ordinal));
+        if (result < 0)
             return false;
 
-        return !System.Text.RegularExpressions.Regex.IsMatch(text[select..], @"\sinto\s");
+        return !System.Text.RegularExpressions.Regex.IsMatch(text[result..], @"\sinto\s");
     }
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
