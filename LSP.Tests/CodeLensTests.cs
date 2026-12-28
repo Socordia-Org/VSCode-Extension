@@ -187,8 +187,31 @@ public class CodeLensTests
 
         var (lenses, _) = Lenses(source);
 
-        // The reference lenses carry their data; the decompile lenses carry a command and no data.
-        Assert.Equal(2, lenses.Count(lens => lens.Data is not null));
+        // The reference lenses carry their data; the decompile lenses carry a command and no data. The implementations
+        // lens of the class carries data too, so it is left out of this count.
+        Assert.Equal(2, lenses.Count(lens => lens.Data is not null && lens.Data["kind"] is null));
+    }
+
+    // A class or mixin gets a lens that counts the types which include or implement it, and resolves that count.
+    [Fact]
+    public void ImplementationsLens_CountsTheTypesThatImplementTheClass()
+    {
+        const string source = """
+            class Shape {
+                func Area() -> i32 { return 0; }
+            }
+            class Square : Shape {
+                func Area() -> i32 { return 4; }
+            }
+            """;
+
+        var (lenses, handler) = Lenses(source);
+        var lens = Assert.Single(lenses, candidate => candidate.Data?["kind"]?.ToString() == "implementations"
+            && candidate.Data["name"]?.ToString() == "Shape");
+
+        var resolved = handler.Handle(lens, CancellationToken.None).Result;
+
+        Assert.Equal("1 implementation", resolved.Command!.Title);
     }
 
     // A class gets a decompile lens for the type and one for each of its methods, and each names what it decompiles.

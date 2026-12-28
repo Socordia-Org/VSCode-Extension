@@ -7,6 +7,7 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Declarations;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Core;
+using Socordia.LSP.Testing;
 
 namespace Socordia.LSP.Handlers;
 
@@ -151,6 +152,24 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                         ["span"] = entry.Declaration.Span!.Value.Start
                     }
                 }));
+
+            // A class or mixin that other types include or implement shows how many do. The count is resolved on demand.
+            lenses.AddRange(Declarations(buffer)
+                .Where(declaration => declaration is ClassDeclaration or MixinDeclaration && declaration.Span is not null
+                    && !InMixin(declaration))
+                .Select(declaration => new { Declaration = declaration, Name = TypeNameOf(declaration) })
+                .Where(entry => entry.Name is not null)
+                .Select(entry => new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, entry.Declaration.Span!.Value),
+                    Data = new JObject
+                    {
+                        ["kind"] = "implementations",
+                        ["name"] = entry.Name,
+                        ["uri"] = uri.ToString(),
+                        ["span"] = entry.Declaration.Span!.Value.Start
+                    }
+                }));
         }
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lenses));
@@ -265,7 +284,7 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                 Data = request.Data,
                 Command = new Command
                 {
-                    Title = ui.RunTest(kind == "test-class"),
+                    Title = ui.WithOutcome(ui.RunTest(kind == "test-class"), TestResults.LastOutcome(name)),
                     Name = RunTest,
                     Arguments = new JArray
                     {
@@ -280,6 +299,35 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
 
         if (name is null || uri is null || bufferManager.GetBuffer(uri) is not { } buffer)
             return Task.FromResult(request);
+
+        if (kind == "implementations")
+        {
+            var implementers = ImplementationHandler.ImplementersOf(workspace, uri.GetFileSystemPath(), name);
+            return Task.FromResult(new CodeLens
+            {
+                Range = request.Range,
+                Data = request.Data,
+                Command = new Command
+                {
+                    Title = ui.Implementations(implementers.Count),
+                    Name = ShowReferences,
+                    Arguments = new JArray
+                    {
+                        uri.ToString(),
+                        request.Range.Start.Line,
+                        request.Range.Start.Character,
+                        JArray.FromObject(implementers.Select(location => new JObject
+                        {
+                            ["uri"] = location.Uri.ToString(),
+                            ["startLine"] = location.Range.Start.Line,
+                            ["startCharacter"] = location.Range.Start.Character,
+                            ["endLine"] = location.Range.End.Line,
+                            ["endCharacter"] = location.Range.End.Character
+                        }))
+                    }
+                }
+            });
+        }
 
         var declaration = Declarations(buffer).FirstOrDefault(node => node.Span?.Start == start
             && SymbolReferences.DeclarationName(node) == name);

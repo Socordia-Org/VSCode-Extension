@@ -24,8 +24,17 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
         if (identifier is null)
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
+        var locations = ImplementersOf(workspace, uri.GetFileSystemPath(), identifier);
+
+        return Task.FromResult<LocationOrLocationLinks?>(
+            new LocationOrLocationLinks(locations.Select(location => new LocationOrLocationLink(location))));
+    }
+
+    // The places that include, extend or implement the name, found in the workspace of the document.
+    public static List<Location> ImplementersOf(Workspace workspace, string documentPath, string identifier)
+    {
         var locations = new List<Location>();
-        foreach (var unit in workspace.ReferenceUnitsFor(uri.GetFileSystemPath()))
+        foreach (var unit in workspace.ReferenceUnitsFor(documentPath))
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {
@@ -40,8 +49,7 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
             }
         }
 
-        return Task.FromResult<LocationOrLocationLinks?>(
-            new LocationOrLocationLinks(locations.Select(location => new LocationOrLocationLink(location))));
+        return locations;
     }
 
     // True when the declaration includes the name as a mixin, extends it as a base type/interface or implements it.

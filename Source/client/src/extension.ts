@@ -4,7 +4,7 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import {
   debug, ExtensionContext, ExtensionMode, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
-  TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages
+  TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages, env
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
 import { assetFor, isInstalledBeside } from './netcoredbg';
@@ -63,6 +63,7 @@ export function activate(context: ExtensionContext) {
     );
 
     watchFeatureSettings(context);
+    watchBuildStatus(context);
 
     // Goto definition opens a type of a referenced assembly or a library mixin as a virtual document. Their text comes
     // from the server.
@@ -342,10 +343,89 @@ async function ensureBuilt(document: string): Promise<boolean> {
     return built;
 }
 
-// Runs `dotnet build` on the project file and reports whether it succeeded.
+// Shows a warning in the status bar while the project of the active .scs file has changed since its last build. Clicking
+// it rebuilds the project, so the decompile and the run use the current code.
+let buildStatus: StatusBarItem | undefined;
+
+function watchBuildStatus(context: ExtensionContext): void {
+    buildStatus = window.createStatusBarItem(StatusBarAlignment.Left, 50);
+    buildStatus.command = "socordia.buildProject";
+    context.subscriptions.push(buildStatus);
+
+    const refresh = () => void updateBuildStatus();
+    context.subscriptions.push(
+        window.onDidChangeActiveTextEditor(refresh),
+        workspace.onDidSaveTextDocument(refresh),
+        commands.registerCommand("socordia.buildProject", () => buildActiveProject()),
+    );
+    refresh();
+}
+
+async function updateBuildStatus(): Promise<void> {
+    const active = window.activeTextEditor?.document;
+    if (!buildStatus || !client || !active || active.languageId !== "scs") {
+        buildStatus?.hide();
+        return;
+    }
+
+    const probe = await client.sendRequest<{ notBuilt: boolean; stale: boolean; project: string | null }>(
+        "socordia/ilSource", { document: active.fileName, typeName: "" });
+    if (!probe.stale) {
+        buildStatus.hide();
+        return;
+    }
+
+    const german = env.language.startsWith("de");
+    buildStatus.text = german ? "$(warning) Socordia: Build veraltet" : "$(warning) Socordia: build outdated";
+    buildStatus.tooltip = german
+        ? "Das Projekt hat sich seit dem letzten Build geändert. Klicken, um es neu zu bauen."
+        : "The project changed since its last build. Click to build it.";
+    buildStatus.show();
+}
+
+async function buildActiveProject(): Promise<void> {
+    const active = window.activeTextEditor?.document;
+    if (!active || !client) {
+        return;
+    }
+
+    const probe = await client.sendRequest<{ notBuilt: boolean; stale: boolean; project: string | null }>(
+        "socordia/ilSource", { document: active.fileName, typeName: "" });
+    if (!probe.project) {
+        window.showWarningMessage("No Socordia project was found for this file.");
+        return;
+    }
+
+    const built = await window.withProgress(
+        { location: ProgressLocation.Notification, title: "Compiling project" },
+        () => buildProject(probe.project!));
+    if (built) {
+        void updateBuildStatus();
+    }
+}
+
+// Runs `dotnet build` on the project file and reports whether it succeeded. The compiler output goes to the output
+// channel, and a failed build offers to show it, so the reason is not lost.
 function buildProject(project: string): Promise<boolean> {
     return new Promise((resolve) => {
-        execFile("dotnet", ["build", project], { cwd: path.dirname(project) }, (error) => resolve(!error));
+        execFile("dotnet", ["build", project], { cwd: path.dirname(project), maxBuffer: 16 * 1024 * 1024 },
+            (error, stdout, stderr) => {
+                output?.info(`dotnet build ${project}`);
+                output?.info(stdout);
+                output?.info(stderr);
+                if (!error) {
+                    resolve(true);
+                    return;
+                }
+
+                output?.error(`Build of ${project} failed: ${errorMessage(error)}`);
+                window.showErrorMessage(`Building ${path.basename(project)} failed.`, "Show Output").then(choice => {
+                    if (choice === "Show Output") {
+                        output?.show();
+                    }
+                });
+                resolve(false);
+            });
     });
 }
 

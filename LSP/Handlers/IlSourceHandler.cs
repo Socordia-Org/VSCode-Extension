@@ -35,6 +35,10 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
 
         var stale = IsStale(project!, assembly);
 
+        // An empty type name is a status probe: the editor only asks whether the build is stale, not for its IL.
+        if (request.TypeName == string.Empty)
+            return Task.FromResult(new IlSourceResult(null, null, Project: project, Stale: stale));
+
         // Without a type the whole assembly is shown, the way the command for the current file does.
         if (request.TypeName is null)
             return Task.FromResult(new IlSourceResult(Disassemble(assembly, null, null), null, Project: project, Stale: stale));
@@ -45,13 +49,18 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
             Project: project, Stale: stale));
     }
 
+    // The source and project files and the subfolders of each folder, keyed by the folder. A folder's entry is reused while
+    // its write time is unchanged, because a file is only added, removed or renamed by a write to its folder.
+    private static readonly Dictionary<string, (DateTime Written, string[] Files, string[] Folders)> Listings =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object ListingsGate = new();
+
     // True when a source or project file of the project was written after the assembly was built.
     private static bool IsStale(string project, string assembly)
     {
         var built = File.GetLastWriteTimeUtc(assembly);
-        var projectDirectory = Path.GetDirectoryName(project)!;
         var pending = new Stack<string>();
-        pending.Push(projectDirectory);
+        pending.Push(Path.GetDirectoryName(project)!);
 
         while (pending.Count > 0)
         {
@@ -59,17 +68,15 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
 
             try
             {
-                foreach (var file in Directory.EnumerateFiles(current))
+                var (files, folders) = ListingOf(current);
+                foreach (var file in files)
                 {
-                    var extension = Path.GetExtension(file);
-                    if ((extension.Equals(".scs", StringComparison.OrdinalIgnoreCase)
-                         || extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase))
-                        && File.GetLastWriteTimeUtc(file) > built)
+                    if (File.GetLastWriteTimeUtc(file) > built)
                         return true;
                 }
 
                 // The build output holds copies of the sources, so its folders are skipped.
-                foreach (var folder in Directory.EnumerateDirectories(current))
+                foreach (var folder in folders)
                 {
                     if (!ProjectModel.IsBuildOutput(folder))
                         pending.Push(folder);
@@ -82,6 +89,28 @@ public class IlSourceHandler(Workspace workspace) : IJsonRpcRequestHandler<IlSou
         }
 
         return false;
+    }
+
+    // The source and project files and the subfolders of a folder, read again only when the folder itself changed.
+    private static (string[] Files, string[] Folders) ListingOf(string directory)
+    {
+        var written = Directory.GetLastWriteTimeUtc(directory);
+        lock (ListingsGate)
+        {
+            if (Listings.TryGetValue(directory, out var cached) && cached.Written == written)
+                return (cached.Files, cached.Folders);
+        }
+
+        var files = Directory.EnumerateFiles(directory)
+            .Where(file => Path.GetExtension(file) is var extension
+                && (extension.Equals(".scs", StringComparison.OrdinalIgnoreCase)
+                    || extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+        var folders = Directory.EnumerateDirectories(directory).ToArray();
+
+        lock (ListingsGate)
+            Listings[directory] = (written, files, folders);
+        return (files, folders);
     }
 
     // The assembly the build writes for the project of the document: bin/<config>/<tfm>/<name>.dll, the path the launch

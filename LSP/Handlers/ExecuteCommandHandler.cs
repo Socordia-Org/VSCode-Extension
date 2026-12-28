@@ -199,6 +199,8 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
             return Unit.Value;
 
         var outcome = await MSTestRunner.RunAsync(DocumentUri.Parse(uriText), filter, cancellationToken);
+        TestResults.Record(filter, outcome.Success);
+        workspaceServer.SendCodeLensRefresh(new CodeLensRefreshParams());
 
         windowServer.ShowMessage(new ShowMessageParams
         {
