@@ -136,6 +136,14 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
             }
         }
 
+        // An experimental declaration shows its warning in the hover, with the message of the attribute when it has one.
+        if (symbol.Node is Declaration experimentalDeclaration
+            && Socordia.LSP.Analysis.ExperimentalUseAnalyzer.ExperimentalOf(experimentalDeclaration) is { } experimental)
+        {
+            var message = Socordia.LSP.Analysis.ExperimentalUseAnalyzer.MessageOf(experimental);
+            value = $"**Experimental**{(message is null ? "" : $": {message}")}\n\n{value}";
+        }
+
         return Task.FromResult<Hover?>(CreateHover(value, buffer, identifierSpan));
     }
 
