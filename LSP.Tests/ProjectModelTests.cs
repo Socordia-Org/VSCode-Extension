@@ -9,7 +9,7 @@ namespace Socordia.LSP.Tests;
 public sealed class ProjectModelTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "lsp_project_" + Guid.NewGuid().ToString("N"));
+        Path.Combine(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "lsp_project_" + Guid.NewGuid().ToString("N"));
 
     public ProjectModelTests() => Directory.CreateDirectory(_root);
 
@@ -30,7 +30,7 @@ public sealed class ProjectModelTests : IDisposable
 
     private string Write(string relativePath, string content)
     {
-        var path = Path.Combine(_root, relativePath);
+        var path = Path.GetFullPath(Path.Combine(_root, relativePath));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
 
@@ -115,14 +115,14 @@ public sealed class ProjectModelTests : IDisposable
     // Windows does not distinguish the casings, so a path in another one still names the same document. A missed
     // match means its libraries silently disappear; the class compares its project keys the same way.
     [Fact]
-    public void ProjectOfIgnoresTheCasingOfThePath()
+    public void ProjectOfUsesPlatformPathCasing()
     {
         var project = Project("app/app.scsproj");
         var document = Write("app/src/use.scs", "func main() { }");
 
         var model = ProjectModel.Load(_root);
 
-        Assert.Equal(Path.GetFullPath(project), model.ProjectOf(document.ToUpperInvariant()));
+        Assert.Equal(OperatingSystem.IsWindows() ? Path.GetFullPath(project) : null, model.ProjectOf(document.ToUpperInvariant()));
     }
 
     [Fact]
@@ -278,6 +278,57 @@ public sealed class ProjectModelTests : IDisposable
 
         Assert.Contains(analyzer, model.ReachableAnalyzers(app), StringComparer.OrdinalIgnoreCase);
         Assert.DoesNotContain(analyzer, model.ReachableAssemblies(app), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RestoredTargetUsesCompileAndTransitiveAnalyzerAssetsInsteadOfCacheGuesses()
+    {
+        var direct = Write("packages/direct/1.0.0/ref/net11.0/Direct.dll", "");
+        var wrongTfm = Write("packages/direct/1.0.0/ref/net10.0/Wrong.dll", "");
+        var runtime = Write("packages/direct/1.0.0/lib/net11.0/Runtime.dll", "");
+        var transitive = Write("packages/dependency/2.0.0/lib/net11.0/Dependency.dll", "");
+        var analyzer = Write("packages/dependency/2.0.0/analyzers/socordia/Rules.dll", "");
+        var project = Project("app/app.scsproj", """<PackageReference Include="Direct" Version="1.0.0" />""");
+        var packages = System.Text.Json.JsonSerializer.Serialize(Path.Combine(_root, "packages") + Path.DirectorySeparatorChar);
+        Write("app/obj/project.assets.json", $$"""
+            {
+              "targets": {
+                "net10.0": { "Direct/1.0.0": { "compile": { "ref/net10.0/Wrong.dll": {} } } },
+                "net11.0": {
+                  "Direct/1.0.0": {
+                    "compile": { "ref/net11.0/Direct.dll": {}, "ref/net11.0/_._": {} },
+                    "runtime": { "lib/net11.0/Runtime.dll": {} }
+                  },
+                  "Dependency/2.0.0": { "compile": { "lib/net11.0/Dependency.dll": {} } }
+                }
+              },
+              "libraries": {
+                "Direct/1.0.0": { "type": "package", "path": "direct/1.0.0" },
+                "Dependency/2.0.0": {
+                  "type": "package", "path": "dependency/2.0.0", "files": ["analyzers/socordia/Rules.dll"]
+                }
+              },
+              "packageFolders": { {{packages}}: {} }
+            }
+            """);
+
+        var model = ProjectModel.Load(_root);
+        var assemblies = model.ReachableAssemblies(project).ToArray();
+        Assert.Equal(new[] { direct, transitive }.Order(), assemblies.Order());
+        Assert.DoesNotContain(wrongTfm, assemblies);
+        Assert.DoesNotContain(runtime, assemblies);
+        Assert.Equal(analyzer, Assert.Single(model.ReachableAnalyzers(project)));
+    }
+
+    [Fact]
+    public void InvalidAssetsFallBackToThePackagesAvailableInTheCache()
+    {
+        var dll = Write("packages/example/1.0.0/lib/net11.0/Example.dll", "");
+        Write("packages/example/1.0.0/lib/net9.0/Wrong.dll", "");
+        var project = Project("app/app.scsproj", """<PackageReference Include="Example" Version="1.0.0" />""");
+        Write("app/obj/project.assets.json", "{");
+
+        Assert.Equal(dll, Assert.Single(ProjectModel.Load(_root, Path.Combine(_root, "packages")).ReachableAssemblies(project)));
     }
 
     [Fact]

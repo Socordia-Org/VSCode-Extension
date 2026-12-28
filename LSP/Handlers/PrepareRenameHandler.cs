@@ -13,20 +13,14 @@ public class PrepareRenameHandler(BufferManager bufferManager, Workspace workspa
         if (bufferManager.IsVirtual(uri))
             return Task.FromResult<RangeOrPlaceholderRange?>(null);
 
-        var buffer = bufferManager.GetBuffer(uri);
-        var identifier = workspace.GetIdentifierAt(uri, request.Position);
-
-        if (buffer is null || identifier is null)
-            return Task.FromResult<RangeOrPlaceholderRange?>(null);
-
-        // Only a name that actually exists can be renamed, so the editor shows the right range and placeholder.
-        if (workspace.GetIdentifierSpanAt(uri, request.Position) is not { } span)
+        var finder = new SymbolReferences(workspace, cancellationToken, bufferManager);
+        if (bufferManager.GetBuffer(uri) is not { } buffer || finder.At(buffer, request.Position) is not { } selected)
             return Task.FromResult<RangeOrPlaceholderRange?>(null);
 
         return Task.FromResult<RangeOrPlaceholderRange?>(new RangeOrPlaceholderRange(new PlaceholderRange
         {
-            Placeholder = identifier,
-            Range = workspace.RangeOf(buffer, span)
+            Placeholder = selected.Target.Name,
+            Range = workspace.RangeOf(buffer, selected.Occurrence.Span)
         }));
     }
 

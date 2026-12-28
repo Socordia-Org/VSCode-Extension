@@ -1,4 +1,3 @@
-using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -15,20 +14,15 @@ public class DocumentHighlightHandler(BufferManager bufferManager, Workspace wor
             return Task.FromResult<DocumentHighlightContainer?>(null);
 
         var uri = request.TextDocument.Uri;
-        var buffer = bufferManager.GetBuffer(uri);
-        var identifier = workspace.GetIdentifierAt(uri, request.Position);
-
-        if (buffer is null || identifier is null)
+        var finder = new SymbolReferences(workspace, cancellationToken, bufferManager);
+        if (bufferManager.IsVirtual(uri) || bufferManager.GetBuffer(uri) is not { } buffer
+            || finder.At(buffer, request.Position) is not { } selected)
             return Task.FromResult<DocumentHighlightContainer?>(null);
 
-        var document = buffer.Document.Name;
-        var definitions = workspace.FindReferencesTo(identifier).ToArray();
-
-        var highlights = definitions.Concat(workspace.FindUsages(identifier, definitions))
-            .Where(match => string.Equals(match.Document, document, StringComparison.OrdinalIgnoreCase))
+        var highlights = finder.Find(selected.Target, includeDeclaration: true, onlyIn: buffer)
             .Select(match => new DocumentHighlight
             {
-                Range = workspace.RangeOf(document, match.Span),
+                Range = workspace.RangeOf(buffer, match.Span),
                 Kind = DocumentHighlightKind.Text
             });
 

@@ -17,3 +17,4 @@ Source/dist/
 Source/server/
 Source/.vsix-staging/
 Source/out-test/
+Source/.vscode-test/

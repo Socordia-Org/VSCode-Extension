@@ -99,7 +99,7 @@ public class DefinitionHandler(BufferManager bufferManager, Workspace workspace,
         if (assemblies.Count == 0)
             return null;
 
-        var documents = bufferManager.GetBuffers().ToList();
+        var documents = workspace.UnitsFor(uri.GetFileSystemPath());
         var fullName = MetadataDeclarationRenderer.FindFullName(assemblies, identifier, documents);
         if (fullName is null)
             return null;

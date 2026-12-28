@@ -16,6 +16,33 @@ namespace Socordia.LSP.Tests;
 public class CodeActionSeverityTests
 {
     [Fact]
+    public async Task OrganizeImports_OffersOnlyAnEditForTheImportBlock()
+    {
+        const string text = "import System.Text;\r\nimport System.IO;\r\n\r\nfunc main() {}\r\n";
+        var path = Path.Combine(Path.GetTempPath(), "organize.scs");
+        var uri = DocumentUri.FromFileSystemPath(path);
+        var buffers = new BufferManager();
+        buffers.AddOrUpdateBuffer(uri, new DocumentParser(buffers, _ => []).Parse(path, text));
+        var registry = new AnalyzerRegistry();
+        var severities = new DiagnosticSeverityResolver(new EditorConfigOptionsProvider(new EditorConfigReader()));
+        var handler = new CodeActionHandler(buffers, new Workspace(buffers), new AnalysisRunner(registry, severities), registry);
+
+        var result = await handler.Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = uri },
+            Range = new Range(3, 0, 3, 0),
+            Context = new CodeActionContext { Only = new Container<CodeActionKind>(CodeActionKind.SourceOrganizeImports) }
+        }, CancellationToken.None);
+
+        var action = Assert.Single(result!).CodeAction!;
+        Assert.Equal(CodeActionKind.SourceOrganizeImports, action.Kind);
+        var edit = Assert.Single(action.Edit!.Changes![uri]);
+        Assert.Equal(0, edit.Range.Start.Line);
+        Assert.Equal(1, edit.Range.End.Line);
+        Assert.Equal("import System.IO;\r\nimport System.Text;", edit.NewText);
+    }
+
+    [Fact]
     public async Task SeverityAction_IsOfferedOncePerRule_AndRunsTheConfigureCommand()
     {
         const string text = """

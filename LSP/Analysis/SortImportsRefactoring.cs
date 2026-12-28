@@ -18,11 +18,9 @@ public sealed class SortImportsRefactoring : IRefactoringProvider
         if (imports.Count < 2)
             return null;
 
-        var paths = imports
-            .Select(import => (Text: ImportText(import, documentText), Path: import.Expression.ToString() ?? string.Empty))
-            .DistinctBy(entry => entry.Path)
-            .OrderBy(entry => entry.Path, StringComparer.Ordinal)
-            .Select(entry => entry.Text)
+        var paths = imports.Select(import => ImportText(import, documentText))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(text => text, StringComparer.Ordinal)
             .ToList();
 
         var first = imports[0].Span!.Value.Start;
@@ -36,8 +34,9 @@ public sealed class SortImportsRefactoring : IRefactoringProvider
                 return null;
         }
 
-        var block = string.Join('\n', paths);
-        var original = string.Join('\n', imports.Select(import => ImportText(import, documentText)));
+        var lineEnding = documentText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var block = string.Join(lineEnding, paths);
+        var original = string.Join(lineEnding, imports.Select(import => ImportText(import, documentText)));
         if (original == block)
             return null;
         return new CodeFix(Title, [new TextChange(first, last, block)]);

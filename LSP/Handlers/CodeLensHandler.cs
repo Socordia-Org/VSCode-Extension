@@ -137,8 +137,9 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         if (settings.ReferencesCodeLens)
         {
             lenses.AddRange(Declarations(buffer)
-                .Select(declaration => new { Declaration = declaration, Name = Workspace.NameOf(declaration) })
-                .Where(entry => entry.Name is not null && entry.Declaration.Span is not null)
+                .Select(declaration => new { Declaration = declaration, Name = SymbolReferences.DeclarationName(declaration) })
+                .Where(entry => entry.Name is not null && entry.Declaration.Span is not null
+                    && entry.Declaration is not ParameterDeclaration)
                 .Select(entry => new CodeLens
                 {
                     Range = workspace.RangeOf(buffer, entry.Declaration.Span!.Value),
@@ -146,7 +147,7 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                     {
                         ["name"] = entry.Name,
                         ["uri"] = uri.ToString(),
-                        // Offsets instead of a range, so resolving does not have to look the declaration up again.
+                        // Resolve the declaration by position, not by its spelling alone.
                         ["span"] = entry.Declaration.Span!.Value.Start
                     }
                 }));
@@ -280,27 +281,14 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         if (name is null || uri is null || bufferManager.GetBuffer(uri) is not { } buffer)
             return Task.FromResult(request);
 
-        var declaration = Declarations(buffer)
-            .FirstOrDefault(node => node.Span is { } span && span.Start == start);
-
-        if (declaration is null)
+        var declaration = Declarations(buffer).FirstOrDefault(node => node.Span?.Start == start
+            && SymbolReferences.DeclarationName(node) == name);
+        var finder = new SymbolReferences(workspace, cancellationToken, bufferManager);
+        if (declaration is null || finder.ForDeclaration(buffer, declaration, name) is not { } target)
             return Task.FromResult(request);
 
-        var own = Workspace.NameOf(declaration) == name && workspace.SpanOfName(buffer, declaration, name) is { } ownSpan
-            ? (buffer.Document.Name, ownSpan)
-            : ((string Document, (int Start, int End) Span)?)null;
-
-        var declarations = own is null ? workspace.FindReferencesTo(name) : [.. workspace.FindReferencesTo(name), own.Value];
-        var usages = workspace.FindUsages(name, declarations).ToArray();
-
-        Location[] locations =
-        [
-            .. usages.Select(usage => new Location
-            {
-                Uri = DocumentUri.FromFileSystemPath(usage.Document),
-                Range = workspace.RangeOf(usage.Document, usage.Span)
-            })
-        ];
+        var locations = finder.Find(target, includeDeclaration: false)
+            .Select(usage => usage.ToLocation(workspace)).ToArray();
 
         // The lens carries the definition to open and the places to list. The command arguments are plain values; the
         // extension turns them into the editor's types, because `editor.action.showReferences` only accepts those.
@@ -310,7 +298,7 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
             Data = request.Data,
             Command = new Command
             {
-                Title = ui.References(usages.Length),
+                Title = ui.References(locations.Length),
                 Name = ShowReferences,
                 Arguments = new JArray
                 {

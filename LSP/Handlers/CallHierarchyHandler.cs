@@ -25,7 +25,7 @@ public class CallHierarchyHandler(BufferManager bufferManager, Workspace workspa
         if (identifier is null)
             return Task.FromResult<Container<CallHierarchyItem>?>(null);
 
-        var function = FunctionsNamed(identifier).Cast<(CompilationUnit Unit, FunctionDefinition Function)?>().FirstOrDefault();
+        var function = FunctionsNamed(identifier, workspace.UnitsFor(uri.GetFileSystemPath())).Cast<(CompilationUnit Unit, FunctionDefinition Function)?>().FirstOrDefault();
         if (function is null)
             return Task.FromResult<Container<CallHierarchyItem>?>(null);
 
@@ -40,7 +40,7 @@ public class CallHierarchyHandler(BufferManager bufferManager, Workspace workspa
         var name = request.Item.Name;
         var calls = new List<CallHierarchyIncomingCall>();
 
-        foreach (var (unit, function) in FunctionsIn())
+        foreach (var (unit, function) in FunctionsIn(workspace.ReferenceUnitsFor(request.Item.Uri.GetFileSystemPath())))
         {
             var callsInside = Calls(function).Where(call => call.Callee.Name == name).ToList();
             if (callsInside.Count == 0)
@@ -62,13 +62,15 @@ public class CallHierarchyHandler(BufferManager bufferManager, Workspace workspa
             return Task.FromResult<Container<CallHierarchyOutgoingCall>?>(null);
 
         var calls = new List<CallHierarchyOutgoingCall>();
-        var source = FunctionsNamed(request.Item.Name).Cast<(CompilationUnit Unit, FunctionDefinition Function)?>().FirstOrDefault();
+        var current = bufferManager.GetBuffer(request.Item.Uri);
+        var source = FunctionsNamed(request.Item.Name, current is null ? [] : [current]).Cast<(CompilationUnit Unit, FunctionDefinition Function)?>().FirstOrDefault();
         if (source is null)
             return Task.FromResult<Container<CallHierarchyOutgoingCall>?>(new Container<CallHierarchyOutgoingCall>(calls));
 
+        var units = workspace.UnitsFor(source.Value.Unit.Document.Name);
         foreach (var group in Calls(source.Value.Function).GroupBy(call => call.Callee.Name))
         {
-            var target = FunctionsNamed(group.Key).FirstOrDefault();
+            var target = FunctionsNamed(group.Key, units).FirstOrDefault();
             if (target.Function is null)
                 continue;
 
@@ -83,11 +85,11 @@ public class CallHierarchyHandler(BufferManager bufferManager, Workspace workspa
         return Task.FromResult<Container<CallHierarchyOutgoingCall>?>(new Container<CallHierarchyOutgoingCall>(calls));
     }
 
-    private IEnumerable<(CompilationUnit Unit, FunctionDefinition Function)> FunctionsNamed(string name) =>
-        FunctionsIn().Where(entry => entry.Function.Signature.Name?.ToString() == name);
+    private static IEnumerable<(CompilationUnit Unit, FunctionDefinition Function)> FunctionsNamed(string name,
+        IEnumerable<CompilationUnit> units) => FunctionsIn(units).Where(entry => entry.Function.Signature.Name?.ToString() == name);
 
-    private IEnumerable<(CompilationUnit Unit, FunctionDefinition Function)> FunctionsIn() =>
-        bufferManager.GetBuffers().SelectMany(unit => Walk(unit.Declarations).OfType<FunctionDefinition>().Select(function => (unit, function)));
+    private static IEnumerable<(CompilationUnit Unit, FunctionDefinition Function)> FunctionsIn(IEnumerable<CompilationUnit> units) =>
+        units.SelectMany(unit => Walk(unit.Declarations).OfType<FunctionDefinition>().Select(function => (unit, function)));
 
     // Every call inside a function, including calls nested in its body.
     private static IEnumerable<CallExpression> Calls(AstNode node) =>

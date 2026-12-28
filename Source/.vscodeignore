@@ -1,5 +1,6 @@
 # Base ignore list. Other platform server directories are excluded per target by scripts/package-extension.mjs.
 .vscode
+.vscode-test/**
 .vscodeignore
 **/*.ts
 **/*.map

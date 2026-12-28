@@ -6,7 +6,7 @@
   "version": "1.1.35",
   "publisher": "furesoft",
   "engines": {
-    "vscode": "^1.66.0"
+    "vscode": "^1.91.0"
   },
   "repository": {
     "type": "git",
@@ -310,6 +310,7 @@
     "test:unit": "tsc -p tsconfig.test.json && node --test test/serverLocator.test.js test/netcoredbg.test.js test/updateSdk.test.js test/windowsFileAssociation.test.js test/installCompiler.test.js test/installDotNetSdk.test.js test/installSocordiaSdk.test.js test/firstRunSetup.test.js test/ir.test.js",
     "test:packaging": "node --test test/packaging.test.mjs",
     "test:vsix": "node --test test/vsixStartup.test.mjs",
+    "test:extension-host": "node test/extensionHostSmoke.mjs",
     "publish:server": "node ../scripts/publish-server.mjs",
     "package:vsix": "node ../scripts/package-extension.mjs",
     "verify:vsix": "node ../scripts/verify-vsix.mjs"
@@ -317,7 +318,8 @@
   "devDependencies": {
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.12",
-    "@types/vscode": "^1.66.0",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-electron": "^2.5.2",
     "eslint": "^10.17.0",
     "ts-loader": "^10.0.0-rc.2",
     "typescript": "^7.1.1-rc",

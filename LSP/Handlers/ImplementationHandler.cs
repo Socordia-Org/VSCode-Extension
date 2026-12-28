@@ -25,7 +25,7 @@ public class ImplementationHandler(BufferManager bufferManager, Workspace worksp
             return Task.FromResult<LocationOrLocationLinks?>(null);
 
         var locations = new List<Location>();
-        foreach (var unit in bufferManager.GetBuffers())
+        foreach (var unit in workspace.ReferenceUnitsFor(uri.GetFileSystemPath()))
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {

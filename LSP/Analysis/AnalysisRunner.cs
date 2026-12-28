@@ -16,9 +16,10 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
         IReadOnlyList<CompilationUnit>? units = null,
         ITypeContractProvider? types = null,
         ISemanticModel? semantic = null,
-        string? languageVersion = null)
+        string? languageVersion = null,
+        CancellationToken cancellationToken = default)
     {
-        registry.LoadAll(projectAnalyzers);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var options = severities.OptionsOf(filePath);
         if (languageVersion is not null)
@@ -34,18 +35,25 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
             Semantic = semantic
         };
 
-        foreach (var analyzer in registry.Analyzers)
+        foreach (var analyzer in registry.AnalyzersFor(projectAnalyzers))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                analyzer.Analyze(context);
+                lock (analyzer)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    analyzer.Analyze(context);
+                }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // One failing analyzer must not hide the findings of the others, so the error is reported and skipped.
                 Console.Error.WriteLine($"Analyzer {analyzer.GetType().FullName} failed: {ex.Message}");
             }
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // A finding covered by a SuppressMessage attribute is hidden here, as it is in the build.
         return context.Findings

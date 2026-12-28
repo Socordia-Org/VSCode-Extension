@@ -10,143 +10,310 @@ namespace Socordia.LSP.Core;
 
 public class Workspace(BufferManager bufferManager)
 {
-    // The project folder of the first open document, or its own folder when it belongs to no project. The project
-    // directory holds the documents of the project, which is what macros and cross-file references are read from.
-    public string ProjectDirectory
-    {
-        get
-        {
-            var document = bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
-            if (document is null)
-                return string.Empty;
-
-            return ProjectModel.FindProjectDirectory(document)
-                   ?? new FileInfo(document).Directory?.FullName
-                   ?? string.Empty;
-        }
-    }
-
-    // The path of the first open document, used to find the project that completion belongs to.
-    public string? PrimaryDocument => bufferManager.GetBuffers().FirstOrDefault()?.Document.Name;
-
-    // The parsed documents of the workspace. Materialized so a caller can enumerate them while buffers change.
-    public IReadOnlyList<CompilationUnit> Units => bufferManager.GetBuffers().ToList();
-
-    // Bumped whenever a buffer is added, changed or removed; keys cached snapshots of the workspace.
-    public long Version => bufferManager.Version;
-
+    internal static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static readonly StringComparison PathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private readonly object _gate = new();
+    private readonly HashSet<string> _folders = new(Paths);
+    private readonly HashSet<string> _removedFolders = new(Paths);
+    private readonly HashSet<string> _implicitDocuments = new(Paths);
+    private readonly HashSet<string> _neighborhoodProjects = new(Paths);
+    private HashSet<string> _sourceRoots = new(Paths);
+    private readonly HashSet<string> _diskSources = new(Paths);
+    private long _projectVersion;
+    private bool _indexActive;
+    private ProjectModel _projects = new();
     private WorkspaceSemanticModel? _semantics;
 
-    // One semantic model per workspace, shared by every query: its compilation is reused until a buffer changes, so a
-    // completion or hover request does not compile the snapshot again.
+    public string ProjectDirectory => PrimaryDocument is { } document ? ScopeFor(document).Directory : string.Empty;
+
+    public string? PrimaryDocument => Units.FirstOrDefault()?.Document.Name;
+
+    public IReadOnlyList<CompilationUnit> Units => bufferManager.GetBuffers().ToList();
+
+    public long Version => bufferManager.Version + Interlocked.Read(ref _projectVersion);
+
     public WorkspaceSemanticModel Semantics =>
         LazyInitializer.EnsureInitialized(ref _semantics, () => new WorkspaceSemanticModel(this));
 
-    private ProjectModel? _projects;
-
-    // Projects are read once per folder, and read again only after a project file is changed by the editor.
-    public ProjectModel Projects => _projects ??= ProjectModel.Load(ProjectDirectory);
-
-    // Drops the cached projects, so the next request reads the project files again.
-    public void ReloadProjects() => _projects = null;
-
-    // The DLLs reachable from the project of the given document, including transitively referenced projects. The base
-    // library is referenced by every loose program and its modules are imported by default, so every workspace sees
-    // its units, macros, mixins and extension methods.
-    public IEnumerable<string> AssembliesFor(string documentPath)
+    public ProjectModel Projects
     {
-        var project = ProjectModel.FindProjectFile(documentPath) is null ? null : Projects.ProjectOf(documentPath);
-        List<string> assemblies = project is null ? [] : [.. Projects.ReachableAssemblies(project)];
-        var baseLibrary = SocordiaC.LooseProgram.BaseLibraryPath();
+        get { lock (_gate) return _projects; }
+    }
 
-        if (!assemblies.Any(path => string.Equals(Path.GetFileName(path), "Socordia.Base.dll",
-                StringComparison.OrdinalIgnoreCase)) && File.Exists(baseLibrary))
+    public void ReloadProjects()
+    {
+        lock (_gate)
+            RebuildIndex();
+    }
+
+    public void InitializeWorkspaceFolders(IEnumerable<string> folders) => UpdateWorkspaceFolders(folders, []);
+
+    public void AddWorkspaceFolder(string folder)
+    {
+        lock (_gate)
+        {
+            _indexActive = true;
+            UpdateWorkspaceFolders([folder], []);
+        }
+    }
+
+    public void RemoveWorkspaceFolder(string folder) => UpdateWorkspaceFolders([], [folder]);
+
+    public void UpdateWorkspaceFolders(IEnumerable<string> added, IEnumerable<string> removed)
+    {
+        lock (_gate)
+        {
+            foreach (var directory in removed.Select(NormalizePath))
+            {
+                _folders.Remove(directory);
+                _removedFolders.Add(directory);
+                _implicitDocuments.RemoveWhere(path => Contains(directory, path));
+                _neighborhoodProjects.RemoveWhere(path => Contains(directory, path));
+            }
+
+            foreach (var directory in added.Select(NormalizePath))
+            {
+                _removedFolders.RemoveWhere(removed => Contains(directory, removed));
+                _folders.Add(directory);
+            }
+
+            if (_indexActive)
+                RebuildIndex();
+        }
+    }
+
+    public void OpenFolder() => OpenFolder(PrimaryDocument);
+
+    public void OpenFolder(string? documentPath)
+    {
+        if (string.IsNullOrWhiteSpace(documentPath))
+            return;
+
+        if (Directory.Exists(documentPath))
+        {
+            AddWorkspaceFolder(documentPath);
+            return;
+        }
+
+        var fullPath = NormalizePath(documentPath);
+        lock (_gate)
+        {
+            if (!_indexActive)
+            {
+                _indexActive = true;
+                if (!_folders.Any(root => Contains(root, fullPath)))
+                    _implicitDocuments.Add(fullPath);
+                RebuildIndex();
+                return;
+            }
+
+            if (_sourceRoots.Any(root => Contains(root, fullPath)) ||
+                _removedFolders.Any(root => Contains(root, fullPath)))
+                return;
+
+            if (_implicitDocuments.Add(fullPath))
+                RebuildIndex();
+        }
+    }
+
+    public void OpenProjectNeighborhood(string? documentPath)
+    {
+        if (string.IsNullOrWhiteSpace(documentPath))
+            return;
+
+        OpenFolder(documentPath);
+        var path = NormalizePath(documentPath);
+        lock (_gate)
+        {
+            // A workspace already includes its other projects; standalone projects also discover sibling consumers.
+            if (_removedFolders.Any(root => Contains(root, path)) || _projects.ProjectOf(path) is not { } project)
+                return;
+
+            if (_folders.Any(root => Contains(root, path)))
+                return;
+
+            if (_neighborhoodProjects.Add(project))
+                RebuildIndex();
+        }
+    }
+
+    public void ReloadSourceFromDisk(DocumentUri uri) => RefreshWatchedFiles([uri]);
+
+    public bool RefreshWatchedFiles(IEnumerable<DocumentUri> uris)
+    {
+        lock (_gate)
+        {
+            if (!_indexActive)
+                return false;
+
+            var paths = uris.Where(uri => uri.Scheme == "file").Select(uri => uri.GetFileSystemPath())
+                .Where(path => !string.IsNullOrWhiteSpace(path)).Select(NormalizePath).Distinct(Paths).ToArray();
+            var projectChanged = paths.Any(path => _projects.ReferencesAssets(path) ||
+                ProjectModel.IsProjectFile(path) && !ProjectModel.IsBuildOutput(path) &&
+                (_sourceRoots.Any(root => Contains(root, path)) || _projects.ReferencesProject(path)));
+
+            if (projectChanged)
+                RebuildIndex();
+
+            var sourceChanged = false;
+            foreach (var path in paths)
+            {
+                if (!path.EndsWith(".scs", StringComparison.OrdinalIgnoreCase) || ProjectModel.IsBuildOutput(path) ||
+                    !_sourceRoots.Any(root => Contains(root, path)))
+                    continue;
+
+                RefreshSource(path);
+                sourceChanged = true;
+            }
+
+            return projectChanged || sourceChanged;
+        }
+    }
+
+    private void RebuildIndex()
+    {
+        var initialProjects = new HashSet<string>(Paths);
+        var looseRoots = new HashSet<string>(Paths);
+        foreach (var document in _implicitDocuments)
+        {
+            if (ProjectModel.FindSocordiaProjectFile(document) is { } project)
+            {
+                initialProjects.Add(project);
+            }
+            else if (Path.GetDirectoryName(document) is { } directory && !Paths.Equals(directory, Path.GetPathRoot(directory)))
+            {
+                looseRoots.Add(directory);
+            }
+        }
+
+        var neighborhood = _neighborhoodProjects
+            .Where(File.Exists).SelectMany(ProjectModel.RelatedProjectDirectories)
+            .Where(root => !_removedFolders.Any(removed => Contains(removed, root)));
+        var roots = _folders.Concat(looseRoots).Concat(neighborhood).Distinct(Paths).ToArray();
+        _projects = ProjectModel.Load(roots, initialProjects);
+        _sourceRoots = new HashSet<string>(_folders.Concat(looseRoots)
+            .Concat(_projects.SocordiaSourceDirectories), Paths);
+
+        var scanRoots = _sourceRoots.Where(root => !_sourceRoots.Any(other => !Paths.Equals(root, other) && Contains(other, root)));
+        var sources = scanRoots.SelectMany(DirectorySources).Select(file => file.FullName).ToHashSet(Paths);
+        foreach (var path in _diskSources.Except(sources, Paths).ToList())
+            RemoveDiskSource(path);
+
+        foreach (var path in sources.Except(_diskSources, Paths))
+            RefreshSource(path);
+
+        Interlocked.Increment(ref _projectVersion);
+    }
+
+    private static IEnumerable<FileInfo> DirectorySources(string directory) =>
+        Directory.Exists(directory) ? ScsFiles(new DirectoryInfo(directory)) : [];
+
+    private void RefreshSource(string path)
+    {
+        try
+        {
+            var unit = CompilationUnit.FromFile(path);
+            bufferManager.SetDiskBuffer(DocumentUri.FromFileSystemPath(path), unit);
+            _diskSources.Add(path);
+        }
+        catch (Exception)
+        {
+            // Removed, unreadable or unparseable files must not leave old declarations in the index.
+            RemoveDiskSource(path);
+        }
+    }
+
+    private void RemoveDiskSource(string path)
+    {
+        _diskSources.Remove(path);
+        bufferManager.SetDiskBuffer(DocumentUri.FromFileSystemPath(path), null);
+    }
+
+    internal DocumentScope ScopeFor(string documentPath)
+    {
+        var path = NormalizePath(documentPath);
+        lock (_gate)
+        {
+            var project = _projects.ProjectOf(path);
+            if (project is not null)
+                return new DocumentScope(Path.GetDirectoryName(project)!, project, _projects);
+
+            // Files opened without LSP initialization (and callers requesting a project's metadata directly) still
+            // get a real project context. Do not discover removed workspace folders this way.
+            if (!_sourceRoots.Any(root => Contains(root, path)) && !_removedFolders.Any(root => Contains(root, path)) &&
+                ProjectModel.FindSocordiaProjectFile(path) is { } externalProject)
+                return new DocumentScope(Path.GetDirectoryName(externalProject)!, externalProject,
+                    ProjectModel.Load([], [externalProject]));
+
+            var directory = _sourceRoots.Where(root => Contains(root, path)).MinBy(root => root.Length)
+                            ?? Path.GetDirectoryName(path) ?? string.Empty;
+            return new DocumentScope(directory, null, _projects);
+        }
+    }
+
+    private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    private static bool Contains(string folder, string path) => Paths.Equals(folder, path) ||
+        path.StartsWith(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar,
+            PathComparison);
+
+    internal readonly record struct DocumentScope(string Directory, string? Project, ProjectModel Projects)
+    {
+        public string Key => Project ?? Directory;
+    }
+
+    public IReadOnlyList<CompilationUnit> UnitsFor(string documentPath) => UnitsFor(ScopeFor(documentPath));
+
+    internal IReadOnlyList<CompilationUnit> UnitsFor(DocumentScope scope, bool includeConsumers = false)
+    {
+        if (scope.Project is not { } project)
+            return Units.Where(unit => Contains(scope.Directory, NormalizePath(unit.Document.Name)) &&
+                                       scope.Projects.ProjectOf(unit.Document.Name) is null).ToList();
+
+        var projects = scope.Projects.ReachableProjects(project).ToHashSet(Paths);
+        if (includeConsumers)
+        {
+            foreach (var candidate in scope.Projects.Projects.Keys)
+            {
+                if (scope.Projects.ReachableProjects(candidate).Contains(project, Paths))
+                    projects.Add(candidate);
+            }
+        }
+
+        return Units.Where(unit => scope.Projects.ProjectOf(unit.Document.Name) is { } owner && projects.Contains(owner))
+            .ToList();
+    }
+
+    public IReadOnlyList<CompilationUnit> ReferenceUnitsFor(string documentPath) =>
+        UnitsFor(ScopeFor(documentPath), includeConsumers: true);
+
+    public IEnumerable<string> AssembliesFor(string documentPath) => AssembliesFor(ScopeFor(documentPath));
+
+    internal static IReadOnlyList<string> AssembliesFor(DocumentScope scope)
+    {
+        List<string> assemblies = scope.Project is { } project
+            ? scope.Projects.ReachableAssemblies(project).Distinct(Paths).ToList()
+            : [];
+        var baseLibrary = SocordiaC.LooseProgram.BaseLibraryPath();
+        if (!assemblies.Any(path => StringComparer.OrdinalIgnoreCase.Equals(Path.GetFileName(path), "Socordia.Base.dll")) && File.Exists(baseLibrary))
             assemblies.Insert(0, baseLibrary);
 
         return assemblies;
     }
 
-    // The assemblies goto definition searches for a type that has no source: the project's own and the framework's
-    // reference assemblies. Completion and analyzers keep to AssembliesFor.
     public IEnumerable<string> MetadataAssembliesFor(string documentPath) =>
         AssembliesFor(documentPath).Concat(FrameworkReferences.Assembly);
 
-    // The analyzer DLLs the project of the given document lists, including those of the projects it references. Only
-    // these run as analyzers; a library that is merely referenced does not.
     public IEnumerable<string> AnalyzersFor(string documentPath)
     {
-        var project = Projects.ProjectOf(documentPath);
-        return project is null ? [] : Projects.ReachableAnalyzers(project);
+        var scope = ScopeFor(documentPath);
+        return scope.Project is { } project ? scope.Projects.ReachableAnalyzers(project).Distinct(Paths) : [];
     }
 
-    // The SocordiaLangVersion the project of the given document sets, or null when it sets none or lies outside a project.
     public string? LanguageVersionFor(string documentPath)
     {
-        var project = Projects.ProjectOf(documentPath);
-        return project is null ? null : Projects.Projects.GetValueOrDefault(project)?.LanguageVersion;
-    }
-
-    // Loads every .scs file of the project that holds the open document, so references and macros across files can
-    // be found. A document outside a project falls back to its own folder.
-    public void OpenFolder() => OpenFolder(bufferManager.GetBuffers().FirstOrDefault()?.Document.Name);
-
-    public void OpenFolder(string? documentPath)
-    {
-        if (documentPath is null) return;
-
-        var projectFile = ProjectModel.FindProjectFile(documentPath);
-        IEnumerable<string> directories = projectFile is not null
-            ? ProjectModel.ProjectDirectories(projectFile)
-            : [new FileInfo(documentPath).Directory?.FullName ?? string.Empty];
-
-        LoadDirectories(directories);
-    }
-
-    // Loads the current project, its referenced projects and the sibling projects of its solution/root, so a rename
-    // reaches references across assembly boundaries too.
-    public void OpenProjectNeighborhood(string? documentPath)
-    {
-        if (documentPath is null) return;
-
-        var projectFile = ProjectModel.FindProjectFile(documentPath);
-        if (projectFile is null)
-        {
-            OpenFolder(documentPath);
-            return;
-        }
-
-        LoadDirectories(ProjectModel.RelatedProjectDirectories(projectFile)
-            .Concat(ProjectModel.ProjectDirectories(projectFile)));
-    }
-
-    private void LoadDirectories(IEnumerable<string> directories)
-    {
-        // A document the editor already holds keeps its parsed buffer: reading it again from disk would add a
-        // second buffer with the same name but the older text, and spans would then be mapped against that text.
-        var known = bufferManager.GetBuffers().Select(unit => unit.Document.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var directory in directories.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var dir = new DirectoryInfo(directory);
-            if (!dir.Exists)
-                continue;
-
-            foreach (var file in ScsFiles(dir))
-            {
-                if (!known.Add(file.FullName))
-                    continue;
-
-                try
-                {
-                    bufferManager.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(file.FullName), CompilationUnit.FromFile(file.FullName));
-                }
-                catch (Exception)
-                {
-                    // A file the parser cannot handle yet must not stop the folder from opening.
-                    known.Remove(file.FullName);
-                }
-            }
-        }
+        var scope = ScopeFor(documentPath);
+        return scope.Project is { } project ? scope.Projects.Projects.GetValueOrDefault(project)?.LanguageVersion : null;
     }
 
     // The `.scs` files below a folder, without the ones a build wrote: `bin` and `obj` hold copies of the sources, so
@@ -219,9 +386,9 @@ public class Workspace(BufferManager bufferManager)
     public static string? NameOf(Declaration declaration) => DeclarationNames.Of(declaration);
 
     // Every top-level declaration with the given name, across all open files.
-    public IEnumerable<(CompilationUnit Unit, Declaration Declaration)> DeclarationsNamed(string name)
+    public IEnumerable<(CompilationUnit Unit, Declaration Declaration)> DeclarationsNamed(string name, string? documentPath = null)
     {
-        foreach (var unit in bufferManager.GetBuffers())
+        foreach (var unit in documentPath is null ? Units : UnitsFor(documentPath))
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {
@@ -232,9 +399,9 @@ public class Workspace(BufferManager bufferManager)
     }
 
     // Returns the spans of the names of every top-level declaration with the given name, across all open files.
-    public IEnumerable<(string Document, (int Start, int End) Span)> FindReferencesTo(string name)
+    public IEnumerable<(string Document, (int Start, int End) Span)> FindReferencesTo(string name, string? documentPath = null)
     {
-        foreach (var (unit, declaration) in DeclarationsNamed(name))
+        foreach (var (unit, declaration) in DeclarationsNamed(name, documentPath))
         {
             if (SpanOfName(unit, declaration, name) is { } span)
                 yield return (unit.Document.Name, span);
@@ -246,16 +413,16 @@ public class Workspace(BufferManager bufferManager)
     // top-level declarations of that name are used.
     // The search is lexical, so a local declaration that hides the name still counts as a use.
     public IEnumerable<(string Document, (int Start, int End) Span)> FindUsages(string name,
-        IEnumerable<(string Document, (int Start, int End) Span)>? declarations = null)
+        IEnumerable<(string Document, (int Start, int End) Span)>? declarations = null, string? documentPath = null)
     {
         if (name.Length == 0)
             yield break;
 
-        var declared = (declarations ?? FindReferencesTo(name))
-            .GroupBy(reference => reference.Document)
-            .ToDictionary(group => group.Key, group => group.Select(reference => reference.Span).ToArray());
+        var declared = (declarations ?? FindReferencesTo(name, documentPath))
+            .GroupBy(reference => reference.Document, Paths)
+            .ToDictionary(group => group.Key, group => group.Select(reference => reference.Span).ToArray(), Paths);
 
-        foreach (var unit in bufferManager.GetBuffers())
+        foreach (var unit in documentPath is null ? Units : UnitsFor(documentPath))
         {
             var text = unit.Document.Text;
             var skip = declared.GetValueOrDefault(unit.Document.Name, []);
@@ -367,6 +534,10 @@ public class Workspace(BufferManager bufferManager)
         return FindSpan(text, parameter, parameter.Name);
     }
 
+    public IEnumerable<MacroDeclaration> LibraryMacrosFor(string documentPath) => AssembliesFor(documentPath)
+        .Select(MacroSourceOf).OfType<string>().Select(CompilationUnit.FromText)
+        .SelectMany(unit => unit.Declarations.Children.OfType<MacroDeclaration>());
+
     // Macro source carried by referenced libraries, and the definitions of their mixins, so macros and mixins declared
     // in a library resolve in this document too.
     public IEnumerable<string> MacroSourcesFor(string documentPath)
@@ -387,7 +558,7 @@ public class Workspace(BufferManager bufferManager)
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, string? Source)> _macroSources =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(Paths);
 
     private string? MacroSourceOf(string assembly)
     {
@@ -435,7 +606,7 @@ public class Workspace(BufferManager bufferManager)
     // than one buffer can carry the same name and the span then belongs to the text of only one of them.
     public OmniSharp.Extensions.LanguageServer.Protocol.Models.Range RangeOf(string document, (int Start, int End) span)
     {
-        var unit = bufferManager.GetBuffers().FirstOrDefault(u => u.Document.Name == document);
+        var unit = bufferManager.GetBuffers().FirstOrDefault(u => Paths.Equals(u.Document.Name, document));
         if (unit is null)
             return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 0, 0);
 

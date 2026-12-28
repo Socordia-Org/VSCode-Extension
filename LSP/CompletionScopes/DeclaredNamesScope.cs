@@ -9,11 +9,13 @@ namespace Socordia.LSP.CompletionScopes;
 // Offers the names visible at the cursor: local bindings and parameters first, then the top-level declarations.
 // Free functions of another document are only visible when its module is imported. Macros are left out because they
 // are only called with `#`, where MacroCompletion takes over.
-public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : ContextCompletionHandler
+public class DeclaredNamesScope(Func<string, IEnumerable<CompilationUnit>> openUnits) : ContextCompletionHandler
 {
+    public DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : this(_ => openUnits()) { }
+
     private readonly object _cacheLock = new();
     private long _version = -1;
-    private IReadOnlyList<CompilationUnit> _allUnits = [];
+    private readonly Dictionary<string, IReadOnlyList<CompilationUnit>> _unitsByDocument = new(Workspace.Paths);
     private readonly Dictionary<(string Document, bool Statement), IReadOnlyList<CompletionItem>> _topLevelCache = new();
     private readonly Dictionary<string, IReadOnlyList<CompletionItem>> _typeCache = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Document, int Offset, bool Statement), IReadOnlyList<CompletionItem>> _visibleCache = new();
@@ -35,7 +37,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
             if (_version != context.Version)
             {
                 _version = context.Version;
-                _allUnits = openUnits().ToList();
+                _unitsByDocument.Clear();
                 _topLevelCache.Clear();
                 _typeCache.Clear();
                 _visibleCache.Clear();
@@ -51,13 +53,22 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         }
     }
 
+    private IReadOnlyList<CompilationUnit> UnitsFor(CompilationUnit current)
+    {
+        var name = current.Document.Name;
+        if (!_unitsByDocument.TryGetValue(name, out var units))
+            _unitsByDocument[name] = units = openUnits(name).ToList();
+
+        return units;
+    }
+
     private IEnumerable<CompletionItem> GetSpreadItems(CompletionScopeContext context)
     {
         var expected = context.Caret.ExpectedSequenceElementType;
 
         return VisibleItemsCore(context.Buffer, context.Caret.Offset, statement: false,
                 declaration => SpreadCompletion.IsSpreadSource(declaration, expected))
-            .Concat(TopLevelItemsCore(context.Buffer, _allUnits, statement: false,
+            .Concat(TopLevelItemsCore(context.Buffer, UnitsFor(context.Buffer), statement: false,
                 declaration => SpreadCompletion.IsSpreadSource(declaration, expected)))
             .DistinctBy(item => (item.Label, item.Detail))
             .ToList();
@@ -88,7 +99,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         if (_topLevelCache.TryGetValue(key, out var cached))
             return cached;
 
-        var items = TopLevelItemsCore(current, _allUnits, statement).ToList();
+        var items = TopLevelItemsCore(current, UnitsFor(current), statement).ToList();
         _topLevelCache[key] = items;
         return items;
     }
@@ -99,7 +110,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         if (_typeCache.TryGetValue(path, out var cached))
             return cached;
 
-        var items = GetTypeItemsCore(context, _allUnits).ToList();
+        var items = GetTypeItemsCore(context, UnitsFor(context.Buffer)).ToList();
         _typeCache[path] = items;
         return items;
     }
@@ -187,7 +198,7 @@ public class DeclaredNamesScope(Func<IEnumerable<CompilationUnit>> openUnits) : 
         if (current is null)
             return [];
 
-        var all = openUnits().ToList();
+        var all = openUnits(current.Document.Name).ToList();
 
         return VisibleItemsCore(current, offset, statement: false)
             .Concat(TopLevelItemsCore(current, all, statement: false))

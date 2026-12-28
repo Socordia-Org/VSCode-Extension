@@ -18,8 +18,10 @@ public class ReferencesHandlerTests
         func use() -> i32 { return triple(triple(1)); }
         """;
 
-    [Fact]
-    public async Task References_ListTheDefinitionAndItsUses()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task References_IncludeTheDeclarationOnlyWhenRequested(bool includeDeclaration)
     {
         var buffers = new BufferManager();
         var parser = new DocumentParser(buffers, _ => []);
@@ -32,14 +34,12 @@ public class ReferencesHandlerTests
                 new ReferenceParams
                 {
                     TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Path) },
-                    Position = new Position(0, 6)
+                    Position = new Position(0, 6),
+                    Context = new ReferenceContext { IncludeDeclaration = includeDeclaration }
                 },
                 CancellationToken.None);
 
         Assert.NotNull(locations);
-        Assert.Equal(3, locations!.Count());
-
-        // The definition comes first, then the two uses on the line below.
-        Assert.Equal([0, 2, 2], locations.Select(location => location.Range.Start.Line));
+        Assert.Equal(includeDeclaration ? [0, 2, 2] : [2, 2], locations.Select(location => location.Range.Start.Line));
     }
 }

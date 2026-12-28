@@ -6,12 +6,18 @@ using OmniSharp.Extensions.LanguageServer.Server;
 namespace Socordia.LSP.Core;
 
 // Copies the editor's settings into the server's settings once, when the server has initialized.
-public sealed class SettingsInitializer(AnalysisSettings settings, EditorSettings editor, FeatureSettings features, UiCulture ui)
+public sealed class SettingsInitializer(AnalysisSettings settings, EditorSettings editor, FeatureSettings features, UiCulture ui,
+    Workspace workspace)
     : IOnLanguageServerInitialized
 {
     public Task OnInitialized(ILanguageServer server, InitializeParams request, InitializeResult response,
         CancellationToken cancellationToken)
     {
+        var folders = request.WorkspaceFolders?.Where(folder => folder.Uri.Scheme == "file")
+            .Select(folder => folder.Uri.GetFileSystemPath()).ToList();
+        workspace.InitializeWorkspaceFolders(folders ??
+            (request.RootUri is { Scheme: "file" } root ? [root.GetFileSystemPath()] : []));
+
         var analysis = AnalysisSettings.FromInitializationOptions(request.InitializationOptions);
         settings.ReferencesCodeLens = analysis.ReferencesCodeLens;
         settings.TestsCodeLens = analysis.TestsCodeLens;

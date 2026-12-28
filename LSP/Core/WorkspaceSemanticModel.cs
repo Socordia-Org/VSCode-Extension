@@ -1,47 +1,51 @@
 using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Analysis;
 using Socordia.Semantics;
-using Socordia.Semantics.Library;
-using Socordia.Semantics.Symbols;
 
 namespace Socordia.LSP.Core;
 
-// The semantic model of the language server: the shared snapshot of the open documents, and symbol lookup over them.
 public sealed class WorkspaceSemanticModel(Workspace workspace) : ISemanticModel
 {
     private readonly object _gate = new();
+    private readonly Dictionary<string, SemanticCompilation> _compilations = new(Workspace.Paths);
     private long _version = -1;
-    private string? _primary;
-    private SemanticCompilation? _compilation;
 
-    // The shared semantic compilation of the current buffers. Rebuilt when a buffer changes or the primary document
-    // moves to another project, so repeated queries in one request share the work.
-    public SemanticCompilation Compilation
+    // Compatibility for callers without a document. Language-server requests use CompilationFor or ModelFor.
+    public SemanticCompilation Compilation => workspace.PrimaryDocument is { } document
+        ? CompilationFor(document) : GetCompilation(null);
+
+    public SemanticCompilation CompilationFor(string documentPath) => GetCompilation(documentPath);
+
+    private SemanticCompilation GetCompilation(string? path)
     {
-        get
+        lock (_gate)
         {
             var version = workspace.Version;
-            var primary = workspace.PrimaryDocument ?? string.Empty;
-
-            lock (_gate)
+            if (version != _version)
             {
-                if (_compilation is not null && _version == version && _primary == primary)
-                    return _compilation;
-
-                var units = workspace.Units;
-                _compilation = new SemanticCompilation(units,
-                    primary.Length == 0 ? [] : workspace.AssembliesFor(primary),
-                    SocordiaC.LooseProgram.BaseLibraryPath());
+                _compilations.Clear();
                 _version = version;
-                _primary = primary;
-                return _compilation;
             }
+
+            var scope = path is null ? (Workspace.DocumentScope?)null : workspace.ScopeFor(path);
+            var key = scope?.Key ?? string.Empty;
+            if (_compilations.TryGetValue(key, out var compilation))
+                return compilation;
+
+            compilation = new SemanticCompilation(
+                scope is { } value ? workspace.UnitsFor(value) : workspace.Units,
+                scope is { } referenceScope ? Workspace.AssembliesFor(referenceScope) : [],
+                SocordiaC.LooseProgram.BaseLibraryPath());
+            _compilations[key] = compilation;
+            return compilation;
         }
     }
 
     public SemanticModel ModelFor(CompilationUnit unit, IReadOnlyList<AstNode>? matchings = null, int offset = 0,
         CancellationToken cancellationToken = default) =>
-        Compilation.GetModel(unit, matchings, offset, cancellationToken);
+        CompilationFor(unit.Document.Name).GetModel(unit, matchings, offset, cancellationToken);
+
+    public ISemanticModel ForDocument(string documentPath) => new ScopedModel(workspace, documentPath);
 
     public IEnumerable<(string Document, (int Start, int End) Span)> FindDeclarations(string name) =>
         workspace.FindReferencesTo(name);
@@ -49,6 +53,17 @@ public sealed class WorkspaceSemanticModel(Workspace workspace) : ISemanticModel
     public IEnumerable<(string Document, (int Start, int End) Span)> FindUsages(string name) =>
         workspace.FindUsages(name);
 
-    public string? TypeDisplayOf(CompilationUnit unit, AstNode node) =>
-        ModelFor(unit).GetTypeInfo(node).Display;
+    public string? TypeDisplayOf(CompilationUnit unit, AstNode node) => ModelFor(unit).GetTypeInfo(node).Display;
+
+    private sealed class ScopedModel(Workspace workspace, string documentPath) : ISemanticModel
+    {
+        public IEnumerable<(string Document, (int Start, int End) Span)> FindDeclarations(string name) =>
+            workspace.FindReferencesTo(name, documentPath);
+
+        public IEnumerable<(string Document, (int Start, int End) Span)> FindUsages(string name) =>
+            workspace.FindUsages(name, documentPath: documentPath);
+
+        public string? TypeDisplayOf(CompilationUnit unit, AstNode node) =>
+            workspace.Semantics.ModelFor(unit).GetTypeInfo(node).Display;
+    }
 }

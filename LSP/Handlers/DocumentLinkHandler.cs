@@ -25,7 +25,7 @@ public class DocumentLinkHandler(BufferManager bufferManager, Workspace workspac
             return Task.FromResult<DocumentLinkContainer?>(null);
 
         var document = buffer.Document.Name;
-        var modules = TargetsOf(bufferManager.GetBuffers());
+        var modules = TargetsOf(workspace.UnitsFor(document));
 
         var links = new List<DocumentLink>();
         foreach (var statement in buffer.Declarations.Children.OfType<ImportStatement>())

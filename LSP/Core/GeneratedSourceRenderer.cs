@@ -56,7 +56,7 @@ public static class GeneratedSourceRenderer
             text = File.ReadAllText(document);
         }
 
-        var (_, mixins) = new DocumentParser(bufferManager, workspace.MacroSourcesFor)
+        var (_, mixins) = new DocumentParser(bufferManager, workspace.MacroSourcesFor, workspace.UnitsFor)
             .ParseWithExpansion(document, text);
 
         var sources = mixins.GeneratedSources.Where(source => source.Target == target).ToList();

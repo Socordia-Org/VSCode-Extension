@@ -13,7 +13,8 @@ public class SettingsInitializerTests
     private static FeatureSettings Initialize(ClientCapabilities capabilities)
     {
         var features = new FeatureSettings();
-        var initializer = new SettingsInitializer(new AnalysisSettings(), new EditorSettings(), features, new UiCulture());
+        var initializer = new SettingsInitializer(new AnalysisSettings(), new EditorSettings(), features,
+            new UiCulture(), new Workspace(new BufferManager()));
         var request = new InitializeParams { Capabilities = capabilities };
 
         initializer.OnInitialized(null!, request, new InitializeResult(), CancellationToken.None).GetAwaiter().GetResult();

@@ -10,16 +10,13 @@ namespace Socordia.LSP.Handlers;
 // so both paths show the same problems.
 public class PullDiagnosticsHandler(DiagnosticsSource source, FeatureSettings features) : DocumentDiagnosticHandlerBase
 {
-    public override Task<RelatedDocumentDiagnosticReport> Handle(DocumentDiagnosticParams request, CancellationToken cancellationToken)
+    public override async Task<RelatedDocumentDiagnosticReport> Handle(DocumentDiagnosticParams request, CancellationToken cancellationToken)
     {
         var items = features.PullDiagnostics
-            ? source.DiagnosticsFor(request.TextDocument.Uri)
+            ? await source.DiagnosticsForAsync(request.TextDocument.Uri, cancellationToken)
             : [];
 
-        return Task.FromResult<RelatedDocumentDiagnosticReport>(new RelatedFullDocumentDiagnosticReport
-        {
-            Items = new Container<Diagnostic>(items)
-        });
+        return new RelatedFullDocumentDiagnosticReport { Items = new Container<Diagnostic>(items) };
     }
 
     protected override DiagnosticsRegistrationOptions CreateRegistrationOptions(DiagnosticClientCapabilities capability,

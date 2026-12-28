@@ -1,16 +1,19 @@
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace Socordia.LSP.Core;
 
-// Reads the project files in the open folder and works out which DLLs each one references, so the workspace
-// knows the libraries that its documents can use. Only the project file is parsed; no MSBuild evaluation runs.
+// Reads project files and the restore graph so the workspace knows the available libraries without running MSBuild.
 public sealed class ProjectModel
 {
-    private static readonly string DefaultNuGetRoot = Path.Combine(
+    private static string DefaultNuGetRoot => Environment.GetEnvironmentVariable("NUGET_PACKAGES") ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+    private static readonly StringComparer Paths = Workspace.Paths;
+    private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
     private readonly string _nuGetRoot;
-    private readonly Dictionary<string, ProjectInfo> _projects = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ProjectInfo> _projects = new(Paths);
+    private readonly Dictionary<string, string> _ownerByDirectory = new(Paths);
 
     public ProjectModel() : this(DefaultNuGetRoot)
     {
@@ -20,46 +23,95 @@ public sealed class ProjectModel
 
     public IReadOnlyDictionary<string, ProjectInfo> Projects => _projects;
 
-    // Loads every project file below the folder. Build outputs and the nested obj/bin folders are skipped.
     public static ProjectModel Load(string folder) => Load(folder, null);
 
-    // nuGetRoot overrides the package cache, so tests can point at a temporary cache.
-    public static ProjectModel Load(string folder, string? nuGetRoot)
+    public static ProjectModel Load(string folder, string? nuGetRoot) => Load([folder], [], nuGetRoot);
+
+    internal static ProjectModel Load(IEnumerable<string> folders, IEnumerable<string> initialProjects,
+        string? nuGetRoot = null)
     {
         var model = new ProjectModel(nuGetRoot ?? DefaultNuGetRoot);
-        if (!Directory.Exists(folder))
-            return model;
+        var files = new Queue<string>(initialProjects);
+        var scannedDirectories = new HashSet<string>(Paths);
+        foreach (var folder in folders)
+            foreach (var file in ProjectFiles(folder, scannedDirectories))
+                files.Enqueue(file);
 
-        // Junctions and symlinks are not followed, and node_modules is skipped. A link back into the folder would
-        // otherwise make the walk recurse until the path becomes too long.
-        var options = new EnumerationOptions
+        var visited = new HashSet<string>(Paths);
+
+        while (files.TryDequeue(out var file))
         {
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-            IgnoreInaccessible = true,
-        };
-
-        foreach (var file in Directory.EnumerateFiles(folder, "*.*proj", options))
-        {
-            if (IsBuildOutput(file))
-                continue;
-
-            if (!file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) &&
-                !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            var path = Path.GetFullPath(file);
+            if (!visited.Add(path))
                 continue;
 
             try
             {
-                model._projects[Path.GetFullPath(file)] = ReadProject(Path.GetFullPath(file), model._nuGetRoot);
+                var info = ReadProject(path, model._nuGetRoot);
+                model._projects.Add(path, info);
+                foreach (var reference in info.ProjectReferences.Where(IsProjectFile))
+                    files.Enqueue(reference);
+
+                // A referenced or standalone project may have a nested project with its own source scope.
+                if (IsSocordiaProject(path))
+                {
+                    var directory = Path.GetDirectoryName(path)!;
+                    if (!model._ownerByDirectory.TryGetValue(directory, out var owner) || Paths.Compare(path, owner) < 0)
+                        model._ownerByDirectory[directory] = path;
+
+                    foreach (var nested in ProjectFiles(directory, scannedDirectories))
+                        files.Enqueue(nested);
+                }
             }
-            catch (Exception exception) when (exception is System.Xml.XmlException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is System.Xml.XmlException or IOException or UnauthorizedAccessException or ArgumentException)
             {
-                // A project file that cannot be read is skipped, so one broken file does not hide the others.
+                // A bad project must not hide neighboring projects.
             }
         }
 
         return model;
     }
+
+    private static IEnumerable<string> ProjectFiles(string root, HashSet<string> scannedDirectories)
+    {
+        if (!Directory.Exists(root) || IsBuildOutput(root))
+            yield break;
+
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.TryPop(out var directory))
+        {
+            if (!scannedDirectories.Add(directory))
+                continue;
+
+            string[] files;
+            DirectoryInfo[] folders;
+            try
+            {
+                files = Directory.GetFiles(directory, "*.*proj");
+                folders = new DirectoryInfo(directory).GetDirectories();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var file in files.Where(IsProjectFile).Order(Paths))
+                yield return file;
+
+            foreach (var folder in folders)
+            {
+                if (!folder.Attributes.HasFlag(FileAttributes.ReparsePoint) && !IsBuildOutput(folder.FullName))
+                    pending.Push(folder.FullName);
+            }
+        }
+    }
+
+    internal bool ReferencesProject(string path) => _projects.Values.Any(project => project.ProjectReferences.Contains(path, Paths));
+
+    internal bool ReferencesAssets(string path) => _projects.Values.Any(project => Paths.Equals(path, project.AssetsFile));
+
+    internal IEnumerable<string> SocordiaSourceDirectories => _ownerByDirectory.Keys;
 
     // True for the folders a build writes: their files are copies of the sources, so the editor must not read them
     // as documents of their own. A name that merely contains `bin` or `obj` stays a source folder.
@@ -76,7 +128,12 @@ public sealed class ProjectModel
     }
 
     // The project file nearest to a document, or null when the document belongs to no project.
-    public static string? FindProjectFile(string documentPath)
+    public static string? FindProjectFile(string documentPath) => FindProjectFile(documentPath,
+        socordiaOnly: documentPath.EndsWith(".scs", StringComparison.OrdinalIgnoreCase));
+
+    internal static string? FindSocordiaProjectFile(string documentPath) => FindProjectFile(documentPath, socordiaOnly: true);
+
+    private static string? FindProjectFile(string documentPath, bool socordiaOnly)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
 
@@ -85,7 +142,9 @@ public sealed class ProjectModel
         {
             try
             {
-                var project = Directory.EnumerateFiles(directory, "*.*proj").FirstOrDefault(IsProjectFile);
+                var project = Directory.EnumerateFiles(directory, "*.*proj").Where(file => IsProjectFile(file) &&
+                    (!socordiaOnly || IsSocordiaProject(file)))
+                    .OrderByDescending(IsSocordiaProject).ThenBy(file => file, Paths).FirstOrDefault();
                 if (project is not null)
                     return Path.GetFullPath(project);
             }
@@ -106,7 +165,7 @@ public sealed class ProjectModel
     // The directories of a project and of the Socordia projects it references, so their sources can be loaded too.
     public static IEnumerable<string> ProjectDirectories(string projectFile)
     {
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(Paths);
         var pending = new Stack<string>();
         pending.Push(Path.GetFullPath(projectFile));
 
@@ -189,7 +248,7 @@ public sealed class ProjectModel
             yield break;
         }
 
-        foreach (var project in projects.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var project in projects.Distinct(Paths))
             foreach (var directory in ProjectDirectories(project))
                 yield return directory;
     }
@@ -213,50 +272,52 @@ public sealed class ProjectModel
         return null;
     }
 
-    private static bool IsProjectFile(string file) =>
-        file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase) ||
+    internal static bool IsProjectFile(string file) => IsSocordiaProject(file) ||
         file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
 
-    // All DLL paths a project can reach, including those of the projects it references, transitively.
-    public IEnumerable<string> ReachableAssemblies(string projectPath)
+    private static bool IsSocordiaProject(string file) => file.EndsWith(".scsproj", StringComparison.OrdinalIgnoreCase);
+
+    // All referenced projects, including the project itself, with cycle detection.
+    internal IEnumerable<string> ReachableProjects(string projectPath)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(Paths);
         var stack = new Stack<string>();
         stack.Push(Path.GetFullPath(projectPath));
 
-        while (stack.Count > 0)
+        while (stack.TryPop(out var current))
         {
-            var current = stack.Pop();
             if (!seen.Add(current) || !_projects.TryGetValue(current, out var info))
                 continue;
 
-            foreach (var dll in info.AssemblyPaths)
-                yield return dll;
-
+            yield return current;
             foreach (var reference in info.ProjectReferences)
                 stack.Push(reference);
         }
     }
 
-    // The analyzer DLLs listed by a project and by the projects it references, transitively. Only these run as
-    // analyzers, so a library that is merely referenced cannot add diagnostics.
-    public IEnumerable<string> ReachableAnalyzers(string projectPath)
+    public IEnumerable<string> ReachableAssemblies(string projectPath) => ReachableAssets(projectPath,
+        project => project.DirectAssemblies, project => project.PackageAssemblies);
+
+    public IEnumerable<string> ReachableAnalyzers(string projectPath) => ReachableAssets(projectPath,
+        project => project.DirectAnalyzers, project => project.PackageAnalyzers);
+
+    private IEnumerable<string> ReachableAssets(string projectPath, Func<ProjectInfo, IReadOnlyList<string>> direct,
+        Func<ProjectInfo, IReadOnlyList<string>> packages)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var stack = new Stack<string>();
-        stack.Push(Path.GetFullPath(projectPath));
-
-        while (stack.Count > 0)
+        var root = Path.GetFullPath(projectPath);
+        var resolved = _projects.GetValueOrDefault(root)?.HasResolvedPackages == true;
+        foreach (var project in ReachableProjects(root))
         {
-            var current = stack.Pop();
-            if (!seen.Add(current) || !_projects.TryGetValue(current, out var info))
-                continue;
+            var info = _projects[project];
+            foreach (var path in direct(info))
+                yield return path;
 
-            foreach (var analyzer in info.AnalyzerPaths)
-                yield return analyzer;
-
-            foreach (var reference in info.ProjectReferences)
-                stack.Push(reference);
+            // An assets target already describes the root's transitive NuGet graph, including any version overrides.
+            if (!resolved || Paths.Equals(project, root))
+            {
+                foreach (var path in packages(info))
+                    yield return path;
+            }
         }
     }
 
@@ -265,14 +326,10 @@ public sealed class ProjectModel
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(documentPath));
 
-        // Compared like the dictionary that holds the projects: the editor can report a path in another casing than
-        // the folder scan did, and both still name the same directory.
         while (directory is not null)
         {
-            var match = _projects.Keys.FirstOrDefault(p =>
-                string.Equals(Path.GetDirectoryName(p), directory, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-                return match;
+            if (_ownerByDirectory.TryGetValue(directory, out var project))
+                return project;
 
             directory = Path.GetDirectoryName(directory);
         }
@@ -288,6 +345,9 @@ public sealed class ProjectModel
         var assemblies = new List<string>();
         var projectReferences = new List<string>();
         var analyzers = new List<string>();
+        var packages = new List<(string Name, string? Version)>();
+        var targetFramework = ProjectProperty(document, "TargetFramework") ??
+                              ProjectProperty(document, "TargetFrameworks")?.Split(';', StringSplitOptions.TrimEntries)[0];
         string? languageVersion = null;
 
         foreach (var element in document.Descendants())
@@ -302,23 +362,20 @@ public sealed class ProjectModel
                 case "SocordiaAnalyzer":
                     var analyzer = element.Attribute("Include")?.Value;
                     if (analyzer is not null)
-                        analyzers.Add(Path.GetFullPath(Path.Combine(directory, analyzer)));
+                        analyzers.Add(ResolvePath(directory, analyzer));
                     break;
 
                 case "ProjectReference":
                     var referenced = element.Attribute("Include")?.Value;
                     if (referenced is not null)
-                        projectReferences.Add(Path.GetFullPath(Path.Combine(directory, referenced)));
+                        projectReferences.Add(ResolvePath(directory, referenced));
                     break;
 
                 case "PackageReference":
                     var package = element.Attribute("Include")?.Value;
-                    var version = element.Attribute("Version")?.Value ?? element.Element("Version")?.Value;
+                    var version = element.Attribute("Version")?.Value ?? element.Element(element.Name.Namespace + "Version")?.Value;
                     if (package is not null)
-                    {
-                        assemblies.AddRange(PackageAssemblies(package, version, nuGetRoot));
-                        analyzers.AddRange(PackageAnalyzers(package, version, nuGetRoot));
-                    }
+                        packages.Add((package, version));
                     break;
 
                 case "Reference":
@@ -326,7 +383,7 @@ public sealed class ProjectModel
                                ?? element.Element("HintPath")?.Value;
                     if (hint is not null)
                     {
-                        var resolved = ExpandHint(hint, directory);
+                        var resolved = ExpandHint(hint, directory, nuGetRoot);
                         if (File.Exists(resolved))
                             assemblies.Add(resolved);
                     }
@@ -334,12 +391,128 @@ public sealed class ProjectModel
             }
         }
 
-        return new ProjectInfo(assemblies, projectReferences, analyzers, languageVersion);
+        var assetsFile = AssetsPath(document, directory);
+        var assets = ReadAssets(assetsFile, targetFramework);
+        var packageAssemblies = assets?.Assemblies ?? packages
+            .SelectMany(package => PackageAssemblies(package.Name, package.Version, nuGetRoot, targetFramework)).ToList();
+        var packageAnalyzers = assets?.Analyzers ?? packages
+            .SelectMany(package => PackageAnalyzers(package.Name, package.Version, nuGetRoot)).ToList();
+        return new ProjectInfo(assemblies.Concat(packageAssemblies).ToList(), projectReferences,
+            analyzers.Concat(packageAnalyzers).ToList(), languageVersion)
+        {
+            DirectAssemblies = assemblies,
+            DirectAnalyzers = analyzers,
+            PackageAssemblies = packageAssemblies,
+            PackageAnalyzers = packageAnalyzers,
+            HasResolvedPackages = assets is not null,
+            AssetsFile = assetsFile
+        };
+    }
+
+    private static string? ProjectProperty(XDocument document, string name) => document.Descendants()
+        .FirstOrDefault(element => element.Name.LocalName == name && !string.IsNullOrWhiteSpace(element.Value))?.Value.Trim();
+
+    private static string AssetsPath(XDocument document, string directory)
+    {
+        var explicitPath = ProjectProperty(document, "ProjectAssetsFile");
+        if (explicitPath is not null && !explicitPath.Contains("$(", StringComparison.Ordinal))
+            return ResolvePath(directory, explicitPath);
+
+        var intermediate = ProjectProperty(document, "MSBuildProjectExtensionsPath") ??
+                           ProjectProperty(document, "BaseIntermediateOutputPath") ?? "obj";
+        return Path.Combine(ResolvePath(directory, intermediate.Contains("$(", StringComparison.Ordinal) ? "obj" : intermediate),
+            "project.assets.json");
+    }
+
+    private sealed record PackageAssets(IReadOnlyList<string> Assemblies, IReadOnlyList<string> Analyzers);
+
+    private static PackageAssets? ReadAssets(string path, string? framework)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var document = JsonDocument.Parse(file);
+            var root = document.RootElement;
+            var targets = Properties(root, "targets").ToArray();
+            var aliases = root.TryGetProperty("project", out var project) ? Properties(project, "frameworks").ToArray() : [];
+            var alias = aliases.Where(item => Names.Equals(StringProperty(item.Value, "targetAlias"), framework))
+                .Select(item => item.Name).FirstOrDefault();
+            var target = targets.Where(item => Names.Equals(item.Name, framework) || Names.Equals(item.Name, alias))
+                .Select(item => item.Value).FirstOrDefault();
+            if (target.ValueKind == JsonValueKind.Undefined && framework is null)
+                target = targets.Where(item => !item.Name.Contains('/')).Select(item => item.Value).FirstOrDefault();
+            if (target.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("libraries", out var libraryIndex) || libraryIndex.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("packageFolders", out var packageFolders) || packageFolders.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var libraries = libraryIndex.EnumerateObject().ToDictionary(library => library.Name, library => library.Value, Names);
+            var folders = packageFolders.EnumerateObject().Select(folder => folder.Name).ToArray();
+            var assemblies = new List<string>();
+            var analyzers = new List<string>();
+            foreach (var dependency in target.EnumerateObject())
+            {
+                if (!libraries.TryGetValue(dependency.Name, out var library) ||
+                    !Names.Equals(StringProperty(library, "type"), "package") ||
+                    StringProperty(library, "path") is not { } relative)
+                    continue;
+
+                var package = folders.Select(folder => PathUnder(folder, relative))
+                    .FirstOrDefault(folder => folder is not null && Directory.Exists(folder));
+                if (package is null)
+                    continue;
+
+                foreach (var asset in Properties(dependency.Value, "compile"))
+                    AddDll(assemblies, package, asset.Name);
+
+                if (library.TryGetProperty("files", out var files) && files.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var fileEntry in files.EnumerateArray())
+                    {
+                        if (fileEntry.ValueKind == JsonValueKind.String && fileEntry.GetString() is { } entry &&
+                            entry.StartsWith("analyzers/socordia/", StringComparison.OrdinalIgnoreCase))
+                            AddDll(analyzers, package, entry);
+                    }
+                }
+            }
+
+            return new PackageAssets(assemblies, analyzers);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<JsonProperty> Properties(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) &&
+        child.ValueKind == JsonValueKind.Object ? child.EnumerateObject() : [];
+
+    private static string? StringProperty(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? PathUnder(string root, string relative)
+    {
+        if (Path.IsPathRooted(relative))
+            return null;
+
+        root = Path.GetFullPath(root);
+        var full = Path.GetFullPath(Path.Combine(root, relative));
+        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return full.StartsWith(prefix, Workspace.PathComparison) ? full : null;
+    }
+
+    private static void AddDll(List<string> paths, string root, string relative)
+    {
+        if (relative.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+            PathUnder(root, relative) is { } full && File.Exists(full))
+            paths.Add(full);
     }
 
     // Finds the DLLs of a NuGet package in the local cache. The requested version is used when present,
     // otherwise the newest cached version.
-    private static IEnumerable<string> PackageAssemblies(string package, string? version, string nuGetRoot)
+    private static IEnumerable<string> PackageAssemblies(string package, string? version, string nuGetRoot, string? framework)
     {
         if (PackageVersionDirectory(package, version, nuGetRoot) is not { } versionDir)
             yield break;
@@ -348,7 +521,9 @@ public sealed class ProjectModel
         if (!Directory.Exists(libDir))
             yield break;
 
-        var targetDir = Directory.GetDirectories(libDir).OrderByDescending(d => d).FirstOrDefault();
+        var targets = Directory.GetDirectories(libDir);
+        var targetDir = targets.FirstOrDefault(d => Names.Equals(Path.GetFileName(d), framework))
+                        ?? targets.OrderByDescending(d => d, Paths).FirstOrDefault();
         if (targetDir is null)
             yield break;
 
@@ -382,11 +557,14 @@ public sealed class ProjectModel
     }
 
     // Expands $(NuGetPackageRoot) and resolves relative hint paths against the project folder.
-    private static string ExpandHint(string hint, string directory)
+    private static string ExpandHint(string hint, string directory, string nuGetRoot)
     {
-        var expanded = hint.Replace("$(NuGetPackageRoot)", DefaultNuGetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        return Path.GetFullPath(Path.Combine(directory, expanded));
+        var expanded = hint.Replace("$(NuGetPackageRoot)", nuGetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return ResolvePath(directory, expanded);
     }
+
+    private static string ResolvePath(string directory, string path) =>
+        Path.GetFullPath(Path.Combine(directory, path.Replace('\\', Path.DirectorySeparatorChar)));
 }
 
 // LanguageVersion is the value of SocordiaLangVersion, or null when the project does not set one.
@@ -394,4 +572,12 @@ public sealed record ProjectInfo(
     IReadOnlyList<string> AssemblyPaths,
     IReadOnlyList<string> ProjectReferences,
     IReadOnlyList<string> AnalyzerPaths,
-    string? LanguageVersion = null);
+    string? LanguageVersion = null)
+{
+    internal IReadOnlyList<string> DirectAssemblies { get; init; } = AssemblyPaths;
+    internal IReadOnlyList<string> DirectAnalyzers { get; init; } = AnalyzerPaths;
+    internal IReadOnlyList<string> PackageAssemblies { get; init; } = [];
+    internal IReadOnlyList<string> PackageAnalyzers { get; init; } = [];
+    internal bool HasResolvedPackages { get; init; }
+    internal string? AssetsFile { get; init; }
+}

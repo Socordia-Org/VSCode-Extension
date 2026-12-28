@@ -18,8 +18,9 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
         if (!features.TypeHierarchy)
             return Task.FromResult<Container<TypeHierarchyItem>?>(null);
 
-        var identifier = workspace.GetIdentifierAt(request.TextDocument.Uri, request.Position);
-        if (identifier is null || DeclarationOf(identifier) is not { } declaration)
+        var uri = request.TextDocument.Uri;
+        var identifier = workspace.GetIdentifierAt(uri, request.Position);
+        if (identifier is null || DeclarationOf(identifier, uri.GetFileSystemPath()) is not { } declaration)
             return Task.FromResult<Container<TypeHierarchyItem>?>(null);
 
         return Task.FromResult<Container<TypeHierarchyItem>?>(new Container<TypeHierarchyItem>(Item(declaration.Unit, declaration.Declaration, workspace)));
@@ -31,9 +32,10 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
             return Task.FromResult<Container<TypeHierarchyItem>?>(null);
 
         var items = new List<TypeHierarchyItem>();
-        foreach (var mixin in IncludesOf(request.Item.Name))
+        var path = request.Item.Uri.GetFileSystemPath();
+        foreach (var mixin in IncludesOf(request.Item.Name, request.Item.Uri))
         {
-            if (DeclarationOf(mixin) is { } target)
+            if (DeclarationOf(mixin, path) is { } target)
                 items.Add(Item(target.Unit, target.Declaration, workspace));
         }
 
@@ -46,7 +48,7 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
             return Task.FromResult<Container<TypeHierarchyItem>?>(null);
 
         var items = new List<TypeHierarchyItem>();
-        foreach (var unit in bufferManager.GetBuffers())
+        foreach (var unit in workspace.ReferenceUnitsFor(request.Item.Uri.GetFileSystemPath()))
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {
@@ -58,9 +60,9 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
         return Task.FromResult<Container<TypeHierarchyItem>?>(new Container<TypeHierarchyItem>(items));
     }
 
-    private (CompilationUnit Unit, Declaration Declaration)? DeclarationOf(string name)
+    private (CompilationUnit Unit, Declaration Declaration)? DeclarationOf(string name, string path)
     {
-        foreach (var unit in bufferManager.GetBuffers())
+        foreach (var unit in workspace.UnitsFor(path).OrderByDescending(unit => Workspace.Paths.Equals(unit.Document.Name, path)))
         {
             foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
             {
@@ -72,20 +74,9 @@ public class TypeHierarchyHandler(BufferManager bufferManager, Workspace workspa
         return null;
     }
 
-    private IEnumerable<string> IncludesOf(string name)
-    {
-        foreach (var unit in bufferManager.GetBuffers())
-        {
-            foreach (var declaration in unit.Declarations.Children.OfType<Declaration>())
-            {
-                if (NameOf(declaration) != name)
-                    continue;
-
-                foreach (var reference in IncludesOfDeclaration(declaration))
-                    yield return reference;
-            }
-        }
-    }
+    private IEnumerable<string> IncludesOf(string name, DocumentUri uri) =>
+        bufferManager.GetBuffer(uri)?.Declarations.Children.OfType<Declaration>()
+            .Where(declaration => NameOf(declaration) == name).SelectMany(IncludesOfDeclaration) ?? [];
 
     private static bool IncludesName(Declaration declaration, string name) =>
         IncludesOfDeclaration(declaration).Contains(name);

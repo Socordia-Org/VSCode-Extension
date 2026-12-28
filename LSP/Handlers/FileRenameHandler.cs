@@ -1,10 +1,8 @@
-using MediatR;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
-using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -12,7 +10,7 @@ namespace Socordia.LSP.Handlers;
 
 // Keeps the imports right when a document is renamed: the module named by the old file name is replaced by the new one in
 // every import line of the open documents.
-public class FileRenameHandler(BufferManager bufferManager, FeatureSettings features) : WillRenameFilesHandlerBase
+public class FileRenameHandler(Workspace workspace, FeatureSettings features) : WillRenameFilesHandlerBase
 {
     public override Task<WorkspaceEdit?> Handle(WillRenameFilesParams request, CancellationToken cancellationToken)
     {
@@ -27,7 +25,7 @@ public class FileRenameHandler(BufferManager bufferManager, FeatureSettings feat
             if (oldModule is null || newModule is null || oldModule == newModule)
                 continue;
 
-            foreach (var unit in bufferManager.GetBuffers())
+            foreach (var unit in workspace.ReferenceUnitsFor(DocumentUri.From(rename.OldUri).GetFileSystemPath()))
             {
                 var edits = ImportEdits(unit, oldModule, newModule).ToList();
                 if (edits.Count > 0)

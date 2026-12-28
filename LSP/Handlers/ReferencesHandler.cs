@@ -1,4 +1,3 @@
-using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -11,25 +10,13 @@ public class ReferencesHandler(BufferManager bufferManager, Workspace workspace)
     public override Task<LocationContainer?> Handle(ReferenceParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
-        var buffer = bufferManager.GetBuffer(uri);
-        var identifier = workspace.GetIdentifierAt(uri, request.Position);
-
-        if (buffer is null || identifier is null)
+        var finder = new SymbolReferences(workspace, cancellationToken, bufferManager);
+        if (bufferManager.IsVirtual(uri) || bufferManager.GetBuffer(uri) is not { } buffer
+            || finder.At(buffer, request.Position) is not { } selected)
             return Task.FromResult<LocationContainer?>(null);
 
-        // The definition and its uses, which is what the reference count above the declaration counts.
-        (string Document, (int Start, int End) Span)[] definitions = [.. workspace.FindReferencesTo(identifier)];
-
-        Location[] locations =
-        [
-            .. definitions.Concat(workspace.FindUsages(identifier, definitions))
-                .Select(match => new Location
-                {
-                    Uri = DocumentUri.FromFileSystemPath(match.Document),
-                    Range = workspace.RangeOf(match.Document, match.Span)
-                })
-        ];
-
+        var locations = finder.Find(selected.Target, request.Context?.IncludeDeclaration == true)
+            .Select(match => match.ToLocation(workspace));
         return Task.FromResult<LocationContainer?>(new LocationContainer(locations));
     }
 

@@ -1,3 +1,7 @@
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Socordia.LSP.Analysis;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
 using Xunit;
 
@@ -8,7 +12,7 @@ namespace Socordia.LSP.Tests;
 public sealed class WorkspaceFolderTests : IDisposable
 {
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "lsp_folder_" + Guid.NewGuid().ToString("N"));
+        Path.Combine(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "lsp_folder_" + Guid.NewGuid().ToString("N"));
 
     public WorkspaceFolderTests() => Directory.CreateDirectory(_root);
 
@@ -48,6 +52,120 @@ public sealed class WorkspaceFolderTests : IDisposable
         new Workspace(buffers).OpenFolder(document);
 
         Assert.Equal(["app.scs", "other.scs"], Names(buffers));
+    }
+
+    [Fact]
+    public void CompilationAndReferencesUseTheRequestingProject()
+    {
+        var app = Write(Path.Combine("app", "main.scs"));
+        var library = Write(Path.Combine("lib", "library.scs"));
+        var unrelated = Write(Path.Combine("other", "other.scs"));
+        var loose = Write(Path.Combine("loose", "loose.scs"));
+        File.WriteAllText(Path.ChangeExtension(app, ".scsproj"),
+            """<Project><ItemGroup><ProjectReference Include="../lib/lib.scsproj" /></ItemGroup></Project>""");
+        File.WriteAllText(Path.Combine(_root, "lib", "lib.scsproj"), "<Project />");
+        File.WriteAllText(Path.ChangeExtension(unrelated, ".scsproj"), "<Project />");
+
+        var workspace = new Workspace(new BufferManager());
+        workspace.AddWorkspaceFolder(_root);
+
+        var compilation = workspace.Semantics.CompilationFor(app);
+        Assert.Same(compilation, workspace.Semantics.CompilationFor(app));
+        Assert.NotSame(compilation, workspace.Semantics.CompilationFor(unrelated));
+        Assert.Equal(new[] { app, library }.Order(), compilation.Units.Select(unit => unit.Document.Name).Order());
+        Assert.Equal(new[] { app, library }.Order(), workspace.ReferenceUnitsFor(library).Select(unit => unit.Document.Name).Order());
+        Assert.Equal(loose, Assert.Single(workspace.UnitsFor(loose)).Document.Name);
+        Assert.Equal(2, workspace.Semantics.ForDocument(app).FindDeclarations("Pipe").Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitialWorkspaceFoldersAreIndexedWhenTheFirstSourceOpens(bool legacyRootUri)
+    {
+        var main = Write(Path.Combine("app", "main.scs"));
+        var other = Write(Path.Combine("other", "other.scs"));
+        var buffers = new BufferManager();
+        var workspace = new Workspace(buffers);
+        var root = DocumentUri.FromFileSystemPath(_root);
+        var request = legacyRootUri ? new InitializeParams { RootUri = root } : new InitializeParams
+        {
+            WorkspaceFolders = new Container<WorkspaceFolder>(new WorkspaceFolder { Uri = root, Name = "test" })
+        };
+        var initializer = new SettingsInitializer(new AnalysisSettings(), new EditorSettings(), new FeatureSettings(),
+            new UiCulture(), workspace);
+        await initializer.OnInitialized(null!, request, new InitializeResult(), CancellationToken.None);
+        Assert.Empty(workspace.Units);
+
+        workspace.OpenFolder(main);
+
+        Assert.NotNull(buffers.GetBuffer(DocumentUri.FromFileSystemPath(main)));
+        Assert.NotNull(buffers.GetBuffer(DocumentUri.FromFileSystemPath(other)));
+    }
+
+    [Fact]
+    public void WatchedSourcesRefreshDiskWithoutReplacingAnEditorOverlay()
+    {
+        var first = Write("first.scs");
+        var firstUri = DocumentUri.FromFileSystemPath(first);
+        var buffers = new BufferManager();
+        var workspace = new Workspace(buffers);
+        workspace.AddWorkspaceFolder(_root);
+        var oldCompilation = workspace.Semantics.CompilationFor(first);
+
+        var added = Write("added.scs");
+        var overlay = CompilationUnit.FromText(first, "class Overlay { }");
+        buffers.SetText(firstUri, overlay.Document.Text);
+        buffers.AddOrUpdateBuffer(firstUri, overlay);
+        File.WriteAllText(first, "class Changed { }");
+        workspace.RefreshWatchedFiles([firstUri, DocumentUri.FromFileSystemPath(added)]);
+
+        Assert.Same(overlay, buffers.GetBuffer(firstUri));
+        Assert.NotSame(oldCompilation, workspace.Semantics.CompilationFor(first));
+        Assert.Contains(workspace.UnitsFor(first), unit => string.Equals(unit.Document.Name, added, OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+
+        buffers.Remove(firstUri);
+        workspace.ReloadSourceFromDisk(firstUri);
+        Assert.Contains("Changed", buffers.GetBuffer(firstUri)!.Document.Text);
+        File.Delete(first);
+        workspace.RefreshWatchedFiles([firstUri]);
+        Assert.Null(buffers.GetBuffer(firstUri));
+    }
+
+    [Fact]
+    public void ProjectAndFolderChangesRefreshScopesAndPreserveOpenLooseDocuments()
+    {
+        var app = Write(Path.Combine("app", "main.scs"));
+        var peer = Write(Path.Combine("app", "peer.scs"));
+        var uri = DocumentUri.FromFileSystemPath(app);
+        var project = Path.ChangeExtension(app, ".scsproj");
+        var projectUri = DocumentUri.FromFileSystemPath(project);
+        var buffers = new BufferManager();
+        var workspace = new Workspace(buffers);
+        workspace.AddWorkspaceFolder(_root);
+        Assert.Null(workspace.LanguageVersionFor(app));
+
+        File.WriteAllText(project, "<Project><PropertyGroup><SocordiaLangVersion>1.0</SocordiaLangVersion></PropertyGroup></Project>");
+        workspace.RefreshWatchedFiles([projectUri]);
+        Assert.Equal("1.0", workspace.LanguageVersionFor(app));
+        File.WriteAllText(project, "<Project><PropertyGroup><SocordiaLangVersion>2.0</SocordiaLangVersion></PropertyGroup></Project>");
+        workspace.RefreshWatchedFiles([projectUri]);
+        Assert.Equal("2.0", workspace.LanguageVersionFor(app));
+        File.Delete(project);
+        workspace.RefreshWatchedFiles([projectUri]);
+        Assert.Null(workspace.LanguageVersionFor(app));
+
+        File.WriteAllText(project, "<Project><PropertyGroup><SocordiaLangVersion>3.0</SocordiaLangVersion></PropertyGroup></Project>");
+        workspace.RefreshWatchedFiles([projectUri]);
+        var overlay = buffers.GetBuffer(uri)!;
+        buffers.SetText(uri, overlay.Document.Text);
+        buffers.AddOrUpdateBuffer(uri, overlay);
+        workspace.RemoveWorkspaceFolder(_root);
+        Assert.Same(overlay, buffers.GetBuffer(uri));
+        Assert.Null(workspace.LanguageVersionFor(app));
+        Assert.DoesNotContain(workspace.Units, unit => unit.Document.Name == peer);
+        Assert.False(workspace.RefreshWatchedFiles([DocumentUri.FromFileSystemPath(peer)]));
     }
 
     // A folder whose name merely starts with `bin` or `obj` is a source folder.

@@ -33,7 +33,7 @@ public static class SemanticOverloads
         }
         else
         {
-            var units = buffers.GetBuffers().ToList();
+            var units = model.Compilation.Units;
             var imports = ModuleNames.ImportedModules(buffer, units, assemblies);
             var currentModule = ModuleNames.Of(buffer);
             var namespaces = ModuleNames.NamespacesOf(buffer, assemblies);

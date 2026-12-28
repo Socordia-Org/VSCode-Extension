@@ -150,6 +150,20 @@ jobs:
           SOCORDIA_TARGET: ${{ matrix.vsce }}
         run: node --test Source/test/vsixStartup.test.mjs
 
+      - name: Smoke test the packaged VSIX in the minimum VS Code Extension Host (Linux)
+        if: matrix.rid == 'linux-x64'
+        env:
+          SOCORDIA_VSIX: "Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix"
+          SOCORDIA_TARGET: ${{ matrix.vsce }}
+        run: xvfb-run -a node Source/test/extensionHostSmoke.mjs
+
+      - name: Smoke test the packaged VSIX in the minimum VS Code Extension Host (Windows)
+        if: matrix.rid == 'win-x64'
+        env:
+          SOCORDIA_VSIX: "Source/socordia-${{ steps.extension_version.outputs.version }}-${{ matrix.vsce }}.vsix"
+          SOCORDIA_TARGET: ${{ matrix.vsce }}
+        run: node Source/test/extensionHostSmoke.mjs
+
       - name: Upload ${{ matrix.vsce }} VSIX
         uses: actions/upload-artifact@v7
         with:

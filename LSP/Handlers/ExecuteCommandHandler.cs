@@ -185,8 +185,8 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
         var text = File.ReadAllText(projectFile);
         File.WriteAllText(projectFile, ProjectFileWriter.SetLanguageVersion(text, version));
 
-        // The project was read before the write, so it is read again for the new version to apply.
         workspace.ReloadProjects();
+        documents.RepublishOpenDocuments();
 
         return Unit.Task;
     }

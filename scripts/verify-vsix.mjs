@@ -33,7 +33,7 @@ export function verifyVsix(vsixPath, target) {
     }
   }
 
-  for (const forbiddenPrefix of ["extension/bin/", "extension/client/src/", "extension/out-test/", "extension/test/"]) {
+  for (const forbiddenPrefix of ["extension/.vscode-test/", "extension/bin/", "extension/client/src/", "extension/out-test/", "extension/test/"]) {
     const found = names.find(name => name.startsWith(forbiddenPrefix));
     if (found) {
       failures.push(`unexpected local/development file: ${found}`);

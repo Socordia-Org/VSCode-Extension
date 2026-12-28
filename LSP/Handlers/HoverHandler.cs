@@ -96,7 +96,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
             // `print` and `println` are aliases of `System.Console::Write` and `System.Console::WriteLine`, and a free
             // function of an imported module can live in a referenced library. Both have no source declaration, so
             // their overloads come from the semantic model.
-            var overloads = VisibleOverloads(model, buffer, bufferManager, identifier, assemblies).ToList();
+            var overloads = VisibleOverloads(model, buffer, workspace.UnitsFor(buffer.Document.Name), identifier, assemblies).ToList();
 
             return Task.FromResult(overloads.Count == 0
                 ? null
@@ -117,7 +117,7 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
 
             if (!onDeclaration)
             {
-                var overloads = VisibleOverloads(model, buffer, bufferManager, identifier, assemblies).ToList();
+                var overloads = VisibleOverloads(model, buffer, workspace.UnitsFor(buffer.Document.Name), identifier, assemblies).ToList();
                 if (overloads.Count > 1)
                 {
                     value = FunctionCatalog.Markup(overloads);
@@ -131,9 +131,8 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
     }
 
     private static IEnumerable<FunctionSignature> VisibleOverloads(SemanticModel model, CompilationUnit buffer,
-        BufferManager buffers, string name, IReadOnlyList<string> assemblies)
+        IReadOnlyList<CompilationUnit> units, string name, IReadOnlyList<string> assemblies)
     {
-        var units = buffers.GetBuffers().ToList();
         var imports = ModuleNames.ImportedModules(buffer, units, assemblies);
         var currentModule = ModuleNames.Of(buffer);
 

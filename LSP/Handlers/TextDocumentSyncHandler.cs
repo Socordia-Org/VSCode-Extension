@@ -34,6 +34,10 @@ public class TextDocumentSyncHandler(
 
     public TextDocumentSyncKind Change { get; } = TextDocumentSyncKind.Full;
 
+    private static readonly TimeSpan EditDelay = TimeSpan.FromMilliseconds(150);
+    private readonly object _documentGate = new();
+    private readonly Dictionary<DocumentUri, int?> _versions = new();
+
 
     public TextDocumentAttributes GetTextDocumentAttributes(DocumentUri uri)
     {
@@ -42,11 +46,11 @@ public class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
     {
-        var path = request.TextDocument.Uri.GetFileSystemPath();
-        var text = request.ContentChanges.FirstOrDefault()?.Text ?? string.Empty;
+        var uri = request.TextDocument.Uri;
+        if (bufferManager.IsVirtual(uri) || request.ContentChanges.LastOrDefault() is not { } change)
+            return Unit.Task;
 
-        bufferManager.SetText(request.TextDocument.Uri, text);
-        ParseAndPublish(request.TextDocument.Uri, path, text);
+        UpdateDocument(uri, request.TextDocument.Version, change.Text, EditDelay);
 
         return Unit.Task;
     }
@@ -79,12 +83,17 @@ public class TextDocumentSyncHandler(
         // restart or when another tool changed the file in the meantime.
         var text = request.TextDocument.Text;
 
-        bufferManager.SetText(request.TextDocument.Uri, text);
+        var uri = request.TextDocument.Uri;
+        lock (_documentGate)
+        {
+            diagnosticsSource.Forget(uri);
+            bufferManager.SetText(uri, text);
+            _versions[uri] = request.TextDocument.Version;
 
-        // The project's other documents are read first, so a macro declared in one of them resolves here too.
-        workspace.OpenFolder(path);
-
-        ParseAndPublish(request.TextDocument.Uri, path, text);
+            // Load the project's other files before parsing so a macro declared there resolves here too.
+            workspace.OpenFolder(path);
+            ParseAndSchedule(uri, path, text, request.TextDocument.Version, TimeSpan.Zero);
+        }
 
         return Unit.Task;
     }
@@ -137,39 +146,52 @@ public class TextDocumentSyncHandler(
         }
     }
 
-    // Parses the editor's text and publishes its diagnostics. Input the parser cannot handle yet keeps its text for
-    // completion, so typing an incomplete line such as `import ` does not make the document disappear.
-    private void ParseAndPublish(DocumentUri uri, string path, string text)
+    // Parsing replaces the tree immediately. The more expensive analyzers run after a short quiet period; a newer
+    // edit cancels the previous run before it can replace the editor's current diagnostics.
+    private void UpdateDocument(DocumentUri uri, int? version, string text, TimeSpan delay)
     {
-        CompilationUnit cu;
+        var path = uri.GetFileSystemPath();
+        lock (_documentGate)
+        {
+            if (!_versions.TryGetValue(uri, out var previous) || (version is not null && version <= previous))
+                return;
 
-        try
-        {
-            cu = ParseDocument(path, text);
-        }
-        catch (Exception)
-        {
-            // Keep the last tree that parsed, so symbols still resolve while the text is temporarily unparsable. The
-            // text-only contexts in completion read the current text and do not need a matching tree.
-            return;
-        }
-
-        bufferManager.AddOrUpdateBuffer(uri, cu);
-
-        try
-        {
-            PublishDiagnostics(uri, cu);
-        }
-        catch (Exception exception)
-        {
-            // A failing analyzer must not make the parsed document disappear, but the reason is logged so a broken
-            // rule can be found instead of silently showing no diagnostics at all.
-            Console.Error.WriteLine($"Publishing the diagnostics of '{path}' failed: {exception}");
+            diagnosticsSource.Forget(uri);
+            bufferManager.SetText(uri, text);
+            _versions[uri] = version;
+            ParseAndSchedule(uri, path, text, version, delay);
         }
     }
 
-    // Sends the parser and macro messages of a document to the editor as diagnostics.
-    private void PublishDiagnostics(DocumentUri uri, CompilationUnit cu)
+    private void ParseAndSchedule(DocumentUri uri, string path, string text, int? version, TimeSpan delay)
+    {
+        CompilationUnit cu;
+        try
+        {
+            cu = ParseDocument(path, text);
+            bufferManager.AddOrUpdateBuffer(uri, cu);
+        }
+        catch (Exception)
+        {
+            // Keep the previous tree for navigation, but do not publish diagnostics for that older text.
+            ScheduleDiagnostics(uri, path, null, version, delay);
+            return;
+        }
+
+        ScheduleDiagnostics(uri, path, cu, version, delay);
+    }
+
+    private void ScheduleDiagnostics(DocumentUri uri, string path, CompilationUnit? cu, int? version, TimeSpan delay) =>
+        diagnosticsSource.Schedule(uri, delay,
+            token => cu is null ? [] : CollectDiagnostics(path, cu, token),
+            features.PullDiagnostics ? null : diagnostics => protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+            {
+                Diagnostics = diagnostics,
+                Uri = uri,
+                Version = version
+            }));
+
+    private List<Diagnostic> CollectDiagnostics(string path, CompilationUnit cu, CancellationToken cancellationToken)
     {
         // A parse collects the macros of the project's other documents as well, so a message can carry the position of
         // another file. Its range would then be drawn at those coordinates here, in a document that does not hold the
@@ -188,12 +210,13 @@ public class TextDocumentSyncHandler(
         // Silent and none findings are left out of the problems: their fixes are still offered by the code action handler.
         var projectAssemblies = workspace.AssembliesFor(cu.Document.Name).ToList();
         var projectAnalyzers = workspace.AnalyzersFor(cu.Document.Name).ToList();
-        var units = bufferManager.GetBuffers().ToList();
+        var units = workspace.UnitsFor(cu.Document.Name);
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
-        foreach (var resolved in analysis.Run(cu, uri.GetFileSystemPath(), typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
+        foreach (var resolved in analysis.Run(cu, path, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
                      projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
-                     workspace.Semantics, workspace.LanguageVersionFor(cu.Document.Name)))
+                     workspace.Semantics.ForDocument(cu.Document.Name), workspace.LanguageVersionFor(cu.Document.Name), cancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (SeverityMap.Of(resolved.Severity) is not { } severity)
                 continue;
 
@@ -208,30 +231,22 @@ public class TextDocumentSyncHandler(
             });
         }
 
-        diagnosticsSource.Store(uri, diagnostics);
-
-        // Pull diagnostics are served from the store above; pushing them as well would duplicate every problem in
-        // editors that show push and pull diagnostics in separate collections.
-        if (features.PullDiagnostics)
-            return;
-
-        protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
-        {
-            Diagnostics = diagnostics,
-            Uri = uri
-        });
+        return diagnostics;
     }
 
     // Publishes the diagnostics of every open document again, so a changed .editorconfig takes effect at once.
     public void RepublishOpenDocuments()
     {
-        foreach (var uri in bufferManager.OpenUris().ToList())
+        lock (_documentGate)
         {
-            var text = bufferManager.GetText(uri);
-            if (text is null)
-                continue;
-
-            ParseAndPublish(uri, uri.GetFileSystemPath(), text);
+            foreach (var (uri, version) in _versions)
+            {
+                if (bufferManager.GetText(uri) is { } text)
+                {
+                    diagnosticsSource.Forget(uri);
+                    ParseAndSchedule(uri, uri.GetFileSystemPath(), text, version, TimeSpan.Zero);
+                }
+            }
         }
 
         // SendDiagnosticRefresh is generated as a notification, but the client only answers server-to-client refresh requests.
@@ -241,8 +256,18 @@ public class TextDocumentSyncHandler(
 
     public Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
     {
-        bufferManager.Remove(request.TextDocument.Uri.GetFileSystemPath());
-        diagnosticsSource.Forget(request.TextDocument.Uri);
+        var uri = request.TextDocument.Uri;
+        lock (_documentGate)
+        {
+            diagnosticsSource.Forget(uri);
+            bufferManager.Remove(uri);
+            if (_versions.Remove(uri))
+            {
+                workspace.ReloadSourceFromDisk(uri);
+                if (!features.PullDiagnostics)
+                    protocolProxy.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams { Uri = uri, Diagnostics = [] });
+            }
+        }
 
         return Unit.Task;
     }

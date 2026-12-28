@@ -8,6 +8,9 @@ public class BufferManager
 {
     private readonly ConcurrentDictionary<DocumentUri, CompilationUnit> _buffers = new();
 
+    // Watched disk changes never overwrite the editor overlay, even if its text has no parsed tree.
+    private readonly ConcurrentDictionary<DocumentUri, CompilationUnit> _diskBuffers = new();
+
     // The editor's text is kept even when the document cannot be parsed, so completion on incomplete input such
     // as `import ` still works.
     private readonly ConcurrentDictionary<DocumentUri, string> _texts = new();
@@ -22,7 +25,20 @@ public class BufferManager
 
     public CompilationUnit? GetBuffer(DocumentUri documentPath)
     {
-        return _buffers.TryGetValue(documentPath, out var buffer) ? buffer : null;
+        if (_buffers.TryGetValue(documentPath, out var buffer))
+            return buffer;
+
+        return _texts.ContainsKey(documentPath) ? null : _diskBuffers.GetValueOrDefault(documentPath);
+    }
+
+    internal void SetDiskBuffer(DocumentUri uri, CompilationUnit? buffer)
+    {
+        if (buffer is not null)
+            _diskBuffers[uri] = buffer;
+        else if (!_diskBuffers.TryRemove(uri, out _))
+            return;
+
+        BumpVersion();
     }
 
     public string? GetText(DocumentUri documentPath)
@@ -67,7 +83,11 @@ public class BufferManager
 
     public IEnumerable<CompilationUnit> GetBuffers()
     {
-        return _buffers.Where(pair => !_virtual.ContainsKey(pair.Key)).Select(pair => pair.Value);
+        var overlays = _buffers.ToArray();
+        var shadowed = overlays.Select(pair => pair.Key).Concat(_texts.Keys).ToHashSet();
+        return overlays.Where(pair => !_virtual.ContainsKey(pair.Key)).Select(pair => pair.Value)
+            .Concat(_diskBuffers.Where(pair => !shadowed.Contains(pair.Key) && !_virtual.ContainsKey(pair.Key))
+                .Select(pair => pair.Value));
     }
 
     // Every document the editor has open, including those whose text cannot be parsed yet.

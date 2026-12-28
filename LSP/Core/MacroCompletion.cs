@@ -24,9 +24,11 @@ public static class MacroCompletion
     }
 
     public static IEnumerable<CompletionItem> GetItems(BufferManager buffers, CompilationUnit current,
+        IEnumerable<MacroDeclaration> libraryMacros) => GetItems(buffers.GetBuffers(), current, libraryMacros);
+
+    public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
         IEnumerable<MacroDeclaration> libraryMacros)
     {
-        var units = buffers.GetBuffers().ToList();
         var imports = ModuleNames.ImportPathsOf(current);
 
         // Without any import every document in the folder is considered, so completion is not empty while typing.
@@ -35,6 +37,7 @@ public static class MacroCompletion
         var macros = units
             .Where(unit => ReferenceEquals(unit, current) || includeAll
                            || imports.Any(import => ModuleNames.Covers(import, ModuleOf(unit))))
+            .Append(current)
             .SelectMany(MacrosOf)
             .Concat(libraryMacros)
             .Select(macro => macro.Signature.Name.Name)

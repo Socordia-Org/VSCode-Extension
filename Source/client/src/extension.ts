@@ -3,7 +3,7 @@
 import * as path from 'path';
 import { execFile } from 'child_process';
 import {
-  debug, ExtensionContext, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
+  debug, ExtensionContext, ExtensionMode, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
   TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
@@ -43,7 +43,7 @@ export function activate(context: ExtensionContext) {
 
     context.subscriptions.push(
         commands.registerCommand("socordia.restartLanguageServer", () => restart()),
-        commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "refactor", apply: "first" })),
+        commands.registerCommand("socordia.sortImports", () => commands.executeCommand("editor.action.codeAction", { kind: "source.organizeImports", apply: "first" })),
         commands.registerCommand("socordia.showReferences", (uri: string, line: number, character: number,
             locations: { uri: string; startLine: number; startCharacter: number; endLine: number; endCharacter: number }[]) =>
             showReferences(uri, line, character, locations)),
@@ -83,13 +83,15 @@ export function activate(context: ExtensionContext) {
         new SocordiaDebugConfigurationProvider(extensionRoot)));
 
     void startClient();
-    void reportMissingTools(context);
-    registerFileAssociation(context).catch(error => {
-        output?.warn(`Could not register the .scs file association: ${errorMessage(error)}`);
-    });
-    void offerFirstRunSetup(context).catch(error => {
-        output?.warn(`Could not run the Socordia setup: ${errorMessage(error)}`);
-    });
+    if (context.extensionMode !== ExtensionMode.Test) {
+        void reportMissingTools(context);
+        registerFileAssociation(context).catch(error => {
+            output?.warn(`Could not register the .scs file association: ${errorMessage(error)}`);
+        });
+        void offerFirstRunSetup(context).catch(error => {
+            output?.warn(`Could not run the Socordia setup: ${errorMessage(error)}`);
+        });
+    }
 }
 
 const FILE_ASSOCIATION_STATE_KEY = "windowsFileAssociation";
@@ -455,11 +457,6 @@ function createClient(): LanguageClient {
 
       synchronize: {
         configurationSection: "SocordiaLanguageServer",
-        // .editorconfig changes are sent too, so the server reloads the severities without a restart.
-        fileEvents: [
-          workspace.createFileSystemWatcher("**/*.scs"),
-          workspace.createFileSystemWatcher("**/.editorconfig"),
-        ],
       },
       outputChannel: output,
     };

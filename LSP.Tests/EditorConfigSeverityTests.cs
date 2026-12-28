@@ -1,6 +1,7 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.Formatting;
 using Socordia.CodeAnalysis.Parsing;
+using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;
 using Xunit;
@@ -240,6 +241,33 @@ public class EditorConfigSeverityTests
         }
 
         return values;
+    }
+
+    [Fact]
+    public void ProjectProvidersDoNotLeakToUnrelatedOrRefreshedProjects()
+    {
+        var registry = new AnalyzerRegistry();
+        var runner = new AnalysisRunner(registry, ResolverWith());
+        var unit = CompilationUnit.FromText(FilePath, "func main() { }");
+        var providerAssembly = typeof(ProjectTestProvider).Assembly.Location;
+
+        Assert.Contains(runner.Run(unit, FilePath, _ => [], [providerAssembly]),
+            finding => finding.Finding.Descriptor.Id == ProjectTestProvider.Id);
+        Assert.Single(registry.FixesFor(ProjectTestProvider.Id, [providerAssembly]));
+        Assert.DoesNotContain(runner.Run(unit, FilePath, _ => [], []),
+            finding => finding.Finding.Descriptor.Id == ProjectTestProvider.Id);
+        Assert.Empty(registry.FixesFor(ProjectTestProvider.Id, []));
+    }
+
+    public sealed class ProjectTestProvider : IDiagnosticAnalyzer, ICodeFixProvider
+    {
+        public const string Id = "SCOPE001";
+        private static readonly DiagnosticDescriptor Descriptor = new(Id, "Scope test", MessageSeverity.Warning);
+
+        public IReadOnlyList<DiagnosticDescriptor> SupportedDiagnostics => [Descriptor];
+        public IReadOnlyList<string> FixableDiagnosticIds => [Id];
+        public void Analyze(AnalysisContext context) => context.Report(Descriptor, "Project analyzer ran", (0, 1));
+        public IEnumerable<CodeFix> Fix(Finding finding, string documentText) => [];
     }
 
     private sealed class FakeOptions(params (string Key, string Value)[] options) : IEditorConfigOptionsProvider

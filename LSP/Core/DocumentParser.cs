@@ -7,7 +7,8 @@ namespace Socordia.LSP.Core;
 
 // Parses a document into the tree the editor works on: macros and mixins of the other open documents, of the
 // referenced libraries and of the document itself are collected first, then applied to this one.
-public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEnumerable<string>> librarySources)
+public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEnumerable<string>> librarySources,
+    Func<string, IEnumerable<CompilationUnit>>? sourceUnits = null)
 {
     public CompilationUnit Parse(string documentPath, string text) => ParseWithExpansion(documentPath, text).Unit;
 
@@ -15,27 +16,22 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
     public (CompilationUnit Unit, MixinExpander Mixins) ParseWithExpansion(string documentPath, string text)
     {
         var cu = CompilationUnit.FromText(documentPath, text);
+        var units = (sourceUnits?.Invoke(documentPath) ?? bufferManager.GetBuffers())
+            .Where(unit => !Workspace.Paths.Equals(unit.Document.Name, documentPath)).ToList();
         var expander = new MacroExpander(cu.Messages, isDebug: true);
 
         // Macros are collected from every document of the project first, so a call can use a macro declared in
         // another file. The document being parsed is skipped, because its buffer may still hold the previous text.
-        foreach (var unit in bufferManager.GetBuffers())
-        {
-            if (string.Equals(unit.Document.Name, documentPath, StringComparison.OrdinalIgnoreCase))
-                continue;
-
+        foreach (var unit in units)
             expander.Collect(unit.Declarations, document: unit.Document);
-        }
 
         expander.Collect(cu.Declarations, document: cu.Document);
 
         // Mixins are read from every document first, then applied to this one, so a type can include a mixin of
         // another file. The declarations stay in the tree, so the editor can show where a member came from.
         var mixins = new MixinExpander(cu.Messages);
-        foreach (var unit in bufferManager.GetBuffers())
-        {
+        foreach (var unit in units)
             mixins.Collect(unit);
-        }
 
         mixins.Collect(cu);
 

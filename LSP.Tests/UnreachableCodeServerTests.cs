@@ -12,7 +12,7 @@ public class UnreachableCodeServerTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    private static async Task<JObject> Run()
+    private static async Task<JObject> Run(bool edit = false)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"lsp_{Guid.NewGuid():N}")).FullName;
         var document = Path.Combine(root, "main.scs");
@@ -77,6 +77,7 @@ public class UnreachableCodeServerTests
                 }
             });
 
+            var initialReceived = false;
             while (true)
             {
                 var message = await Step("publishDiagnostics", ReadMessage(fromServer));
@@ -89,9 +90,27 @@ public class UnreachableCodeServerTests
                 }
 
                 // The server normalizes the file URI, so on Windows its drive letter is lower case.
-                if (message["method"]?.Value<string>() == "textDocument/publishDiagnostics" &&
-                    string.Equals(message["params"]?["uri"]?.Value<string>(), documentUri, StringComparison.OrdinalIgnoreCase))
+                if (message["method"]?.Value<string>() != "textDocument/publishDiagnostics" ||
+                    !string.Equals(message["params"]?["uri"]?.Value<string>(), documentUri, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (!edit || initialReceived)
                     return message;
+
+                initialReceived = true;
+                using var messages = new MemoryStream();
+                await SendChange(2, File.ReadAllText(document));
+                await SendChange(3, "func Run() {}\n");
+                await SendChange(2, File.ReadAllText(document));
+                await toServer.WriteAsync(messages.ToArray());
+                await toServer.FlushAsync();
+
+                Task SendChange(int version, string text) => Send(messages, new
+                {
+                    jsonrpc = "2.0",
+                    method = "textDocument/didChange",
+                    @params = new { textDocument = new { uri = documentUri, version }, contentChanges = new[] { new { text } } }
+                });
             }
         }
         finally
@@ -110,6 +129,15 @@ public class UnreachableCodeServerTests
 
         Assert.Contains("follows a return", diagnostic["message"]?.Value<string>());
         Assert.Contains(1, diagnostic["tags"]!.Values<int>());
+    }
+
+    [Fact]
+    public async Task Server_PublishesOnlyTheNewestVersionAfterRapidEdits()
+    {
+        var message = await Run(edit: true).WaitAsync(Timeout);
+        Assert.Equal(3, message["params"]?["version"]?.Value<int>());
+        Assert.DoesNotContain(message["params"]!["diagnostics"]!.Children<JObject>(),
+            item => item["code"]?.Value<string>() == "SOC006");
     }
 
     private static async Task<T> Step<T>(string label, Task<T> task)

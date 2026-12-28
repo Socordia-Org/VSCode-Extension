@@ -7,7 +7,6 @@ using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Parsing;
 using Socordia.LSP.Analysis;
 using Socordia.LSP.Configuration;
-using Socordia.LSP.Configuration;
 using Socordia.LSP.Core;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -28,15 +27,26 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
             return Task.FromResult<CommandOrCodeActionContainer?>(null);
 
         var text = buffer.Document.Text;
-        var actions = new List<CommandOrCodeAction>();
+        if (bufferManager.GetText(uri) is { } currentText && currentText != text)
+            return Task.FromResult<CommandOrCodeActionContainer?>(null);
 
-        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
+        var actions = new List<CommandOrCodeAction>();
+        var only = request.Context.Only;
+        bool Wants(CodeActionKind kind) => only is null || !only.Any() || only.Any(parent =>
+            kind.ToString() == parent.ToString() || kind.ToString().StartsWith(parent + ".", StringComparison.Ordinal));
+
+        var projectAnalyzers = workspace.AnalyzersFor(buffer.Document.Name).ToList();
+        var findings = Wants(CodeActionKind.QuickFix)
+            ? FindingsIn(buffer, uri.GetFileSystemPath(), request.Range, projectAnalyzers, cancellationToken).ToArray()
+            : [];
+
+        foreach (var resolved in findings)
         {
             var finding = resolved.Finding;
 
-            foreach (var provider in registry.FixesFor(finding.Descriptor.Id))
+            foreach (var provider in registry.FixesFor(finding.Descriptor.Id, projectAnalyzers))
             {
-                foreach (var fix in ProjectWide(provider, finding, text, workspace, uri.GetFileSystemPath()))
+                foreach (var fix in FixesFor(provider, finding, buffer, cancellationToken))
                 {
                     actions.Add(new CommandOrCodeAction(new CodeAction
                     {
@@ -52,7 +62,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         // Each rule can be switched to another severity in the nearest .editorconfig. One action per rule opens a quick
         // pick of the levels in the editor and then runs the server command that writes the file.
         var configuredRules = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
+        foreach (var resolved in findings)
         {
             var rule = resolved.Finding.Descriptor.Id;
             if (!configuredRules.Add(rule))
@@ -73,7 +83,7 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         }
 
         // SOC046 is repaired by raising SocordiaLangVersion in the project file to the version the feature needs.
-        foreach (var resolved in FindingsIn(buffer, uri.GetFileSystemPath(), request.Range))
+        foreach (var resolved in findings)
         {
             if (resolved.Finding.Descriptor.Id != LanguageVersionAnalyzer.Descriptor.Id || resolved.Finding.Data is not { } minimum)
                 continue;
@@ -94,15 +104,17 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         }
 
         // Refactorings do not depend on a finding, so they are offered for every request on the document.
-        foreach (var refactoring in registry.Refactorings)
+        foreach (var refactoring in Wants(CodeActionKind.Refactor) ? registry.RefactoringsFor(projectAnalyzers) : registry.Refactorings)
         {
-            if (refactoring.Refactor(buffer, text) is not { } change)
+            cancellationToken.ThrowIfCancellationRequested();
+            var kind = refactoring is SortImportsRefactoring ? CodeActionKind.SourceOrganizeImports : CodeActionKind.Refactor;
+            if (!Wants(kind) || refactoring.Refactor(buffer, text) is not { } change)
                 continue;
 
             actions.Add(new CommandOrCodeAction(new CodeAction
             {
                 Title = refactoring.Title,
-                Kind = CodeActionKind.Refactor,
+                Kind = kind,
                 Edit = new WorkspaceEdit
                 {
                     Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
@@ -126,18 +138,17 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return Task.FromResult(request);
     }
 
-// Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
+    // Findings are computed on demand, so a fix always matches the document the editor shows. A finding set to none has
     // no fixes; a silent one keeps its fixes even though it is not in the problems.
     private IEnumerable<ResolvedFinding> FindingsIn(Socordia.CodeAnalysis.AST.CompilationUnit buffer, string filePath,
-        Range requested)
+        Range requested, IReadOnlyList<string> projectAnalyzers, CancellationToken cancellationToken)
     {
         var projectAssemblies = workspace.AssembliesFor(buffer.Document.Name).ToList();
-        var projectAnalyzers = workspace.AnalyzersFor(buffer.Document.Name).ToList();
-        var units = bufferManager.GetBuffers().ToList();
+        var units = workspace.UnitsFor(buffer.Document.Name);
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
-                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts, workspace.Semantics,
-                workspace.LanguageVersionFor(buffer.Document.Name))
+                module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
+                workspace.Semantics.ForDocument(buffer.Document.Name), workspace.LanguageVersionFor(buffer.Document.Name), cancellationToken)
             .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
             .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }
@@ -169,7 +180,8 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return new CodeActionRegistrationOptions
         {
             DocumentSelector = TextDocumentSyncHandler.DocumentSelector,
-            CodeActionKinds = new Container<CodeActionKind>(CodeActionKind.QuickFix, CodeActionKind.Refactor)
+            CodeActionKinds = new Container<CodeActionKind>(CodeActionKind.QuickFix, CodeActionKind.Refactor,
+                CodeActionKind.SourceOrganizeImports)
         };
     }
 
@@ -288,37 +300,23 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         return changes;
     }
 
-    // A rename changes every reference to the declaration. The current document keeps the edits the fix gives it; every
-    // other document gets its references here, found by name as the rename request finds top-level declarations.
-    private static IEnumerable<CodeFix> ProjectWide(ICodeFixProvider provider, Finding finding, string text,
-        Workspace workspace, string currentDocument)
+    private IEnumerable<CodeFix> FixesFor(ICodeFixProvider provider, Finding finding, CompilationUnit buffer,
+        CancellationToken cancellationToken)
     {
-        foreach (var fix in provider.Fix(finding, text))
-        {
-            yield return fix.Title.StartsWith("Rename to", StringComparison.Ordinal)
-                ? WithReferences(fix, finding, workspace, currentDocument)
-                : fix;
-        }
-    }
+        if (provider is not NamingPrefixCodeFix)
+            return provider.Fix(finding, buffer.Document.Text);
 
-    private static CodeFix WithReferences(CodeFix rename, Finding finding, Workspace workspace, string currentDocument)
-    {
-        var oldName = finding.Message.Split('\'')[1];
-        var others = new Dictionary<string, IReadOnlyList<TextChange>>(StringComparer.OrdinalIgnoreCase);
+        var references = new SymbolReferences(workspace, cancellationToken, bufferManager);
+        var start = workspace.RangeOf(buffer, finding.Span).Start;
+        if (finding.Data is not { Length: > 0 } newName || references.At(buffer, start) is not { } selection)
+            return [];
 
-        // Every use of the name in an open document, outside comments and literals; the declarations are left to the rename itself.
-        var declarations = workspace.FindReferencesTo(oldName).ToList();
-        foreach (var (document, span) in workspace.FindUsages(oldName, declarations))
-        {
-            if (string.Equals(document, currentDocument, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            if (!others.TryGetValue(document, out var list))
-                others[document] = list = [];
-
-            ((List<TextChange>)list).Add(new TextChange(span.Start, span.End, finding.Data!));
-        }
-
-        return others.Count == 0 ? rename : rename with { OtherDocuments = others };
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var changes = references.Find(selection.Target, includeDeclaration: true)
+            .GroupBy(occurrence => occurrence.Unit.Document.Name, comparer)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<TextChange>)group
+                .Select(occurrence => new TextChange(occurrence.Span.Start, occurrence.Span.End, newName)).ToList(), comparer);
+        changes.Remove(buffer.Document.Name, out var ownChanges);
+        return [new CodeFix($"Rename to '{newName}'", ownChanges ?? [], OtherDocuments: changes)];
     }
 }

@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Reflection;
+using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Analysis;
 
@@ -9,11 +11,14 @@ public sealed class AnalyzerRegistry
     private readonly List<IDiagnosticAnalyzer> _analyzers = [];
     private readonly List<ICodeFixProvider> _fixes = [];
     private readonly List<IRefactoringProvider> _refactorings = [];
-    private readonly HashSet<string> _loaded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Providers>> _loaded = new(Workspace.Paths);
 
     public IReadOnlyList<IDiagnosticAnalyzer> Analyzers => _analyzers;
     public IReadOnlyList<ICodeFixProvider> Fixes => _fixes;
     public IReadOnlyList<IRefactoringProvider> Refactorings => _refactorings;
+
+    private sealed record Providers(IReadOnlyList<IDiagnosticAnalyzer> Analyzers,
+        IReadOnlyList<ICodeFixProvider> Fixes, IReadOnlyList<IRefactoringProvider> Refactorings);
 
     public AnalyzerRegistry()
     {
@@ -48,49 +53,55 @@ public sealed class AnalyzerRegistry
         _refactorings.Add(new BreakChainedCallsRefactoring());
     }
 
-    // Loads the analyzers and fixes of every assembly that is not loaded yet, so each DLL is read only once.
-    public void LoadAll(IEnumerable<string> assemblyPaths)
+    public IEnumerable<IDiagnosticAnalyzer> AnalyzersFor(IEnumerable<string> paths) =>
+        _analyzers.Concat(ProjectProviders(paths).SelectMany(providers => providers.Analyzers));
+
+    public IEnumerable<ICodeFixProvider> FixesFor(string diagnosticId, IEnumerable<string>? paths = null) =>
+        _fixes.Concat(ProjectProviders(paths ?? []).SelectMany(providers => providers.Fixes))
+            .Where(fix => fix.FixableDiagnosticIds.Contains(diagnosticId));
+
+    public IEnumerable<IRefactoringProvider> RefactoringsFor(IEnumerable<string> paths) =>
+        _refactorings.Concat(ProjectProviders(paths).SelectMany(providers => providers.Refactorings));
+
+    private IEnumerable<Providers> ProjectProviders(IEnumerable<string> paths)
     {
-        foreach (var path in assemblyPaths)
+        foreach (var path in paths.Distinct(Workspace.Paths))
         {
-            if (_loaded.Add(path))
-                LoadAssembly(path);
+            if (File.Exists(path))
+                yield return _loaded.GetOrAdd(path, p => new Lazy<Providers>(() => LoadAssembly(p))).Value;
         }
     }
 
-    // Loads every analyzer and fix type from an assembly. A DLL that does not load is skipped, so one bad
-    // library does not stop the others.
-    private void LoadAssembly(string path)
+    private static Providers LoadAssembly(string path)
     {
-        Assembly assembly;
+        var analyzers = new List<IDiagnosticAnalyzer>();
+        var fixes = new List<ICodeFixProvider>();
+        var refactorings = new List<IRefactoringProvider>();
         try
         {
-            assembly = Assembly.LoadFrom(path);
+            foreach (var type in SafeTypes(Assembly.LoadFrom(path)))
+            {
+                if (type.IsAbstract || type.IsInterface ||
+                    !(typeof(IDiagnosticAnalyzer).IsAssignableFrom(type) || typeof(ICodeFixProvider).IsAssignableFrom(type) ||
+                      typeof(IRefactoringProvider).IsAssignableFrom(type)))
+                    continue;
+
+                var provider = Create(type);
+                if (provider is IDiagnosticAnalyzer analyzer)
+                    analyzers.Add(analyzer);
+                if (provider is ICodeFixProvider fix)
+                    fixes.Add(fix);
+                if (provider is IRefactoringProvider refactoring)
+                    refactorings.Add(refactoring);
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return;
+            Console.Error.WriteLine($"Cannot load analyzer assembly {path}: {ex.Message}");
         }
 
-        foreach (var type in SafeTypes(assembly))
-        {
-            if (type.IsAbstract || type.IsInterface)
-                continue;
-
-            if (typeof(IDiagnosticAnalyzer).IsAssignableFrom(type) && Create(type) is IDiagnosticAnalyzer analyzer)
-                _analyzers.Add(analyzer);
-
-            if (typeof(ICodeFixProvider).IsAssignableFrom(type) && Create(type) is ICodeFixProvider fix)
-                _fixes.Add(fix);
-
-            if (typeof(IRefactoringProvider).IsAssignableFrom(type) && Create(type) is IRefactoringProvider refactoring)
-                _refactorings.Add(refactoring);
-        }
+        return new Providers(analyzers, fixes, refactorings);
     }
-
-    // Returns the fixes registered for a diagnostic identifier.
-    public IEnumerable<ICodeFixProvider> FixesFor(string diagnosticId) =>
-        _fixes.Where(f => f.FixableDiagnosticIds.Contains(diagnosticId));
 
     private static IEnumerable<Type> SafeTypes(Assembly assembly)
     {
@@ -106,6 +117,14 @@ public sealed class AnalyzerRegistry
 
     private static object? Create(Type type)
     {
-        return type.GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance(type);
+        try
+        {
+            return type.GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance(type);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Cannot create analyzer provider {type.FullName}: {ex.Message}");
+            return null;
+        }
     }
 }

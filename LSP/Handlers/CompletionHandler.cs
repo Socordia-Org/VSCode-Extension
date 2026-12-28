@@ -17,25 +17,16 @@ public class CompletionHandler : ICompletionHandler
 
     private readonly Workspace _workspace;
 
-    private readonly IEnumerable<MacroDeclaration> _libraryMacros;
-
     public CompletionHandler(BufferManager bufferManager, Workspace workspace)
     {
         _bufferManager = bufferManager;
         _workspace = workspace;
 
-        var libraryMacros = new Lazy<List<MacroDeclaration>>(() =>
-            MacroLibrary.LoadFrom(workspace.PrimaryDocument is { } document
-                ? workspace.AssembliesFor(document)
-                : []).ToList());
-
-        _libraryMacros = Deferred(libraryMacros);
-
         _completionManager = new ContextCompletionManager(
             new ImportCompletionScope(),
             new KeywordCompletionScope(),
             new SnippetCompletionScope(),
-            new DeclaredNamesScope(bufferManager.GetBuffers),
+            new DeclaredNamesScope(workspace.UnitsFor),
             new LibraryFunctionScope());
     }
 
@@ -87,12 +78,15 @@ public class CompletionHandler : ICompletionHandler
         if (caret.Kind == CaretContextKind.None)
             return [];
 
+        var path = buffer?.Document.Name ?? uri.GetFileSystemPath();
+        var units = _workspace.UnitsFor(path);
+
         // Inside an import declaration only module segments are offered, one level at a time: after `import My.` the
         // next level follows, and a label never contains a dot. The text alone is enough, so this also works while
         // the document still fails to parse.
         if (caret.Kind == CaretContextKind.Import)
         {
-            return ModuleCompletion.GetItems(text, position, _bufferManager.GetBuffers(),
+            return ModuleCompletion.GetItems(text, position, units,
                 _workspace.AssembliesFor(uri.GetFileSystemPath()));
         }
 
@@ -100,7 +94,7 @@ public class CompletionHandler : ICompletionHandler
         // `where` constraints. This works from the text alone, so it also runs while the document still fails to parse.
         if (caret.Kind == CaretContextKind.GenericArgument)
         {
-            return GenericTypeCompletion.GetItems(buffer, _bufferManager.GetBuffers(), text, offset,
+            return GenericTypeCompletion.GetItems(buffer, units, text, offset,
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 
@@ -116,7 +110,7 @@ public class CompletionHandler : ICompletionHandler
         {
             // After `#` only macro names fit, so nothing else is offered there.
             case CaretContextKind.Macro:
-                return MacroCompletion.GetItems(_bufferManager, buffer, _libraryMacros);
+                return MacroCompletion.GetItems(units, buffer, _workspace.LibraryMacrosFor(path));
 
             // Inside the string of `@CallerArgumentExpression` or `@CallerArgumentName` only the parameter names of the
             // function fit, because the marker names one of them.
@@ -126,13 +120,13 @@ public class CompletionHandler : ICompletionHandler
             // After `@` only attribute types fit, narrowed by the target of the declaration the attribute belongs to.
             case CaretContextKind.Attribute:
                 return AttributeCompletion.GetItems(text, offset, matchings, buffer,
-                    _bufferManager.GetBuffers(), assemblies);
+                    units, assemblies);
 
             // After `unit` in a type position only unit types and unit groups fit.
             case CaretContextKind.UnitTypePosition:
             {
                 var unitModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
-                return UnitCompletion.GetItems(buffer, _bufferManager.GetBuffers(), assemblies, unitModel);
+                return UnitCompletion.GetItems(buffer, units, assemblies, unitModel);
             }
 
             // A type position offers the type tags. Once a tag is written, only the base types it accepts follow.
@@ -145,7 +139,7 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.MixinReference:
             {
                 var mixinModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
-                return MixinCompletion.GetItems(_bufferManager.GetBuffers(), matchings, assemblies,
+                return MixinCompletion.GetItems(units, matchings, assemblies,
                     MixinCompletion.HeaderKeyword(text, position), mixinModel);
             }
 
@@ -169,7 +163,7 @@ public class CompletionHandler : ICompletionHandler
                     return [];
 
                 var receiverModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
-                return MemberCompletion.GetItems(receiver, matchings, _bufferManager.GetBuffers(), buffer, offset,
+                return MemberCompletion.GetItems(receiver, matchings, units, buffer, offset,
                     assemblies, receiverModel, cancellationToken);
 
             // After `Type::` only the static members of that type fit.
@@ -178,7 +172,7 @@ public class CompletionHandler : ICompletionHandler
                     return [];
 
                 var staticModel = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
-                return StaticMemberCompletion.GetItems(_bufferManager.GetBuffers(), buffer, typeName, assemblies,
+                return StaticMemberCompletion.GetItems(units, buffer, typeName, assemblies,
                     staticModel, offset);
 
             default:
@@ -186,7 +180,7 @@ public class CompletionHandler : ICompletionHandler
                     text, offset, buffer, _bufferManager, _workspace, assemblies, cancellationToken);
                 var model = _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken);
                 var completions = _completionManager.GetItems(
-                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _bufferManager.Version,
+                    new CompletionScopeContext(caret, buffer, matchings, text, assemblies, _workspace.Version,
                         model));
                 return namedArguments.Count == 0 ? completions : namedArguments.Concat(completions);
         }
@@ -207,7 +201,7 @@ public class CompletionHandler : ICompletionHandler
             ? []
             : _completionManager.GetItems(new CompletionScopeContext(
                 new CaretContext(CaretContextKind.TypePosition, string.Empty, offset, null), buffer, [], text,
-                assemblies, _bufferManager.Version)).ToList();
+                assemblies, _workspace.Version)).ToList();
 
         return tagItems.Concat(names);
     }
@@ -224,15 +218,8 @@ public class CompletionHandler : ICompletionHandler
         if (ReferenceEquals(blanked, text))
             return buffer;
 
-        return new DocumentParser(_bufferManager, _workspace.MacroSourcesFor)
+        return new DocumentParser(_bufferManager, _workspace.MacroSourcesFor, _workspace.UnitsFor)
             .Parse(uri.GetFileSystemPath(), blanked);
-    }
-
-    // Library macros are read once, on first completion, because the referenced DLLs do not change while the server runs.
-    private static IEnumerable<MacroDeclaration> Deferred(Lazy<List<MacroDeclaration>> macros)
-    {
-        foreach (var macro in macros.Value)
-            yield return macro;
     }
 
     // Collects every node whose span contains the cursor offset, outermost first.

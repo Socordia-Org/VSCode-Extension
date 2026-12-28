@@ -5,9 +5,9 @@ VS Code client in `Source/`.
 
 ## Reference count above a declaration
 
-The server answers `textDocument/codeLens`, so the editor shows how often a name is used — the same code lens the
-C# extension shows. The count covers the open documents and leaves out the declaration itself, comments and
-strings; clicking it opens the list, which is what "Find All References" returns as well.
+The server answers `textDocument/codeLens`, so the editor shows how often a declaration is used. The count
+uses symbol resolution rather than spelling and excludes the declaration itself. Clicking it opens the
+reference list.
 
 `socordia.referencesCodeLens.enabled` (default `true`) turns it off. The setting is read when the server starts,
 so a restart applies a change.
@@ -104,11 +104,28 @@ parameters, type parameters and name), so `<param name="...">` offers the parame
 
 ## Rename across projects and Go to Base
 
-Rename loads the projects of the solution or the sibling `.scsproj` projects in the parent folder, so a name is also
-renamed in files of projects that reference the current one. Type hierarchy and "Go to Base" follow the base class,
-implemented interfaces and mixins of a type and list the types that extend or include it as subtypes.
+Rename and Find References follow the resolved declaration across files, including in projects that reference
+its project. An unrelated declaration with the same name is left alone. Type hierarchy and **Go to Base** follow
+base classes, implemented interfaces and mixins.
+
+The language server resolves assemblies and analyzers in the requesting document's project context. It uses the
+NuGet restore assets when available and refreshes its index as source files, project files and workspace folders
+change.
+
+## Organize imports and live diagnostics
+
+**Socordia: Sort Imports** runs the same `source.organizeImports` action as VS Code's **Organize Imports**.
+To run it on save, set `"editor.codeActionsOnSave": { "source.organizeImports": "explicit" }` in the `[scs]`
+settings.
+
+When you edit a document, the server updates its syntax tree immediately and runs diagnostic analyzers after a short
+pause. A newer edit supersedes the previous diagnostic run. To log analysis durations to the server's standard error,
+start it with `SOCORDIA_LSP_DIAGNOSTIC_TIMINGS=1` in its environment.
 
 ## Building and releasing
+
+The extension requires VS Code 1.91.0 or newer. `npm run test:extension-host` exercises the packaged VSIX in the
+minimum VS Code version, including activation, hover and sorting imports.
 
 The language server is shipped as a self-contained .NET executable for every supported platform. The extension
 starts that executable directly through `context.extensionPath/server/<rid>/LSP-Server[.exe]` and does not require a

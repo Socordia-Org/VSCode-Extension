@@ -31,7 +31,8 @@ public class InterpolatedStringReferencesTests
                 new ReferenceParams
                 {
                     TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Path) },
-                    Position = new Position(0, 6)
+                    Position = new Position(0, 6),
+                    Context = new ReferenceContext { IncludeDeclaration = true }
                 },
                 CancellationToken.None);
 
