@@ -66,8 +66,10 @@ public static class MacroCompletion
     public static IEnumerable<CompletionItem> GetItems(BufferManager buffers, CompilationUnit current,
         IEnumerable<MacroDeclaration> libraryMacros) => GetItems(buffers.GetBuffers(), current, libraryMacros);
 
+    // `libraryNamespace` is the namespace the library macros belong to. They are offered only when it is imported, and
+    // null leaves them unfiltered for callers that do not know their namespace.
     public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
-        IEnumerable<MacroDeclaration> libraryMacros)
+        IEnumerable<MacroDeclaration> libraryMacros, string? libraryNamespace = null)
     {
         var imports = ModuleNames.ImportPathsOf(current);
 
@@ -79,7 +81,9 @@ public static class MacroCompletion
                            || imports.Any(import => ModuleNames.Covers(import, ModuleOf(unit))))
             .Append(current)
             .SelectMany(MacrosOf)
-            .Concat(libraryMacros)
+            .Concat(libraryNamespace is null || includeAll || imports.Any(import => import.Path == libraryNamespace)
+                ? libraryMacros
+                : [])
             .Select(macro => macro.Signature.Name.Name)
             .Concat(MacroExpander.BuiltinMacroNames)
             .Where(name => name.Length > 0)
