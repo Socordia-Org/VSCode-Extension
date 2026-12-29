@@ -50,6 +50,10 @@ public static class CaretContextResolver
         if (buffer is null)
             return new(CaretContextKind.None, word, offset, container);
 
+        // The first argument of `#typesWithAttribute(` is the name of a marker attribute, so the attributes fit there.
+        if (MacroCompletion.IsTypesWithAttributeMarker(text, offset))
+            return new(CaretContextKind.TypesWithAttributeMarker, word, offset, container);
+
         if (MacroCompletion.IsMacroCall(text, offset))
             return new(CaretContextKind.Macro, word, offset, container);
 

@@ -117,6 +117,11 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.CallerArgumentName:
                 return CallerArgumentCompletion.GetItems(matchings);
 
+            // The marker of `#typesWithAttribute` is any attribute that can be written as `@Name`. A marker names a type
+            // and not a declaration, so no target narrows the list.
+            case CaretContextKind.TypesWithAttributeMarker:
+                return AttributeCatalog.GetItems(buffer, units, assemblies, null);
+
             // After `@` only attribute types fit, narrowed by the target of the declaration the attribute belongs to.
             case CaretContextKind.Attribute:
                 return AttributeCompletion.GetItems(text, offset, matchings, buffer,

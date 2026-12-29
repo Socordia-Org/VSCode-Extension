@@ -23,6 +23,46 @@ public static class MacroCompletion
         return start > 0 && text[start - 1] == '#';
     }
 
+    // True inside the first argument of `#typesWithAttribute(`, where the name of a marker attribute goes. The nearest
+    // unmatched `(` decides: it must be the call's own parenthesis, and no comma may separate it from the caret.
+    public static bool IsTypesWithAttributeMarker(string text, int offset)
+    {
+        if (offset <= 0 || offset > text.Length)
+            return false;
+
+        var depth = 0;
+        for (var index = offset - 1; index >= 0; index--)
+        {
+            switch (text[index])
+            {
+                case ')':
+                    depth++;
+                    break;
+                case '(' when depth > 0:
+                    depth--;
+                    break;
+                case '(':
+                    return EndsWithMacroName(text, index, "#typesWithAttribute");
+                case ',' when depth == 0:
+                case ';':
+                case '{':
+                case '}':
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool EndsWithMacroName(string text, int index, string name)
+    {
+        var end = index;
+        while (end > 0 && char.IsWhiteSpace(text[end - 1]))
+            end--;
+
+        return end >= name.Length && string.CompareOrdinal(text, end - name.Length, name, 0, name.Length) == 0;
+    }
+
     public static IEnumerable<CompletionItem> GetItems(BufferManager buffers, CompilationUnit current,
         IEnumerable<MacroDeclaration> libraryMacros) => GetItems(buffers.GetBuffers(), current, libraryMacros);
 
