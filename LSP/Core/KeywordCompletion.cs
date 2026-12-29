@@ -19,8 +19,8 @@ public static partial class KeywordCompletion
     private static readonly string[] StatementKeywords =
     [
         "let", "await", "if", "else", "while", "do", "for", "return", "break", "continue", "throw", "try", "catch",
-        "finally", "match", "when", "switch", "case", "default", "true", "false", "none", "sizeof", "typeof", "yield",
-        "self", "super"
+        "finally", "match", "when", "switch", "case", "default", "true", "false", "none", "sizeof", "stackalloc", "typeof",
+        "fixed", "yield", "self", "super"
     ];
 
     private static readonly string[] MemberKeywords =
