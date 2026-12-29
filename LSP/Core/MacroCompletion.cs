@@ -69,7 +69,13 @@ public static class MacroCompletion
     // `libraryNamespace` is the namespace the library macros belong to. They are offered only when it is imported, and
     // null leaves them unfiltered for callers that do not know their namespace.
     public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
-        IEnumerable<MacroDeclaration> libraryMacros, string? libraryNamespace = null)
+        IEnumerable<MacroDeclaration> libraryMacros, string? libraryNamespace = null) =>
+        GetItems(units, current, [(libraryNamespace, libraryMacros)]);
+
+    // Each library's macros are offered only when the library's namespace is imported. A group without a namespace is
+    // offered as it is.
+    public static IEnumerable<CompletionItem> GetItems(IEnumerable<CompilationUnit> units, CompilationUnit current,
+        IEnumerable<(string? Namespace, IEnumerable<MacroDeclaration> Macros)> libraryGroups)
     {
         var imports = ModuleNames.ImportPathsOf(current);
 
@@ -81,9 +87,9 @@ public static class MacroCompletion
                            || imports.Any(import => ModuleNames.Covers(import, ModuleOf(unit))))
             .Append(current)
             .SelectMany(MacrosOf)
-            .Concat(libraryNamespace is null || includeAll || imports.Any(import => import.Path == libraryNamespace)
-                ? libraryMacros
-                : [])
+            .Concat(libraryGroups
+                .Where(group => group.Namespace is null || includeAll || imports.Any(import => import.Path == group.Namespace))
+                .SelectMany(group => group.Macros))
             .Select(macro => macro.Signature.Name.Name)
             .Concat(MacroExpander.BuiltinMacroNames)
             .Where(name => name.Length > 0)

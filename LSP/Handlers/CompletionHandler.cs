@@ -110,7 +110,7 @@ public class CompletionHandler : ICompletionHandler
         {
             // After `#` only macro names fit, so nothing else is offered there.
             case CaretContextKind.Macro:
-                return MacroCompletion.GetItems(units, buffer, _workspace.LibraryMacrosFor(path));
+                return MacroCompletion.GetItems(units, buffer, _workspace.LibraryMacroGroupsFor(path));
 
             // Inside the string of `@CallerArgumentExpression` or `@CallerArgumentName` only the parameter names of the
             // function fit, because the marker names one of them.

@@ -534,9 +534,15 @@ public class Workspace(BufferManager bufferManager)
         return FindSpan(text, parameter, parameter.Name);
     }
 
-    public IEnumerable<MacroDeclaration> LibraryMacrosFor(string documentPath) => AssembliesFor(documentPath)
-        .Select(MacroSourceOf).OfType<string>().Select(CompilationUnit.FromText)
-        .SelectMany(unit => unit.Declarations.Children.OfType<MacroDeclaration>());
+    public IEnumerable<MacroDeclaration> LibraryMacrosFor(string documentPath) =>
+        LibraryMacroGroupsFor(documentPath).SelectMany(group => group.Macros);
+
+    // The macros of each referenced library with the namespace the library's source declares, so completion can offer a
+    // library's macros only when that namespace is imported.
+    public IEnumerable<(string? Namespace, IEnumerable<MacroDeclaration> Macros)> LibraryMacroGroupsFor(string documentPath) =>
+        AssembliesFor(documentPath)
+            .Select(MacroSourceOf).OfType<string>().Select(CompilationUnit.FromText)
+            .Select(unit => (Namespace: ModuleNames.Of(unit), Macros: unit.Declarations.Children.OfType<MacroDeclaration>()));
 
     // Macro source carried by referenced libraries, and the definitions of their mixins, so macros and mixins declared
     // in a library resolve in this document too.
