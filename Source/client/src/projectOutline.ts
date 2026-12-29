@@ -277,7 +277,8 @@ async function runProjectTests(node: OutlineNode | undefined, client: () => Lang
 
 // Adds a NuGet package to the project of the Packages group, with an optional version. The package is restored by the
 // dotnet CLI, which writes the PackageReference in the project file.
-async function addPackage(node: OutlineNode | undefined, provider: ProjectOutlineProvider): Promise<void> {
+async function addPackage(node: OutlineNode | undefined, provider: ProjectOutlineProvider,
+  client: () => LanguageClient | undefined): Promise<void> {
   const project = referenceProjectOf(node);
   if (!project) {
     window.showWarningMessage('Choose the Packages group of a project.');
@@ -299,13 +300,13 @@ async function addPackage(node: OutlineNode | undefined, provider: ProjectOutlin
   });
 
   const args = ['add', project, 'package', name.trim(), ...(version?.trim() ? ['--version', version.trim()] : [])];
-  await runDotnetWithProgress(`Adding ${name.trim()}`, args, path.dirname(project), provider);
+  await runDotnetWithProgress(`Adding ${name.trim()}`, args, path.dirname(project), provider, client);
 }
 
 // Adds a reference from the project of the Projects group to another project of the solution. The projects offered are
 // the ones the outline lists under the solution.
 async function addProjectReference(node: OutlineNode | undefined, provider: ProjectOutlineProvider,
-  solutionProjects: () => string[]): Promise<void> {
+  solutionProjects: () => string[], client: () => LanguageClient | undefined): Promise<void> {
   const project = referenceProjectOf(node);
   if (!project) {
     window.showWarningMessage('Choose the Projects group of a project.');
@@ -321,7 +322,7 @@ async function addProjectReference(node: OutlineNode | undefined, provider: Proj
   }
 
   await runDotnetWithProgress(`Referencing ${picked.label}`,
-    ['add', project, 'reference', picked.candidate], path.dirname(project), provider);
+    ['add', project, 'reference', picked.candidate], path.dirname(project), provider, client);
 }
 
 // The build state of a project: current, outdated, or never built.
@@ -557,7 +558,7 @@ async function addExistingProject(provider: ProjectOutlineProvider, client: () =
   }
 
   await runDotnetWithProgress(`Adding ${picked.label}`, ['sln', solution, 'add', picked.candidate],
-    path.dirname(solution), provider);
+    path.dirname(solution), provider, client);
 }
 
 // Removes a project from the solution after the user confirms. The project folder and its files stay on disk; only the
@@ -584,7 +585,8 @@ async function removeFromSolution(node: OutlineNode | undefined, provider: Proje
     return;
   }
 
-  await runDotnetWithProgress(`Removing ${name}`, ['sln', solution, 'remove', project], path.dirname(solution), provider);
+  await runDotnetWithProgress(`Removing ${name}`, ['sln', solution, 'remove', project], path.dirname(solution), provider,
+    client);
 }
 
 // The project file of a Packages or Projects group, or undefined when the node is another kind of node.
@@ -598,7 +600,8 @@ function referenceProjectOf(node: OutlineNode | undefined): string | undefined {
 }
 
 // Runs a dotnet command with a progress notification, then refreshes the outline, since the references changed.
-async function runDotnetWithProgress(title: string, args: string[], cwd: string, provider: ProjectOutlineProvider): Promise<void> {
+async function runDotnetWithProgress(title: string, args: string[], cwd: string, provider: ProjectOutlineProvider,
+  client: () => LanguageClient | undefined): Promise<void> {
   const ok = await window.withProgress({ location: ProgressLocation.Notification, title }, () =>
     new Promise<boolean>(resolve => {
       execFile('dotnet', args, { cwd, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -611,8 +614,15 @@ async function runDotnetWithProgress(title: string, args: string[], cwd: string,
       });
     }));
   if (ok) {
+    await reloadProjects(client);
     provider.refresh();
   }
+}
+
+// Tells the server to index the packages that were just installed, so their namespaces and types are known without a
+// restart of VS Code.
+async function reloadProjects(client: () => LanguageClient | undefined): Promise<void> {
+  await client()?.sendRequest('socordia/reloadProjects', {});
 }
 
 // Opens the project file of the node in the editor.
@@ -713,9 +723,9 @@ export function registerProjectOutline(context: ExtensionContext, client: () => 
       removeFromSolution(node, provider, client)),
     commands.registerCommand('socordia.renameSocordiaFile', (node?: OutlineNode) => renameFile(node, provider)),
     commands.registerCommand('socordia.deleteSocordiaFile', (node?: OutlineNode) => deleteFile(node, provider)),
-    commands.registerCommand('socordia.addPackageToProject', (node?: OutlineNode) => addPackage(node, provider)),
+    commands.registerCommand('socordia.addPackageToProject', (node?: OutlineNode) => addPackage(node, provider, client)),
     commands.registerCommand('socordia.addProjectReference', (node?: OutlineNode) =>
-      addProjectReference(node, provider, () => solutionProjectsOf(provider))),
+      addProjectReference(node, provider, () => solutionProjectsOf(provider), client)),
   );
 
   return provider;

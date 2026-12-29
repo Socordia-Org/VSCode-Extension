@@ -64,10 +64,11 @@ async function handle(panel: WebviewPanel, project: string, message: FromWebview
       return;
     }
     case 'install':
-      await runAndReport(panel, project, ['add', project, 'package', message.id, '--version', message.version], onChanged);
+      await runAndReport(panel, project, ['add', project, 'package', message.id, '--version', message.version], onChanged,
+        client);
       return;
     case 'uninstall':
-      await runAndReport(panel, project, ['remove', project, 'package', message.id], onChanged);
+      await runAndReport(panel, project, ['remove', project, 'package', message.id], onChanged, client);
       return;
   }
 }
@@ -90,7 +91,8 @@ async function installedOf(project: string, client: () => LanguageClient | undef
 }
 
 // Runs a dotnet package command with progress, then tells the webview how it went and refreshes the installed list.
-async function runAndReport(panel: WebviewPanel, project: string, args: string[], onChanged: () => void): Promise<void> {
+async function runAndReport(panel: WebviewPanel, project: string, args: string[], onChanged: () => void,
+  client: () => LanguageClient | undefined): Promise<void> {
   const title = args[0] === 'add' ? 'Installing package' : 'Removing package';
   const ok = await window.withProgress({ location: ProgressLocation.Notification, title }, () =>
     new Promise<boolean>(resolve => {
@@ -104,6 +106,7 @@ async function runAndReport(panel: WebviewPanel, project: string, args: string[]
 
   void panel.webview.postMessage({ type: 'done', ok });
   if (ok) {
+    await client()?.sendRequest('socordia/reloadProjects', {});
     onChanged();
     void panel.webview.postMessage({ type: 'refreshInstalled' });
   }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using MediatR;
 using OmniSharp.Extensions.JsonRpc;
+using Socordia.LSP.Core;
 
 namespace Socordia.LSP.Handlers;
 
@@ -15,6 +16,25 @@ public record ListTemplatesParams : IRequest<ListTemplatesResult>
 }
 
 public record ListTemplatesResult(IReadOnlyList<ProjectTemplate> Templates, string? Error);
+
+// Rebuilds the project index from the project files and their assets, so packages installed while the server runs are
+// known without a restart.
+[Method(ReloadProjectsParams.MethodName, Direction.ClientToServer)]
+public record ReloadProjectsParams : IRequest<ReloadProjectsResult>
+{
+    public const string MethodName = "socordia/reloadProjects";
+}
+
+public record ReloadProjectsResult;
+
+public class ReloadProjectsHandler(Workspace workspace) : IJsonRpcRequestHandler<ReloadProjectsParams, ReloadProjectsResult>
+{
+    public Task<ReloadProjectsResult> Handle(ReloadProjectsParams request, CancellationToken cancellationToken)
+    {
+        workspace.ReloadProjects();
+        return Task.FromResult(new ReloadProjectsResult());
+    }
+}
 
 // Creates a project from a template beside the solution and adds it to the solution.
 [Method(MethodName, Direction.ClientToServer)]

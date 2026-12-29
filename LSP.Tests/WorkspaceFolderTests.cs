@@ -3,6 +3,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.LSP.Analysis;
 using Socordia.CodeAnalysis.AST;
 using Socordia.LSP.Core;
+using Socordia.LSP.Handlers;
 using Xunit;
 
 namespace Socordia.LSP.Tests;
@@ -52,6 +53,38 @@ public sealed class WorkspaceFolderTests : IDisposable
         new Workspace(buffers).OpenFolder(document);
 
         Assert.Equal(["app.scs", "other.scs"], Names(buffers));
+    }
+
+    // A package installed while the server runs writes its assets after the workspace is open. The reload request makes
+    // the index read them, so the project is known with its assets file.
+    [Fact]
+    public async Task ReloadProjects_ReadsThePackagesInstalledAfterOpening()
+    {
+        var app = Write(Path.Combine("app", "main.scs"));
+        var projectFile = Path.ChangeExtension(app, ".scsproj");
+        File.WriteAllText(projectFile, """<Project><ItemGroup><PackageReference Include="Direct" Version="1.0.0" /></ItemGroup></Project>""");
+
+        var workspace = new Workspace(new BufferManager());
+        workspace.AddWorkspaceFolder(_root);
+        var dll = Path.Combine(_root, "packages", "direct", "1.0.0", "ref", "net11.0", "Direct.dll");
+        Assert.DoesNotContain(dll, workspace.Projects.ReachableAssemblies(projectFile));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+        File.WriteAllText(dll, "");
+        var packages = System.Text.Json.JsonSerializer.Serialize(Path.Combine(_root, "packages") + Path.DirectorySeparatorChar);
+        var assets = Path.Combine(_root, "app", "obj", "project.assets.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(assets)!);
+        File.WriteAllText(assets, $$"""
+            {
+              "targets": { "net11.0": { "Direct/1.0.0": { "compile": { "ref/net11.0/Direct.dll": {} } } } },
+              "libraries": { "Direct/1.0.0": { "type": "package", "path": "direct/1.0.0" } },
+              "packageFolders": { {{packages}}: {} }
+            }
+            """);
+
+        await new ReloadProjectsHandler(workspace).Handle(new ReloadProjectsParams(), CancellationToken.None);
+
+        Assert.Contains(dll, workspace.Projects.ReachableAssemblies(projectFile));
     }
 
     [Fact]

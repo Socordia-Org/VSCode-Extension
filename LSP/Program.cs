@@ -71,6 +71,7 @@ public static class Program
                 .WithHandler<ListTemplatesHandler>()
                 .WithHandler<AddProjectHandler>()
                 .WithHandler<PackageReferencesHandler>()
+                .WithHandler<ReloadProjectsHandler>()
                 .WithServerInfo(new ServerInfo { Name = "Socordia LSP", Version = "1.0.0.0" }));
     }
 
