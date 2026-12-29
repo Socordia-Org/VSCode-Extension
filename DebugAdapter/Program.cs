@@ -18,6 +18,7 @@ string? startupError = null;
 string? launchDirectory = null;
 DebuggeeProcess? debuggee = null;
 var session = new SessionState();
+var pendingBreakpoints = new System.Collections.Concurrent.ConcurrentDictionary<long, BreakpointRequest>();
 
 if (netcoredbgPath is null)
 {
@@ -206,11 +207,25 @@ while (true)
     if (type == "request" && command is "continue" or "next" or "stepIn" or "stepOut")
         session.Stopped = false;
 
+    if (type == "request" && command == "breakpointLocations")
+    {
+        var locations = ParseObject(raw);
+        if (locations is not null)
+        {
+            SendResponse(requestSequence, "breakpointLocations", BreakpointLocations.Answer(locations));
+            continue;
+        }
+    }
+
     if (type == "request" && command == "setBreakpoints")
     {
         var breakpoints = ParseObject(raw);
         if (breakpoints is not null)
         {
+            var restriction = BreakpointLocations.Restrict(breakpoints);
+            if (restriction is not null)
+                pendingBreakpoints[requestSequence] = restriction;
+
             BreakpointPathMapping.ToPdbPath(breakpoints, launchDirectory);
             Forward(Encoding.UTF8.GetBytes(breakpoints.ToJsonString()));
             continue;
@@ -388,6 +403,19 @@ byte[] TrackSession(byte[] message)
         }
 
         return message;
+    }
+
+    if (kind == "response" && parsed["request_seq"]?.GetValue<long>() is { } requestSeq
+        && pendingBreakpoints.TryRemove(requestSeq, out var pending))
+    {
+        BreakpointLocations.Restore(parsed, pending);
+        return Encoding.UTF8.GetBytes(parsed.ToJsonString());
+    }
+
+    if (kind == "response" && parsed["command"]?.GetValue<string>() == "initialize" && parsed["body"] is JsonObject capabilities)
+    {
+        capabilities["supportsBreakpointLocationsRequest"] = true;
+        return Encoding.UTF8.GetBytes(parsed.ToJsonString());
     }
 
     var launchSequence = session.LaunchRequestSequence;
