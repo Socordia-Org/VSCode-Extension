@@ -120,7 +120,7 @@
       "patterns": [
         {
           "name": "keyword.other.sc",
-          "match": "\\b(abstract|aggregate|async|await|bitfield|break|case|catch|chunk|class|collect|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|event|fixed|for|from|func|distinct|descending|ascending|on|by|get|global|group|if|implement|implements|import|in|includes|init|into|interface|internal|join|let|macro|match|match_node|mixin|module|mut|of|operator|orderby|out|override|private|prop|protected|public|requires|return|reverse|rules|sealed|select|self|set|sizeof|skip|stackalloc|static|struct|super|switch|tag|take|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|is|finalizer)\\b"
+          "match": "\\b(abstract|aggregate|async|await|bitfield|break|case|catch|chunk|class|collect|const|constructor|continue|default|delegate|destructor|do|else|enum|extends|extern|finally|event|fixed|for|from|func|distinct|descending|ascending|on|by|get|global|group|if|implement|implements|import|in|includes|init|into|interface|internal|join|let|macro|match|match_node|mixin|module|mut|nominal|of|operator|orderby|out|override|private|prop|protected|public|requires|return|reverse|rules|sealed|select|self|set|sizeof|skip|stackalloc|static|struct|super|switch|tag|take|throw|to|try|type|typeof|union|unit|unit_group|using|virtual|when|where|while|with|yield|and|or|as|is|finalizer)\\b"
         }
       ]
     },

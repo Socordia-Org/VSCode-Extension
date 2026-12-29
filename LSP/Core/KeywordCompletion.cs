@@ -12,7 +12,7 @@ public static partial class KeywordCompletion
     private static readonly string[] RootKeywords =
     [
         "module", "import", "using", "unit_group", "unit", "rules", "macro", "mixin", "func", "class", "struct",
-        "interface", "enum", "union", "type", "bitfield", "delegate", "implement",
+        "interface", "enum", "union", "type", "bitfield", "nominal", "delegate", "implement",
         "const", "global", "public", "internal", "abstract", "sealed", "static", "async"
     ];
 
