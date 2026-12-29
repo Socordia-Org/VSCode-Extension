@@ -4,6 +4,11 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.3.2 – 2026-12-29
+
+### Fixed
+- Packages installed while VS Code runs are known to the language server without a restart. After a successful `dotnet add package` or `dotnet add reference`, the client sends `socordia/reloadProjects`, and the server rebuilds the project index.
+
 ## 1.3.1 – 2026-12-28
 
 ### Changed
