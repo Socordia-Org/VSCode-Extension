@@ -39,6 +39,9 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
   // The project files of the solution as they were last loaded, offered when a reference is added.
   projectFiles: string[] = [];
 
+  // The top-level nodes of the outline as they were last loaded. They start expanded, so the first level is open.
+  private readonly rootNodes = new Set<OutlineNode>();
+
   // The build state of each project, keyed by project file, as the server last reported it.
   readonly buildStates = new Map<string, BuildState>();
 
@@ -63,9 +66,11 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
     }
 
     const data = node.solutionNode;
-    const collapsible = data.children.length > 0 || data.kind === 'project'
-      ? TreeItemCollapsibleState.Collapsed
-      : TreeItemCollapsibleState.None;
+    const hasChildren = data.children.length > 0 || data.kind === 'project';
+    // The first level starts expanded, every deeper level starts collapsed.
+    const collapsible = !hasChildren ? TreeItemCollapsibleState.None
+      : this.rootNodes.has(node) ? TreeItemCollapsibleState.Expanded
+      : TreeItemCollapsibleState.Collapsed;
     // A project keeps the project icon. Once a build exists, a check mark follows its name, so the build is visible at a
     // glance; an outdated or missing build gets a short note instead.
     const state = data.kind === 'project' && data.path ? this.buildStates.get(data.path) : undefined;
@@ -129,7 +134,10 @@ export class ProjectOutlineProvider implements TreeDataProvider<OutlineNode> {
       'socordia/solutionTree', { document: document.fsPath });
     this.projectFiles = projectFilesIn(result.nodes);
     await this.checkBuildStates(client);
-    return result.nodes.map(solutionNode => ({ solutionNode }));
+    this.rootNodes.clear();
+    const roots = result.nodes.map(solutionNode => ({ solutionNode }));
+    roots.forEach(root => this.rootNodes.add(root));
+    return roots;
   }
 
   // Asks the server for each project whether it is built and current. A project's own file stands in for a document,
