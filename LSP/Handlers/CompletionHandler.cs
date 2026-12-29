@@ -117,6 +117,10 @@ public class CompletionHandler : ICompletionHandler
             case CaretContextKind.CallerArgumentName:
                 return CallerArgumentCompletion.GetItems(matchings);
 
+            // Inside the string of `@StringSyntax` only the syntax names fit.
+            case CaretContextKind.StringSyntaxName:
+                return StringSyntaxCompletion.GetItems();
+
             // The marker of `#typesWithAttribute` is any attribute that can be written as `@Name`. A marker names a type
             // and not a declaration, so no target narrows the list.
             case CaretContextKind.TypesWithAttributeMarker:

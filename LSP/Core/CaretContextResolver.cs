@@ -61,6 +61,10 @@ public static class CaretContextResolver
         if (CallerArgumentCompletion.IsCallerArgumentName(text, offset))
             return new(CaretContextKind.CallerArgumentName, word, offset, container);
 
+        // Inside the string of `@StringSyntax` the syntax names fit, not attribute names.
+        if (StringSyntaxCompletion.IsStringSyntaxName(text, offset))
+            return new(CaretContextKind.StringSyntaxName, word, offset, container);
+
         if (AttributeCompletion.IsAttributeName(text, offset))
             return new(CaretContextKind.Attribute, word, offset, container);
 

@@ -19,6 +19,7 @@ public enum CaretContextKind
     Attribute,
     TypesWithAttributeMarker,
     CallerArgumentName,
+    StringSyntaxName,
     Macro,
     GenericArgument,
     SpreadSource,
