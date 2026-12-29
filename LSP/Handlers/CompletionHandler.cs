@@ -71,6 +71,26 @@ public class CompletionHandler : ICompletionHandler
             GetItems(caret, request.Position, text, offset, matchings, buffer, uri, cancellationToken)));
     }
 
+    // Whether the caret sits in a string argument whose parameter is marked `@StringSyntax("Regex")` in a source function.
+    private bool IsRegexArgument(string text, int offset, CompilationUnit? buffer, DocumentUri uri)
+    {
+        if (buffer is null)
+            return false;
+
+        var (callee, activeParameter, calleeStart) = SignatureHelpHandler.FindCall(text, offset);
+        if (callee is null)
+            return false;
+
+        var receiver = TextSearch.ReceiverBefore(text, calleeStart);
+        var constructorType = receiver is null ? TextSearch.TypeBeforeConstructorCall(text, calleeStart) : null;
+        var assemblies = _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
+
+        return SemanticOverloads.ForCall(_bufferManager, _workspace, buffer, assemblies, offset, callee, receiver,
+                constructorType)
+            .Any(signature => signature.Source is { } function
+                && StringSyntaxCompletion.IsRegexParameter(function, activeParameter));
+    }
+
     private IEnumerable<CompletionItem> GetItems(CaretContext caret, Position position, string text, int offset,
         IReadOnlyList<AstNode> matchings, CompilationUnit? buffer, DocumentUri uri,
         CancellationToken cancellationToken)
@@ -80,6 +100,11 @@ public class CompletionHandler : ICompletionHandler
 
         var path = buffer?.Document.Name ?? uri.GetFileSystemPath();
         var units = _workspace.UnitsFor(path);
+
+        // Inside a string argument, a parameter marked `@StringSyntax("Regex")` gets the regex constructs, as the C#
+        // editor offers them. Other strings keep their completion.
+        if (caret.Kind == CaretContextKind.Value && IsRegexArgument(text, offset, buffer, uri))
+            return RegexCompletion.GetItems();
 
         // Inside an import declaration only module segments are offered, one level at a time: after `import My.` the
         // next level follows, and a label never contains a dot. The text alone is enough, so this also works while

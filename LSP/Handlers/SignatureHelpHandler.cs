@@ -135,7 +135,7 @@ public class SignatureHelpHandler(BufferManager bufferManager, Workspace workspa
     }
     // Returns the identifier before the innermost unclosed '(' and the number of commas between that '(' and the
     // cursor. The identifier's start is returned too, so a member call can find its receiver.
-    private static (string? Callee, int ActiveParameter, int CalleeStart) FindCall(string text, int offset)
+    internal static (string? Callee, int ActiveParameter, int CalleeStart) FindCall(string text, int offset)
     {
         var depth = 0;
         var commas = 0;

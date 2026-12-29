@@ -39,6 +39,18 @@ public static class StringSyntaxCompletion
         return nameStart > 0 && text[nameStart - 1] == '@' && text[nameStart..(nameEnd + 1)] == "StringSyntax";
     }
 
+    // Whether the parameter at that index of a source function is marked `@StringSyntax("Regex")`. The mark is read from
+    // the declaration, because the signature does not carry attributes.
+    public static bool IsRegexParameter(Socordia.CodeAnalysis.AST.Declarations.FunctionDefinition function, int index)
+    {
+        var parameters = function.Signature.Parameters.ToList();
+        if (index < 0 || index >= parameters.Count)
+            return false;
+
+        return parameters[index].Attributes.Any(attribute => attribute.Is("StringSyntax")
+            && attribute.Children is [Socordia.CodeAnalysis.AST.Literals.LiteralNode { Value: "Regex" }]);
+    }
+
     public static IEnumerable<CompletionItem> GetItems() =>
         SyntaxNames.Select(name => new CompletionItem
         {

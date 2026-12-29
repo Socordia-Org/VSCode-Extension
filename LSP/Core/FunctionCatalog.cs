@@ -20,6 +20,9 @@ public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parame
 {
     public IReadOnlyList<ArgumentParameter> ArgumentParameters { get; init; } = [];
 
+    // The source function the signature was read from, or null for a library method. Its parameters keep their attributes.
+    public FunctionDefinition? Source { get; init; }
+
     public int ParameterCount => Parameters.Count;
 
     public IReadOnlyList<string> ParameterNames => Parameters.Select(ParameterName).ToList();
@@ -152,7 +155,7 @@ public static class FunctionCatalog
     }
 
     public static FunctionSignature FromDeclaration(FunctionDefinition function, string? module) =>
-        Of(function.Signature, module, function);
+        Of(function.Signature, module, function) with { Source = function };
 
     // The editor shape of overload symbols from the semantic model: source functions and constructors, print aliases
     // and reflected library methods all become the signature help and named argument completion show.
