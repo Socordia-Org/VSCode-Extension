@@ -71,24 +71,33 @@ public class CompletionHandler : ICompletionHandler
             GetItems(caret, request.Position, text, offset, matchings, buffer, uri, cancellationToken)));
     }
 
-    // Whether the caret sits in a string argument whose parameter is marked `@StringSyntax("Regex")` in a source function.
-    private bool IsRegexArgument(string text, int offset, CompilationUnit? buffer, DocumentUri uri)
+    // The syntax of the parameter the caret's string argument binds to, from a `@StringSyntax` mark on a source
+    // function or in the metadata of a library method. Null when that parameter carries no mark.
+    private string? ArgumentSyntaxAt(string text, int offset, CompilationUnit? buffer, DocumentUri uri)
     {
         if (buffer is null)
-            return false;
+            return null;
 
         var (callee, activeParameter, calleeStart) = SignatureHelpHandler.FindCall(text, offset);
         if (callee is null)
-            return false;
+            return null;
 
         var receiver = TextSearch.ReceiverBefore(text, calleeStart);
         var constructorType = receiver is null ? TextSearch.TypeBeforeConstructorCall(text, calleeStart) : null;
         var assemblies = _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList();
 
-        return SemanticOverloads.ForCall(_bufferManager, _workspace, buffer, assemblies, offset, callee, receiver,
-                constructorType)
-            .Any(signature => signature.Source is { } function
-                && StringSyntaxCompletion.IsRegexParameter(function, activeParameter));
+        foreach (var signature in SemanticOverloads.ForCall(_bufferManager, _workspace, buffer, assemblies, offset,
+                     callee, receiver, constructorType))
+        {
+            var syntax = signature.Source is { } function
+                ? StringSyntaxCompletion.SyntaxOfSourceParameter(function, activeParameter)
+                : signature.StringSyntaxes.GetValueOrDefault(activeParameter);
+
+            if (syntax is not null)
+                return syntax;
+        }
+
+        return null;
     }
 
     private IEnumerable<CompletionItem> GetItems(CaretContext caret, Position position, string text, int offset,
@@ -101,10 +110,14 @@ public class CompletionHandler : ICompletionHandler
         var path = buffer?.Document.Name ?? uri.GetFileSystemPath();
         var units = _workspace.UnitsFor(path);
 
-        // Inside a string argument, a parameter marked `@StringSyntax("Regex")` gets the regex constructs, as the C#
-        // editor offers them. Other strings keep their completion.
-        if (caret.Kind == CaretContextKind.Value && IsRegexArgument(text, offset, buffer, uri))
-            return RegexCompletion.GetItems();
+        // Inside a string argument, a parameter marked `@StringSyntax` gets the content of its syntax, as the C# editor
+        // offers it. Other strings keep their completion.
+        if (caret.Kind == CaretContextKind.Value && ArgumentSyntaxAt(text, offset, buffer, uri) is { } syntax)
+        {
+            var items = StringSyntaxCompletion.ContentItemsFor(syntax).ToList();
+            if (items.Count > 0)
+                return items;
+        }
 
         // Inside an import declaration only module segments are offered, one level at a time: after `import My.` the
         // next level follows, and a label never contains a dot. The text alone is enough, so this also works while

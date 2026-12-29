@@ -23,6 +23,10 @@ public sealed record FunctionSignature(string Name, IReadOnlyList<string> Parame
     // The source function the signature was read from, or null for a library method. Its parameters keep their attributes.
     public FunctionDefinition? Source { get; init; }
 
+    // The syntax each parameter is marked with through StringSyntax, by parameter position. Library methods fill it from
+    // their metadata, so the same completion works for both.
+    public IReadOnlyDictionary<int, string> StringSyntaxes { get; init; } = new Dictionary<int, string>();
+
     public int ParameterCount => Parameters.Count;
 
     public IReadOnlyList<string> ParameterNames => Parameters.Select(ParameterName).ToList();
@@ -183,7 +187,8 @@ public static class FunctionCatalog
                     declaring.Namespace ?? symbol.ContainingType?.Display,
                     TypeHeader: ReflectionTypeHeader(declaring))
                 {
-                    ArgumentParameters = ReflectionParameters(parameters)
+                    ArgumentParameters = ReflectionParameters(parameters),
+                    StringSyntaxes = ReflectionStringSyntaxes(parameters)
                 };
                 continue;
             }
@@ -402,7 +407,8 @@ public static class FunctionCatalog
                     type.Name, parameters.Select(ParameterText).ToList(), null, module,
                     TypeHeader: header)
                 {
-                    ArgumentParameters = ReflectionParameters(parameters)
+                    ArgumentParameters = ReflectionParameters(parameters),
+                    StringSyntaxes = ReflectionStringSyntaxes(parameters)
                 };
             });
     }
@@ -467,8 +473,28 @@ public static class FunctionCatalog
         return new FunctionSignature(method.Name, parameters, ReflectionTypeName(method.ReturnType), module,
             TypeParameters: SymbolFormat.TypeParameterList(names, defaults))
         {
-            ArgumentParameters = ReflectionParameters(parameterInfos)
+            ArgumentParameters = ReflectionParameters(parameterInfos),
+            StringSyntaxes = ReflectionStringSyntaxes(parameterInfos)
         };
+    }
+
+    // The syntax names of the StringSyntax marks in the metadata, by parameter position. Only the parameters that carry
+    // the mark appear in the result.
+    private static IReadOnlyDictionary<int, string> ReflectionStringSyntaxes(IReadOnlyList<ParameterInfo> parameters)
+    {
+        var syntaxes = new Dictionary<int, string>();
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            var mark = parameters[index].GetCustomAttributesData().FirstOrDefault(data =>
+                data.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.StringSyntaxAttribute");
+            if (mark is { ConstructorArguments.Count: > 0, ConstructorArguments: var arguments }
+                && arguments[0].Value is string syntax)
+            {
+                syntaxes[index] = syntax;
+            }
+        }
+
+        return syntaxes;
     }
 
     private static IReadOnlyList<ArgumentParameter> ReflectionParameters(IReadOnlyList<ParameterInfo> parameters) =>

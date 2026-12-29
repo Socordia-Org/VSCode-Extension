@@ -1,5 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
-using Socordia.CodeAnalysis.AST;
+using Socordia.CodeAnalysis.AST.Literals;
 
 namespace Socordia.LSP.Core;
 
@@ -39,16 +39,17 @@ public static class StringSyntaxCompletion
         return nameStart > 0 && text[nameStart - 1] == '@' && text[nameStart..(nameEnd + 1)] == "StringSyntax";
     }
 
-    // Whether the parameter at that index of a source function is marked `@StringSyntax("Regex")`. The mark is read from
-    // the declaration, because the signature does not carry attributes.
-    public static bool IsRegexParameter(Socordia.CodeAnalysis.AST.Declarations.FunctionDefinition function, int index)
+    // The syntax of the parameter at that index of a source function, from its `@StringSyntax("name")`, or null.
+    public static string? SyntaxOfSourceParameter(Socordia.CodeAnalysis.AST.Declarations.FunctionDefinition function,
+        int index)
     {
         var parameters = function.Signature.Parameters.ToList();
         if (index < 0 || index >= parameters.Count)
-            return false;
+            return null;
 
-        return parameters[index].Attributes.Any(attribute => attribute.Is("StringSyntax")
-            && attribute.Children is [Socordia.CodeAnalysis.AST.Literals.LiteralNode { Value: "Regex" }]);
+        var mark = parameters[index].Attributes.FirstOrDefault(attribute => attribute.Is("StringSyntax"));
+
+        return mark is { Children: [LiteralNode { Value: string syntax }] } ? syntax : null;
     }
 
     public static IEnumerable<CompletionItem> GetItems() =>
@@ -58,6 +59,19 @@ public static class StringSyntaxCompletion
             Kind = CompletionItemKind.EnumMember,
             InsertText = name,
         });
+
+    // The content a string of the given syntax can take, or none for a syntax with no completion of its own.
+    public static IEnumerable<CompletionItem> ContentItemsFor(string syntax) => syntax switch
+    {
+        "Regex" => RegexCompletion.GetItems(),
+        "DateTimeFormat" or "DateOnlyFormat" or "TimeOnlyFormat" => DateFormatCompletion.GetItems(),
+        "NumericFormat" => NumericFormatCompletion.GetItems(),
+        "TimeSpanFormat" => TimeSpanFormatCompletion.GetItems(),
+        "GuidFormat" => GuidFormatCompletion.GetItems(),
+        "EnumFormat" => EnumFormatCompletion.GetItems(),
+        "CompositeFormat" => CompositeFormatCompletion.GetItems(),
+        _ => [],
+    };
 
     private static int LastNonSpace(string text, int index)
     {
