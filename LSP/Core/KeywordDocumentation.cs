@@ -21,12 +21,14 @@ public static class KeywordDocumentation
         ["join"] = QueryDoc("join name in source on outer equals inner", "Pairs each element with the elements of `source` whose key equals its key. `join ... into group` keeps the matches as a group.", "from a in lefts join b in rights on a.Id equals b.Id select (a, b)"),
         ["group"] = QueryDoc("group element by key", "Groups the elements by `key`. The result is a sequence of groups, and `into name` continues over them.", "from x in values group x by x % 2 into g select g.Key"),
         ["distinct"] = QueryDoc("distinct by key", "Keeps the first element of each key, in the order of the source.", "from x in values distinct by x select x"),
-        ["skip"] = QueryDoc("skip count", "Drops the first `count` elements of the sorted results.", "from x in values orderby x skip 2 select x"),
-        ["take"] = QueryDoc("take count", "Keeps the first `count` elements of the sorted results.", "from x in values orderby x take 3 select x"),
+        ["skip"] = QueryDoc("skip count | while predicate", "Drops the first `count` elements of the sorted results. `skip while predicate` drops elements while `predicate` holds, then keeps the rest.", "from x in values orderby x skip 2 select x"),
+        ["take"] = QueryDoc("take count | while predicate", "Keeps the first `count` elements of the sorted results. `take while predicate` keeps elements while `predicate` holds, and stops at the first that fails.", "from x in values orderby x take 3 select x"),
         ["reverse"] = QueryDoc("reverse", "Reverses the results after sorting and paging, so it reverses the page the query selects.", "from x in values orderby x take 3 reverse select x"),
         ["chunk"] = QueryDoc("chunk size [into name]", "Groups the results into arrays of at most `size` elements. `into name` continues the query over each array.", "from x in values chunk 2 into batch select batch.Length"),
-        ["collect"] = QueryDoc("collect list | array | mut array", "Ends the query by collecting its results: `list` as a `List<T>`, `array` as an immutable array, `mut array` as a mutable array.", "from x in values where x > 1 collect list"),
-        ["aggregate"] = QueryDoc("aggregate sum | count | min | max | average | first | last", "Ends the query with a single value instead of a sequence. `min`, `max`, `average`, `first` and `last` throw when there are no results.", "from x in values where x > 1 aggregate sum")
+        ["collect"] = QueryDoc("collect list | array | mut array | set", "Ends the query by collecting its results: `list` as a `List<T>`, `array` as an immutable array, `mut array` as a mutable array, `set` as a `HashSet<T>`.", "from x in values where x > 1 collect list"),
+        ["any"] = QueryDoc("any? predicate", "Ends the query with `true` when at least one result satisfies `predicate`, and `false` otherwise.", "from x in values any? x < 0"),
+        ["all"] = QueryDoc("all? predicate", "Ends the query with `true` when every result satisfies `predicate`, and `false` otherwise.", "from x in values all? x > 0"),
+        ["contains"] = QueryDoc("contains value", "Ends the query with `true` when the results hold `value`, and `false` otherwise.", "from x in values contains 2"),        ["aggregate"] = QueryDoc("aggregate sum | count | min | max | average | first | last", "Ends the query with a single value instead of a sequence. `min`, `max`, `average`, `first` and `last` throw when there are no results.", "from x in values where x > 1 aggregate sum")
     };
 
     // The documentation of a query keyword: its form, what it does, and a general example of it.
