@@ -64,6 +64,21 @@ public class PatternHoverTests
         Assert.Contains("(pattern variable) c: Circle", HoverAt(Source, "c.radius"));
     }
 
+    // A name bound by a parameter pattern is shown on hover, both where the pattern is written and where the body uses it.
+    [Fact]
+    public void ParameterPatternName_IsDocumentedAtTheParameterAndTheUse()
+    {
+        const string text = """
+            func length((x, y): (i32, i32)) -> i32
+            {
+                return x * x + y * y;
+            }
+            """;
+
+        Assert.Contains("(pattern variable) x: i32", HoverAt(text, "x, y)"));
+        Assert.Contains("(pattern variable) x: i32", HoverAt(text, "x * x"));
+    }
+
     [Fact]
     public void Hover_ReportsTheSubjectTypeInsideAMatchingBranch()
     {
