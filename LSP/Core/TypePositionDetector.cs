@@ -133,7 +133,6 @@ public static class TypePositionDetector
                 case TokenType.While:
                 case TokenType.For:
                 case TokenType.Do:
-                case TokenType.Switch:
                 case TokenType.Match:
                 case TokenType.Constructor:
                     return true;
