@@ -8,13 +8,18 @@ public static class QueryCaret
     {
         None,
         Source,
-        Clause
+        Clause,
+        Collection
     }
 
     public static Position At(string text, int offset)
     {
         var lineStart = text.LastIndexOf('\n', Math.Max(0, offset - 1)) + 1;
         var before = text[lineStart..offset];
+
+        // collect is followed by the name of the collection, so only the collection names fit there.
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"\bcollect\s+(mut\s+)?\w*$"))
+            return Position.Collection;
 
         // A query starts at `from <name>` and needs no `select` before the caret to be open.
         var from = LastQueryFrom(before);

@@ -28,4 +28,17 @@ public static class QueryCompletion
             Label = keyword,
             Kind = CompletionItemKind.Keyword
         });
+
+    // The names of the collections collect can end with. Each is a plain name, not a snippet, so the editor inserts only
+    // the word.
+    private static readonly string[] Collections = ["list", "array", "mut array", "set", "dict"];
+
+    public static IEnumerable<CompletionItem> CollectionItems() =>
+        Collections.Select(name => new CompletionItem
+        {
+            Label = name,
+            Kind = CompletionItemKind.Keyword,
+            InsertText = name,
+            InsertTextFormat = InsertTextFormat.PlainText
+        });
 }

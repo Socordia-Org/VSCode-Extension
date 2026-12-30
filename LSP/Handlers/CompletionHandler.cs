@@ -1,4 +1,4 @@
-﻿using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -200,6 +200,9 @@ public class CompletionHandler : ICompletionHandler
 
             case CaretContextKind.QueryClause:
                 return QueryCompletion.ClauseItems();
+
+            case CaretContextKind.QueryCollection:
+                return QueryCompletion.CollectionItems();
 
             // Right after `let` only `mut` fits; existing variable names do not.
             case CaretContextKind.VariableName:

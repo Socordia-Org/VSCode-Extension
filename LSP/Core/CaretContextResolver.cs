@@ -1,4 +1,4 @@
-﻿using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.AST.Statements;
 
@@ -40,6 +40,8 @@ public static class CaretContextResolver
                 return new(CaretContextKind.QuerySource, word, offset, container);
             case QueryCaret.Position.Clause:
                 return new(CaretContextKind.QueryClause, word, offset, container);
+            case QueryCaret.Position.Collection:
+                return new(CaretContextKind.QueryCollection, word, offset, container);
         }
 
         // Mixin template directives, loops, transforms and selectors are not parsed until expansion. Recognizing

@@ -25,6 +25,7 @@ public enum CaretContextKind
     SpreadSource,
     QuerySource,
     QueryClause,
+    QueryCollection,
     TypePosition,
     UnitTypePosition,
     MixinReference,

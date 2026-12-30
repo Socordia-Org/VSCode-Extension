@@ -89,4 +89,17 @@ public class QueryCaretTests
         const string source = "let r = values.";
         Assert.Equal(QueryCaret.Position.None, QueryCaret.At(source, source.Length));
     }
-}
+
+    [Fact]
+    public void AfterCollect_TheCaretIsAtACollectionName()
+    {
+        const string source = "let r = from x in values collect ";
+        Assert.Equal(QueryCaret.Position.Collection, QueryCaret.At(source, source.Length));
+    }
+
+    [Fact]
+    public void AfterCollectMut_TheCaretIsAtACollectionName()
+    {
+        const string source = "let r = from x in values collect mut ";
+        Assert.Equal(QueryCaret.Position.Collection, QueryCaret.At(source, source.Length));
+    }}
