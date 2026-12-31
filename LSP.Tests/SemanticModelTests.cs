@@ -169,6 +169,28 @@ public class SemanticModelTests
         Assert.NotNull(length.ClrType);
     }
 
+    // `first` is a `char` from `text[0]`, so member completion on it offers the members of `char`.
+    [Fact]
+    public void GetMembers_OffersTheMembersOfACharFromAStringIndex()
+    {
+        const string text = """
+            func main() {
+                let text = "hi";
+                let first = text[0];
+            }
+            """;
+        var (unit, workspace, _) = Parse(text);
+        var main = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var variable = main.Body!.Children.OfType<VariableStatement>().Last();
+        var model = workspace.ModelFor(unit, [main], text.Length);
+        var type = model.GetTypeInfo(variable.Initializer).Type;
+
+        var members = model.GetMembers(type).Members;
+
+        // Instance members of `char`, such as `CompareTo`. Static ones like `IsDigit` are not offered on a value.
+        Assert.Contains(members, member => member.Name == "CompareTo");
+    }
+
     [Fact]
     public void GetFunctionOverloads_OffersAllPrintOverloads()
     {
