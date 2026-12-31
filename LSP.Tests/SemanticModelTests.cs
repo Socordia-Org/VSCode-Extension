@@ -65,6 +65,25 @@ public class SemanticModelTests
         Assert.Equal("i32", info.Type?.Display);
     }
 
+    // `text[0]` on a string is a `char`.
+    [Fact]
+    public void GetTypeInfo_ReadsTheCharOfAStringIndex()
+    {
+        const string text = """
+            func main() {
+                let text = "abc";
+                let first = text[0];
+            }
+            """;
+        var (unit, workspace, _) = Parse(text);
+        var main = unit.Declarations.Children.OfType<FunctionDefinition>().Single();
+        var variable = main.Body!.Children.OfType<VariableStatement>().Last();
+
+        var info = workspace.ModelFor(unit, [main], text.Length).GetTypeInfo(variable.Initializer);
+
+        Assert.Equal("char", info.Type?.Display);
+    }
+
     [Fact]
     public void GetTypeInfo_ReportsADisjunctionWithItsMembers()
     {
