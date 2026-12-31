@@ -198,7 +198,7 @@
       "patterns": [
         {
           "name": "keyword.operator.sc",
-          "match": "\\.\\.<|\\.\\.|=>|\\*\\*|<<|>>|\\b(and|or|is)\\b"
+          "match": "\\.\\.<|\\.\\.|=>|\\*\\*|<<|>>|\\^|\\b(and|or|is)\\b"
         }
       ]
     },
