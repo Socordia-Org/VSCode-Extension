@@ -9,6 +9,9 @@
       "include": "#mixin-template"
     },
     {
+      "include": "#inline-il"
+    },
+    {
       "include": "#keywords"
     },
     {
@@ -61,6 +64,45 @@
           },
           "end": "\\*/",
           "name": "comment.line.block.sc"
+        }
+      ]
+    },
+    "inline-il": {
+      "name": "meta.inline-il.sc",
+      "begin": "(?<![\\w$])(il)\\b(?:[ \\t]*(->)[ \\t]*([^{};\\r\\n]+?))?[ \\t]*(?=\\{|$)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.sc" },
+        "2": { "name": "keyword.operator.sc" },
+        "3": { "name": "meta.type.inline-il.sc", "patterns": [{ "include": "#primitives" }] }
+      },
+      "end": "(?<=\\})|(?=[^\\s{])",
+      "patterns": [
+        {
+          "name": "meta.block.inline-il.sc",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": { "0": { "name": "punctuation.section.block.begin.sc" } },
+          "endCaptures": { "0": { "name": "punctuation.section.block.end.sc" } },
+          "patterns": [
+            { "include": "source.socordia-il#comments" },
+            { "include": "source.socordia-il#strings" },
+            { "name": "entity.name.label.il", "match": "\\b[A-Za-z_]\\w*(?=:(?!:))" },
+            {
+              "match": "\\b(br(?:true|false)?|b(?:eq|ne|ge|gt|le|lt)(?:\\.un)?|leave)(\\.s)?[ \\t]+([A-Za-z_]\\w*)",
+              "captures": {
+                "1": { "name": "keyword.control.il" },
+                "2": { "name": "keyword.control.il" },
+                "3": { "name": "entity.name.label.il" }
+              }
+            },
+            { "name": "storage.modifier.prefix.il", "match": "\\b(?:tail|volatile|unaligned|constrained|readonly)\\.(?!\\w)" },
+            { "include": "source.socordia-il#methodNames" },
+            { "include": "#primitives" },
+            { "include": "source.socordia-il#opcodes" },
+            { "include": "source.socordia-il#numbers" },
+            { "include": "source.socordia-il#punctuation" },
+            { "name": "punctuation.separator.il", "match": ";" }
+          ]
         }
       ]
     },

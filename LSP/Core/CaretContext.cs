@@ -35,7 +35,9 @@ public enum CaretContextKind
     StaticMemberAccess,
     FlagOperand,
     OperatorName,
-    VariableName
+    VariableName,
+    IlOpcode,
+    IlOperand
 }
 
 public sealed record CaretContext(

@@ -20,6 +20,16 @@ public static class CaretContextResolver
             || KeywordCompletion.IsInsideComment(text, offset))
             return new(CaretContextKind.None, word, offset, container);
 
+        // Inside an `il { ... }` block the caret is on an opcode (line start) or its operand (after the opcode).
+        // Read from the text, so it also works while the block is incomplete.
+        switch (IlCompletion.At(text, offset).Kind)
+        {
+            case IlCompletion.Position.Opcode:
+                return new(CaretContextKind.IlOpcode, word, offset, container);
+            case IlCompletion.Position.Operand:
+                return new(CaretContextKind.IlOperand, word, offset, container);
+        }
+
         // Inside an import declaration only module segments are offered, one level at a time.
         if (ModuleCompletion.IsImportLine(text, position))
             return new(CaretContextKind.Import, word, offset, container);

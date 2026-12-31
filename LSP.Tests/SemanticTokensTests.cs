@@ -114,6 +114,21 @@ public class SemanticTokensTests : IDisposable
         [.. Tokens(path, source).Where(token => token.Text == name)];
 
     [Fact]
+    public void InlineIl_HighlightsDottedOpcodesAndNamedOperandsAsWholeTokens()
+    {
+        var tokens = Tokens("""
+            func f(a: i32) -> i32 {
+                il { start: ldarg.s a; conv.i4; br.s end; end: ret }
+            }
+            """);
+
+        Assert.Contains(("ldarg.s", "keyword"), tokens);
+        Assert.Contains(("a", "variable"), tokens);
+        Assert.Contains(("conv.i4", "keyword"), tokens);
+        Assert.Equal(2, tokens.Count(token => token == ("end", "label")));
+    }
+
+    [Fact]
     public void PatternBinding_IsPaintedAtDeclarationAndUse()
     {
         const string source = """

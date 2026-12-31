@@ -19,7 +19,7 @@ namespace Socordia.LSP.Handlers;
 public class SemanticTokensHandler(BufferManager bufferManager, Workspace workspace) : SemanticTokensFullHandlerBase
 {
     // The token types the server reports. Their order is part of the legend, so the indexes below must match it.
-    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property", "variable"];
+    public static readonly string[] TokenTypes = ["function", "class", "macro", "type", "keyword", "property", "variable", "label"];
 
     private const int FunctionToken = 0;
     private const int ClassToken = 1;
@@ -28,6 +28,7 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
     private const int KeywordToken = 4;
     private const int PropertyToken = 5;
     private const int VariableToken = 6;
+    private const int LabelToken = 7;
 
     // The primitive types of the language. The grammar already gives them their color, so a library type of the same
     // name must not take it away.
@@ -52,12 +53,17 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
         // The same name can be reached twice, for example through a macro that expands its own template.
         var painted = new HashSet<(int Offset, int Length)>();
 
-        void Add(int offset, int length, int type)
+        var ilBlocks = AstTraversal.Descendants(buffer.Declarations).OfType<IlStatement>().ToArray();
+        var ilSpans = ilBlocks.SelectMany(block => block.Instructions)
+            .Select(instruction => (instruction.Offset, instruction.End)).ToArray();
+
+        void Add(int offset, int length, int type, bool inlineIl = false)
         {
             if (offset < 0 || length <= 0 || offset + length > text.Length)
                 return;
 
-            if (!painted.Add((offset, length)))
+            if ((!inlineIl && ilSpans.Any(span => span.Offset < offset + length && span.End > offset))
+                || !painted.Add((offset, length)))
                 return;
 
             var start = workspace.RangeOf(buffer, (offset, offset + length)).Start;
@@ -83,6 +89,24 @@ public class SemanticTokensHandler(BufferManager bufferManager, Workspace worksp
             var offset = FindWord(text, name, from, limit);
             if (offset is not null)
                 Add(offset.Value, name.Length, type);
+        }
+
+        foreach (var block in ilBlocks)
+        {
+            if (block.Span is { } span)
+                AddKeyword(span.Start, "il", KeywordToken);
+            foreach (var token in IlCompletion.SourceTokens(block, text))
+            {
+                Add(token.Span.Start, token.Span.End - token.Span.Start, token.Kind switch
+                {
+                    IlCompletion.TokenKind.Opcode => KeywordToken,
+                    IlCompletion.TokenKind.Label => LabelToken,
+                    IlCompletion.TokenKind.Variable => VariableToken,
+                    IlCompletion.TokenKind.Type => TypeToken,
+                    IlCompletion.TokenKind.Method => FunctionToken,
+                    _ => PropertyToken
+                }, inlineIl: true);
+            }
         }
 
         foreach (var declaration in buffer.Declarations.Children.OfType<Declaration>())

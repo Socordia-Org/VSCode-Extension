@@ -55,6 +55,16 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         if (buffer is null)
             return Task.FromResult<Hover?>(null);
 
+        var ilBlock = buffer.Declarations.ThisAndDescendents.OfType<IlStatement>()
+            .FirstOrDefault(node => node.Span is { } span && offset >= span.Start && offset < span.End);
+        if (ilBlock is not null)
+        {
+            var ilModel = workspace.Semantics.ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset),
+                offset, token);
+            if (IlCompletion.DocumentationAt(ilBlock, text, offset, ilModel) is { } ilDoc)
+                return Task.FromResult<Hover?>(CreateHover(ilDoc.Documentation, buffer, ilDoc.Span));
+        }
+
         var identifier = workspace.GetIdentifierAt(uri, request.Position);
 
         if (identifier is null)

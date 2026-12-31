@@ -86,6 +86,20 @@ public static class GenericTypeCompletion
         return items.OrderBy(item => item.Label, StringComparer.OrdinalIgnoreCase);
     }
 
+    internal static IEnumerable<CompletionItem> VisibleTypeItems(CompilationUnit? current,
+        IEnumerable<CompilationUnit> units, IReadOnlyList<string> assemblies)
+    {
+        var orderedUnits = OrderUnits(current, units);
+        return Candidates(current ?? orderedUnits.FirstOrDefault(), orderedUnits, assemblies)
+            .DistinctBy(candidate => candidate.Label, StringComparer.Ordinal)
+            .Select(candidate => new CompletionItem
+            {
+                Label = candidate.Label,
+                Kind = candidate.Kind,
+                Detail = candidate.Detail
+            });
+    }
+
     private static List<CompilationUnit> OrderUnits(CompilationUnit? current, IEnumerable<CompilationUnit> units)
     {
         var all = units.Distinct().ToList();

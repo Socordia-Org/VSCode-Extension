@@ -41,7 +41,7 @@ public class CompletionHandler : ICompletionHandler
             // generic argument list, `$` starts an interpolation or mixin template token, `|` starts a transform chain
             // and `/` starts a doc comment, so the
             // editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|", "/" }
+            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|", "/", ">" }
         };
     }
 
@@ -138,6 +138,15 @@ public class CompletionHandler : ICompletionHandler
 
         if (caret.Kind == CaretContextKind.MixinTemplate)
             return MixinTemplateCompletion.GetItems(text, offset);
+
+        if (caret.Kind is CaretContextKind.IlOpcode or CaretContextKind.IlOperand)
+        {
+            var ilAssemblies = _workspace.AssembliesFor(path).ToList();
+            var ilModel = buffer is not null && StaticMemberCompletion.TryGetTypeName(text, offset, out _)
+                ? _workspace.Semantics.ModelFor(buffer, matchings, offset, cancellationToken)
+                : null;
+            return IlCompletion.GetItems(text, offset, buffer, units, ilAssemblies, ilModel);
+        }
 
         if (buffer is null)
             return [];

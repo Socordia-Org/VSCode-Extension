@@ -59,7 +59,9 @@ public static class SnippetCompletion
         Snippet("match", "Snippet: match statement", "match (${1:value})\n{\n\tcase ${2:pattern}:\n\t\t$0\n\tdefault:\n\t\t${3:return;}\n}"),
         Snippet("matche", "Snippet: match expression", "match ${1:value}\n{\n\t${2:_} => ${3:result},\n}"),
         Snippet("matchx", "Snippet: match expression", "match ${1:value}\n{\n\t${2:_} => ${3:result},\n}"),
-        Snippet("cw", "Snippet: write to the console", "System.Console::WriteLine(${1:output});")
+        Snippet("cw", "Snippet: write to the console", "System.Console::WriteLine(${1:output});"),
+        Snippet("il", "Snippet: inline IL statement", "il {\n\t$0\n}"),
+        Snippet("il ->", "Snippet: typed inline IL expression", "il -> ${1:i32} {\n\t$0\n}")
     ];
 
     private static IEnumerable<CompletionItem> MemberItems() =>

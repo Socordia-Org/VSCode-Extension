@@ -20,7 +20,7 @@ public static partial class KeywordCompletion
     [
         "let", "await", "if", "else", "while", "do", "for", "return", "break", "continue", "throw", "try", "catch",
         "finally", "match", "when", "switch", "case", "default", "true", "false", "none", "sizeof", "stackalloc", "typeof",
-        "fixed", "yield", "self", "super"
+        "fixed", "yield", "self", "super", "il"
     ];
 
     private static readonly string[] MemberKeywords =
