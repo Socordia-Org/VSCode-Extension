@@ -24,6 +24,15 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         };
     }
 
+    // The innermost index expression whose brackets contain the offset, or null when the offset is not inside one.
+    private static IndexExpression? IndexAt(CompilationUnit buffer, int offset)
+    {
+        return buffer.Declarations.ThisAndDescendents.OfType<IndexExpression>()
+            .Where(index => index.Span is { } span && offset > span.Start && offset < span.End)
+            .OrderBy(index => index.Span!.Value.End - index.Span!.Value.Start)
+            .FirstOrDefault();
+    }
+
     // The documentation of the operator the offset rests on: `..<`, `..` or `^`, longest first so `..<` is not `..`.
     private static string? OperatorAt(string text, int offset)
     {
@@ -96,6 +105,22 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
                         Kind = MarkupKind.Markdown
                     })
                 });
+
+            // Inside the brackets of `text[0]` the element type is shown for the whole index.
+            if (buffer is not null && IndexAt(buffer, offset) is { } indexAt
+                && workspace.Semantics.ModelFor(buffer, SemanticOverloads.NodesAt(buffer.Declarations, offset), offset,
+                    token).GetTypeInfo(indexAt).Type is { } elementType)
+            {
+                var header = $"```scs\n{elementType.Display}\n```";
+                return Task.FromResult<Hover?>(new Hover
+                {
+                    Contents = new MarkedStringsOrMarkupContent(new MarkupContent
+                    {
+                        Value = header,
+                        Kind = MarkupKind.Markdown
+                    })
+                });
+            }
 
             return Task.FromResult<Hover?>(null);
         }
