@@ -24,6 +24,23 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         };
     }
 
+    // The documentation of the operator the offset rests on: `..<`, `..` or `^`, longest first so `..<` is not `..`.
+    private static string? OperatorAt(string text, int offset)
+    {
+        foreach (var candidate in new[] { "..<", "..", "^" })
+        {
+            for (var start = Math.Max(0, offset - candidate.Length); start <= Math.Min(offset, text.Length - candidate.Length); start++)
+            {
+                if (string.CompareOrdinal(text, start, candidate, 0, candidate.Length) == 0
+                    && offset >= start && offset <= start + candidate.Length
+                    && KeywordDocumentation.ForOperator(candidate) is { } doc)
+                    return doc;
+            }
+        }
+
+        return null;
+    }
+
     public Task<Hover?> Handle(HoverParams request, CancellationToken token)
     {
         var uri = request.TextDocument.Uri;
@@ -68,7 +85,20 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
         var identifier = workspace.GetIdentifierAt(uri, request.Position);
 
         if (identifier is null)
+        {
+            // An operator is not an identifier, so the operator at the cursor is looked up by its text.
+            if (OperatorAt(text, offset) is { } operatorDoc)
+                return Task.FromResult<Hover?>(new Hover
+                {
+                    Contents = new MarkedStringsOrMarkupContent(new MarkupContent
+                    {
+                        Value = operatorDoc,
+                        Kind = MarkupKind.Markdown
+                    })
+                });
+
             return Task.FromResult<Hover?>(null);
+        }
 
         var identifierSpan = workspace.GetIdentifierSpanAt(uri, request.Position);
 

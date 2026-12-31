@@ -47,4 +47,34 @@ public static class KeywordDocumentation
         """;
 
     public static string? For(string keyword) => Docs.GetValueOrDefault(keyword);
+
+    // The operators of an index position, shown when the cursor rests on them. They are not keywords, so the hover
+    // looks them up by their text.
+    private static readonly Dictionary<string, string> OperatorDocs = new(StringComparer.Ordinal)
+    {
+        ["^"] = """
+            ```scs
+            values[^1]
+            ```
+
+            In an index position `^n` counts from the end: `^1` is the last element and `^2` the one before it. `^0` is not a valid index.
+            """,
+        [".."] = """
+            ```scs
+            values[1..^1]
+            ```
+
+            In an index position `a..b` is a slice from `a` up to `b`, without the element at `b`. The bounds can be counted from the end with `^`.
+            """,
+        ["..<"] = """
+            ```scs
+            values[1..<3]
+            ```
+
+            In an index position `a..<b` is a slice from `a` up to `b`, without the element at `b`. It behaves the same as `..` there.
+            """
+    };
+
+    // The documentation of an operator at the cursor, or null when the text is not one of them.
+    public static string? ForOperator(string text) => OperatorDocs.GetValueOrDefault(text);
 }
