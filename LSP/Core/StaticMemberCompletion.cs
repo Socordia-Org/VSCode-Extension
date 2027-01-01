@@ -38,6 +38,10 @@ public static partial class StaticMemberCompletion
         if (unitList.Count == 0)
             return [];
 
+        // The semantic model knows a nested type only by its own name, so `Outer.Inner::` is read from the tree.
+        if (NestedType(unitList.Prepend(current), typeName) is { } nested)
+            return StaticMembersOf(nested);
+
         model ??= new SemanticCompilation(unitList, assemblies, SocordiaC.LooseProgram.BaseLibraryPath())
             .GetModel(current, offset: offset);
 
@@ -67,6 +71,45 @@ public static partial class StaticMemberCompletion
             .DistinctBy(item => (item.Label, item.Detail))
             .OrderBy(item => item.Label, StringComparer.Ordinal);
     }
+
+    private static ClassDeclaration? NestedType(IEnumerable<CompilationUnit> units, string typeName)
+    {
+        var names = typeName.Split('.');
+        if (names.Length < 2)
+            return null;
+
+        var types = units.SelectMany(unit => unit.Declarations.Children.OfType<ClassDeclaration>());
+
+        // A leading module name is no type, so the walk starts at the first segment that names one.
+        for (var start = 0; start < names.Length - 1; start++)
+        {
+            var type = types.FirstOrDefault(candidate => candidate.Name == names[start]);
+
+            foreach (var name in names.Skip(start + 1))
+                type = type?.Children.OfType<ClassDeclaration>().FirstOrDefault(candidate => candidate.Name == name);
+
+            if (type is not null)
+                return type;
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<CompletionItem> StaticMembersOf(ClassDeclaration type) =>
+        type.Children.OfType<Declaration>()
+            .Where(member => member.HasModifier(Modifier.Static) && !member.HasModifier(Modifier.Private))
+            .Select(member => member switch
+            {
+                PropertyDeclaration property => ItemOf(property.Name.ToString(), CompletionItemKind.Property),
+                VariableStatement field => ItemOf(field.Name.ToString(), CompletionItemKind.Field),
+                FunctionDefinition function => ItemOf(function.Signature.Name.Name, CompletionItemKind.Method),
+                _ => null
+            })
+            .OfType<CompletionItem>()
+            .OrderBy(item => item.Label, StringComparer.Ordinal);
+
+    private static CompletionItem ItemOf(string label, CompletionItemKind kind) =>
+        new() { Label = label, Kind = kind, LabelDetails = new CompletionItemLabelDetails { Description = "static" } };
 
     private static CompletionItem? ItemFor(MemberSymbol member, string typeName, string? module)
     {
