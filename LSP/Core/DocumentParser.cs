@@ -15,7 +15,27 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
     // Parses the document and returns the expander as well, whose generated sources an editor can show.
     public (CompilationUnit Unit, MixinExpander Mixins) ParseWithExpansion(string documentPath, string text)
     {
-        var cu = CompilationUnit.FromText(documentPath, text);
+        // Referenced libraries carry the source of their macros and mixins in an assembly attribute, the same way the
+        // compiler reads them. Without this a mixin of a library is unknown here while the compiler applies it.
+        // Each source has its own time budget, so they are read before the one of the document starts.
+        List<CompilationUnit> libraries =
+            [.. librarySources(documentPath).Select(LibrarySources.Parse).OfType<CompilationUnit>()];
+
+        MixinExpander? mixins = null;
+        var cu = SafeParser.Run(documentPath, text, () =>
+        {
+            var unit = CompilationUnit.FromText(documentPath, text);
+            mixins = new MixinExpander(unit.Messages);
+            Expand(unit, mixins, documentPath, libraries);
+            return unit;
+        });
+
+        return (cu, mixins ?? new MixinExpander(cu.Messages));
+    }
+
+    private void Expand(CompilationUnit cu, MixinExpander mixins, string documentPath,
+        IReadOnlyList<CompilationUnit> libraries)
+    {
         var units = (sourceUnits?.Invoke(documentPath) ?? bufferManager.GetBuffers())
             .Where(unit => !Workspace.Paths.Equals(unit.Document.Name, documentPath)).ToList();
         var expander = new MacroExpander(cu.Messages, isDebug: true);
@@ -29,23 +49,13 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
 
         // Mixins are read from every document first, then applied to this one, so a type can include a mixin of
         // another file. The declarations stay in the tree, so the editor can show where a member came from.
-        var mixins = new MixinExpander(cu.Messages);
         foreach (var unit in units)
             mixins.Collect(unit);
 
         mixins.Collect(cu);
 
-        // Referenced libraries carry the source of their macros and mixins in an assembly attribute, the same way the
-        // compiler reads them. Without this a mixin of a library is unknown here while the compiler applies it.
-        var libraries = librarySources(documentPath)
-            .Select(CompilationUnit.FromText)
-            .ToList();
-
         foreach (var library in libraries)
-        {
-            cu.Messages.AddRange(library.Messages);
             mixins.Collect(library);
-        }
 
         mixins.Expand(cu, keepDeclarations: true);
 
@@ -56,7 +66,5 @@ public sealed class DocumentParser(BufferManager bufferManager, Func<string, IEn
 
         // Passing the document gives every message a position, so the editor shows it where the problem is.
         expander.Expand(cu.Declarations, cu.Document);
-
-        return (cu, mixins);
     }
 }

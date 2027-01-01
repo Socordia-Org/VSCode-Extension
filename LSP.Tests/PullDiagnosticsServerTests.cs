@@ -12,12 +12,13 @@ public class PullDiagnosticsServerTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    private static async Task<(JObject Response, List<JObject> Pushed)> Run()
+    private static async Task<(JObject Response, List<JObject> Pushed)> Run(
+        string text = "func Run() {\n    return 1;\n    let x: i32 = 1;\n}\n")
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"lsp_{Guid.NewGuid():N}")).FullName;
         var document = Path.Combine(root, "main.scs");
 
-        File.WriteAllText(document, "func Run() {\n    return 1;\n    let x: i32 = 1;\n}\n");
+        File.WriteAllText(document, text);
         File.WriteAllText(Path.Combine(root, "Socordia.scsproj"), "<Project Sdk=\"Socordia.Sdk\" />");
 
         using var toServer = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.None, 1 << 20);
@@ -119,6 +120,15 @@ public class PullDiagnosticsServerTests
         }
     }
 
+    [Theory]
+    [InlineData("mixin V<..T> for interface { }\nfunc main() { }\n", 0)]
+    [InlineData("func main() { let x = ", 5000)]
+    public async Task Server_AnswersAfterABrokenFile(string text, int parentheses)
+    {
+        var (response, _) = await Run(text + new string('(', parentheses)).WaitAsync(Timeout);
+
+        Assert.NotEmpty(response["result"]?["items"]?.Children<JObject>() ?? []);
+    }
     [Fact]
     public async Task Server_DoesNotPushDiagnosticsWhenClientSupportsPull()
     {

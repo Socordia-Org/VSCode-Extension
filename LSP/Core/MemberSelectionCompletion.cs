@@ -32,7 +32,7 @@ internal static class MemberSelectionCompletion
         var lineRest = text[caret..(lineEnd < 0 ? text.Length : lineEnd)];
         var close = lineRest.IndexOf(')');
         var after = close >= 0 ? caret + close + 1 : caret;
-        var recovered = CompilationUnit.FromText(current?.Document.Name ?? "caret.scs", text[..open] + text[after..]);
+        var recovered = SafeParser.Parse(current?.Document.Name ?? "caret.scs", text[..open] + text[after..]);
 
         return MixinTypeReference
             .Members(match.Groups["type"].Value, recovered, units.Where(unit => unit != current).ToList(), assemblies,

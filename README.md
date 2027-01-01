@@ -55,6 +55,11 @@ detail.
 
 ### Language server features
 
+A file that can not be parsed does not stop the server. Each file has a time budget of 2 seconds, deeply nested code
+is reported as a diagnostic, and the server process is limited to 2 GB of heap. A parse that still runs after 30
+seconds ends the process; the restarted server skips that file until its text changes. A macro or mixin source of a
+referenced library that the server can not read is skipped and written to the output channel.
+
 The server answers the following LSP requests. Features marked with a switch can be turned off in the settings.
 
 **Editing**

@@ -212,7 +212,7 @@ public class Workspace(BufferManager bufferManager)
     {
         try
         {
-            var unit = CompilationUnit.FromFile(path);
+            var unit = SafeParser.ParseFile(path);
             bufferManager.SetDiskBuffer(DocumentUri.FromFileSystemPath(path), unit);
             _diskSources.Add(path);
         }
@@ -541,7 +541,7 @@ public class Workspace(BufferManager bufferManager)
     // library's macros only when that namespace is imported.
     public IEnumerable<(string? Namespace, IEnumerable<MacroDeclaration> Macros)> LibraryMacroGroupsFor(string documentPath) =>
         AssembliesFor(documentPath)
-            .Select(MacroSourceOf).OfType<string>().Select(CompilationUnit.FromText)
+            .Select(MacroSourceOf).OfType<string>().Select(LibrarySources.Parse).OfType<CompilationUnit>()
             .Select(unit => (Namespace: ModuleNames.Of(unit), Macros: unit.Declarations.Children.OfType<MacroDeclaration>()));
 
     // Macro source carried by referenced libraries, and the definitions of their mixins, so macros and mixins declared

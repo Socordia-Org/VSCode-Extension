@@ -62,7 +62,7 @@ internal static class MixinTypeReference
         var start = offset - LineBefore(text, offset).Length;
         var end = text.IndexOf('\n', offset);
 
-        return CompilationUnit.FromText(current?.Document.Name ?? "caret.scs",
+        return SafeParser.Parse(current?.Document.Name ?? "caret.scs",
             text[..start] + (end < 0 ? string.Empty : text[end..]));
     }
 

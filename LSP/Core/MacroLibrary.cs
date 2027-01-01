@@ -22,7 +22,8 @@ public static class MacroLibrary
             if (source is null)
                 continue;
 
-            var unit = CompilationUnit.FromText(source);
+            if (LibrarySources.Parse(source) is not { } unit)
+                continue;
             foreach (var macro in unit.Declarations.Children.OfType<MacroDeclaration>())
                 yield return macro;
         }
