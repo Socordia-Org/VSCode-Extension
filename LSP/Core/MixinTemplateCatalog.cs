@@ -479,6 +479,7 @@ internal static class MixinTemplateCatalog
         Script("memberType", "memberType(T, path)", "The declared type at the end of a dotted path of a type, or none when the path does not exist."),
         Script("constructors", "constructors(T)", "The public constructors of a type, written ones and those its mixins added. Each has `parameters`."),
         Script("declares", "declares(T, name)", "Whether a type of the compilation has a member or nested type of that name, whatever its visibility."),
+        Script("constructionMembers", "constructionMembers(T)", "The names and types a generated constructor of a type of the compilation takes, private fields included."),
         Script("methods", "methods(T)", "The methods a type declared in this compilation declares. Each has `name`, `isStatic`, `returnType` and `parameters`."),
         Script("mixinOf", "mixinOf(T, mixin)", "The `typeArguments` and `arguments` of a mixin the type includes, or none."),
         Script("simpleName", "simpleName(T)", "The last segment of a type name without its type arguments."),

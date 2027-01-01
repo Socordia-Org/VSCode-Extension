@@ -190,6 +190,10 @@ public static class MemberCompletion
         if (unitList.Count == 0)
             return [];
 
+        if (NestedChainCompletion.TryGetItems(receiver, unitList.Prepend(current), current.Document.Text.ToString(), offset)
+            is { } steps)
+            return steps;
+
         var model = semanticModel ?? ModelFor(unitList, current, matchings, offset, assemblies, cancellationToken);
         var receiverType = model.GetReceiverType(receiver, offset);
         if (receiverType is null)

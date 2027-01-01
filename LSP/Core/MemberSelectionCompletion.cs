@@ -4,12 +4,12 @@ using Socordia.CodeAnalysis.AST;
 
 namespace Socordia.LSP.Core;
 
-// Completion of the selection in `includes MemberNames(…)`: the public fields and properties of the type that are not
-// selected yet. Read from the text, so it works while the list is still being written.
-internal static class MemberNamesCompletion
+// Completion of the member selection in `includes MemberNames(…)` and `includes StagedBuilder(…)`: the members of the
+// type that are not selected yet. Read from the text, so it works while the list is still being written.
+internal static class MemberSelectionCompletion
 {
     private static readonly Regex Selection = new(
-        """\b(?:class|struct)\s+(?<type>\w+)[^{};]*?\bincludes\b[^{};]*?\bMemberNames\(\s*(?<selected>(?:\w+\s*,\s*)*)\w*$""",
+        """\b(?:class|struct)\s+(?<type>\w+)[^{};]*?\bincludes\b[^{};]*?\b(?<mixin>MemberNames|StagedBuilder)\(\s*(?<selected>(?:\w+\s*,\s*)*)\w*$""",
         RegexOptions.Compiled);
 
     public static bool IsArgument(string text, int offset) => Match(text, offset).Success;
@@ -36,7 +36,8 @@ internal static class MemberNamesCompletion
 
         return MixinTypeReference
             .Members(match.Groups["type"].Value, recovered, units.Where(unit => unit != current).ToList(), assemblies,
-                publicOnly: true)
+                // A builder also sets private fields, while only public names are listed.
+                publicOnly: match.Groups["mixin"].Value == "MemberNames")
             .Where(item => !selected.Contains(item.Label))
             .ToList();
     }

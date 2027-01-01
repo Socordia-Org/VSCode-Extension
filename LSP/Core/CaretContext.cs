@@ -32,7 +32,7 @@ public enum CaretContextKind
     MixinTemplate,
     MixinTypeReference,
     MapperArgument,
-    MemberNamesArgument,
+    MemberSelectionArgument,
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,

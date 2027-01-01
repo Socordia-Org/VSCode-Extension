@@ -147,9 +147,9 @@ public class CompletionHandler : ICompletionHandler
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 
-        if (caret.Kind == CaretContextKind.MemberNamesArgument)
+        if (caret.Kind == CaretContextKind.MemberSelectionArgument)
         {
-            return MemberNamesCompletion.GetItems(buffer, units, text, offset,
+            return MemberSelectionCompletion.GetItems(buffer, units, text, offset,
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 

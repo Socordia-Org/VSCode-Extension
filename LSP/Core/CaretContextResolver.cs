@@ -18,9 +18,9 @@ public static class CaretContextResolver
         if (MapperCompletion.IsArgument(text, offset))
             return new(CaretContextKind.MapperArgument, word, offset, container);
 
-        // The selection of `MemberNames` names members of the type, not mixins.
-        if (MemberNamesCompletion.IsArgument(text, offset))
-            return new(CaretContextKind.MemberNamesArgument, word, offset, container);
+        // The selection of `MemberNames` and `StagedBuilder` names members of the type, not mixins.
+        if (MemberSelectionCompletion.IsArgument(text, offset))
+            return new(CaretContextKind.MemberSelectionArgument, word, offset, container);
 
         // The member name of `$hasMemberOf` is written in a string, so this comes before the string check.
         if (MixinTypeReference.IsAt(text, offset) && !KeywordCompletion.IsInsideComment(text, offset))
