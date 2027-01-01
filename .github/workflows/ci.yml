@@ -9,6 +9,9 @@ on:
       - release
   pull_request:
   workflow_dispatch:
+  # The compiler changes without the extension, so its main branch is built and tested every night as well.
+  schedule:
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
@@ -54,7 +57,7 @@ jobs:
         run: dotnet build ../Socordia/src/SocordiaC/SocordiaC.csproj --configuration Debug --nologo
 
       - name: Run language server tests
-        run: dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release --nologo
+        run: dotnet test LSP.Tests/LSP.Tests.csproj --configuration Release --nologo --blame-hang-timeout 5m
 
       - name: Install extension dependencies
         working-directory: VSCode-Extension/Source

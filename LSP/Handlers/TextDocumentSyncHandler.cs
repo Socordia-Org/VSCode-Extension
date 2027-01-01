@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
+using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using Socordia.CodeAnalysis.AST;
 using Socordia.CodeAnalysis.Macros;
@@ -37,6 +38,7 @@ public class TextDocumentSyncHandler(
     private static readonly TimeSpan EditDelay = TimeSpan.FromMilliseconds(150);
     private readonly object _documentGate = new();
     private readonly Dictionary<DocumentUri, int?> _versions = new();
+    private readonly HashSet<string> _checkedProjects = new(Workspace.Paths);
 
 
     public TextDocumentAttributes GetTextDocumentAttributes(DocumentUri uri)
@@ -92,10 +94,27 @@ public class TextDocumentSyncHandler(
 
             // Load the project's other files before parsing so a macro declared there resolves here too.
             workspace.OpenFolder(path);
+            WarnAboutNewerSdk(path);
             ParseAndSchedule(uri, path, text, request.TextDocument.Version, TimeSpan.Zero);
         }
 
         return Unit.Task;
+    }
+
+    private void WarnAboutNewerSdk(string path)
+    {
+        if (ProjectModel.FindSocordiaProjectFile(path) is not { } project || !_checkedProjects.Add(project))
+            return;
+
+        try
+        {
+            if (CompilerInfo.NewerSdkWarning(File.ReadAllText(project)) is { } warning)
+                protocolProxy.Window.ShowMessage(new ShowMessageParams { Type = MessageType.Warning, Message = warning });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Socordia: '{project}' could not be read: {e.Message}");
+        }
     }
 
     // Parses the declarations of a referenced type into a buffer marked virtual. Goto definition reads it from there;

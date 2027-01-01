@@ -15,6 +15,7 @@ public static class Program
     public static async Task Main(string[] args)
     {
         ModuleNamesLink.Connect();
+        Console.Error.WriteLine($"Socordia language server, compiler {CompilerInfo.Version}");
         var server = await CreateServer(Console.OpenStandardInput(), Console.OpenStandardOutput());
 
         await server.WasShutDown;

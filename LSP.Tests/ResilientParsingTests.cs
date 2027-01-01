@@ -79,4 +79,14 @@ public class ResilientParsingTests
             File.Delete(store);
         }
     }
+
+    [Theory]
+    [InlineData("99.0.0", true)]
+    [InlineData("0.0.1", false)]
+    public void NewerSdk_IsWarnedAbout(string version, bool warns)
+    {
+        var warning = CompilerInfo.NewerSdkWarning($"<Project Sdk=\"Socordia.Sdk/{version}\" />");
+
+        Assert.Equal(warns, warning is not null);
+    }
 }
