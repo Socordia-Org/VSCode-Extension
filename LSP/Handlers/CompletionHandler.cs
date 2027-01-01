@@ -41,7 +41,7 @@ public class CompletionHandler : ICompletionHandler
             // generic argument list, `$` starts an interpolation or mixin template token, `|` starts a transform chain
             // and `/` starts a doc comment, so the
             // editor asks as soon as they are typed.
-            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|", "/", ">" }
+            TriggerCharacters = new[] { " ", ".", "(", ",", "#", ":", "@", "<", "$", "|", "/", ">", "\"" }
         };
     }
 
@@ -66,6 +66,11 @@ public class CompletionHandler : ICompletionHandler
         var matchings = buffer is null ? [] : GetMatchingNodesAt(buffer.Declarations, offset);
         var caret = CaretContextResolver.Resolve(text, offset, request.Position, matchings, buffer,
             _workspace.AssembliesFor(uri.GetFileSystemPath()));
+
+        // A quote also closes a string, so typing one only asks inside the strings that name something.
+        if (request.Context?.TriggerCharacter == "\""
+            && caret.Kind is not (CaretContextKind.MapperArgument or CaretContextKind.MixinTypeReference))
+            return Task.FromResult(new CompletionList());
 
         return Task.FromResult(new CompletionList(
             GetItems(caret, request.Position, text, offset, matchings, buffer, uri, cancellationToken)));
@@ -136,6 +141,12 @@ public class CompletionHandler : ICompletionHandler
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 
+        if (caret.Kind == CaretContextKind.MapperArgument)
+        {
+            return MapperCompletion.ArgumentItems(buffer, units, text, offset,
+                _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
+        }
+
         if (caret.Kind == CaretContextKind.MixinTypeReference)
         {
             return MixinTypeReference.GetItems(buffer, units, text, offset,
@@ -181,8 +192,12 @@ public class CompletionHandler : ICompletionHandler
 
             // After `@` only attribute types fit, narrowed by the target of the declaration the attribute belongs to.
             case CaretContextKind.Attribute:
-                return AttributeCompletion.GetItems(text, offset, matchings, buffer,
-                    units, assemblies);
+            {
+                var mapperItems = MapperCompletion.AttributeItems(text, offset);
+                var names = mapperItems.Select(item => item.Label).ToHashSet();
+                return mapperItems.Concat(AttributeCompletion.GetItems(text, offset, matchings, buffer, units, assemblies)
+                    .Where(item => !names.Contains(item.Label)));
+            }
 
             // After `unit` in a type position only unit types and unit groups fit.
             case CaretContextKind.UnitTypePosition:

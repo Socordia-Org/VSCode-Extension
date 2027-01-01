@@ -14,6 +14,10 @@ public static class CaretContextResolver
         var word = TypedWord(text, offset);
         var container = matchings.LastOrDefault();
 
+        // The paths of a mapper attribute are strings, so this comes before the string check.
+        if (MapperCompletion.IsArgument(text, offset))
+            return new(CaretContextKind.MapperArgument, word, offset, container);
+
         // The member name of `$hasMemberOf` is written in a string, so this comes before the string check.
         if (MixinTypeReference.IsAt(text, offset) && !KeywordCompletion.IsInsideComment(text, offset))
             return new(CaretContextKind.MixinTypeReference, word, offset, container);

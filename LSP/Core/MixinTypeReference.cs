@@ -54,8 +54,8 @@ internal static class MixinTypeReference
         return typeParameters.Concat(GenericTypeCompletion.VisibleTypeItems(current, units, assemblies)).ToList();
     }
 
-    private static List<CompletionItem> Members(string typeName, CompilationUnit? current,
-        IReadOnlyList<CompilationUnit> units, IReadOnlyList<string> assemblies)
+    internal static List<CompletionItem> Members(string typeName, CompilationUnit? current,
+        IReadOnlyList<CompilationUnit> units, IReadOnlyList<string> assemblies, bool publicOnly = false)
     {
         var types = (current is null ? units : units.Prepend(current))
             .SelectMany(unit => unit.Declarations.Children.OfType<ClassDeclaration>())
@@ -75,11 +75,23 @@ internal static class MixinTypeReference
             if (type is null)
                 continue;
 
-            foreach (var field in type.Children.OfType<VariableStatement>())
+            var declarations = type.Children.Concat((current is null ? units : units.Prepend(current))
+                .SelectMany(unit => unit.Declarations.Children.OfType<ImplementationDeclaration>())
+                .Where(block => block.Target.ToString()!.Split('<')[0] == type.Name)
+                .SelectMany(block => block.Members))
+                .OfType<Declaration>()
+                .Where(member => !publicOnly || !member.HasModifier(Modifier.Private)
+                    && !member.HasModifier(Modifier.Protected) && !member.HasModifier(Modifier.Static))
+                .ToList();
+
+            foreach (var field in declarations.OfType<VariableStatement>())
                 Add(field.Name, field.Type?.ToString(), CompletionItemKind.Field);
 
-            foreach (var property in type.Children.OfType<PropertyDeclaration>())
+            foreach (var property in declarations.OfType<PropertyDeclaration>())
                 Add(property.Name.ToString(), property.Type?.ToString(), CompletionItemKind.Property);
+
+            foreach (var parameter in type.PrimaryParameters)
+                Add(parameter.Name.ToString(), parameter.Type.ToString(), CompletionItemKind.Field);
 
             foreach (var inheritance in type.Implementations)
                 pending.Enqueue(inheritance.ToString()!.Split('<')[0]);

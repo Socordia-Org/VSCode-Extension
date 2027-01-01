@@ -31,6 +31,7 @@ public enum CaretContextKind
     MixinReference,
     MixinTemplate,
     MixinTypeReference,
+    MapperArgument,
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,
