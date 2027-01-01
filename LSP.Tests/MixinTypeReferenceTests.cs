@@ -22,9 +22,10 @@ public class MixinTypeReferenceTests
 
         """;
 
-    private static (BufferManager Buffers, Workspace Workspace, DocumentUri Uri, Position Position) Open(string code)
+    private static (BufferManager Buffers, Workspace Workspace, DocumentUri Uri, Position Position) Open(string code,
+        string appended = "")
     {
-        var marked = Source.Replace("\r\n", "\n").Replace("CODE", code);
+        var marked = (Source + appended).Replace("\r\n", "\n").Replace("CODE", code);
         var offset = marked.IndexOf('^');
         var text = marked.Remove(offset, 1);
         var before = text[..offset];
@@ -37,9 +38,9 @@ public class MixinTypeReferenceTests
         return (buffers, new Workspace(buffers), uri, position);
     }
 
-    private static async Task<IReadOnlyList<string>> Labels(string code)
+    private static async Task<IReadOnlyList<string>> Labels(string code, string appended = "")
     {
-        var (buffers, workspace, uri, position) = Open(code);
+        var (buffers, workspace, uri, position) = Open(code, appended);
         var list = await new CompletionHandler(buffers, workspace).Handle(new CompletionParams
         {
             TextDocument = new TextDocumentIdentifier { Uri = uri },
@@ -72,6 +73,31 @@ public class MixinTypeReferenceTests
         Assert.Contains("Address", labels);
         Assert.Contains("Id", labels);
         Assert.DoesNotContain("Person", labels);
+    }
+
+    [Theory]
+    [InlineData("$if $hasMemberOf(TSource, \"^")]
+    [InlineData("$if $typeof(TSource.^")]
+    public async Task TypeParameter_OffersTheMembersOfTheIncludedTypes(string code)
+    {
+        var labels = await Labels(code, """
+            class Order { let Total: i32; }
+            class A includes Copies<Person> { }
+            class B includes Copies<Order> { }
+            """);
+
+        Assert.Equal(["Address", "Id", "Total"], labels.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task TypeParameter_PathContinuesThroughAMember()
+    {
+        var labels = await Labels("$if $typeof(TSource.Owner.^", """
+            class Order { let Owner: Person; }
+            class B includes Copies<Order> { }
+            """);
+
+        Assert.Equal(["Address", "Id"], labels.Order(StringComparer.Ordinal));
     }
 
     [Theory]

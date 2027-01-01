@@ -20,7 +20,8 @@ internal static class MixinTypeReference
         @"(?:\$(?:fields|properties|members|parameters)\([^(){}]*\bof:\s*|\$(?:typeof|hasMemberOf)\(\s*)[\w.]*$",
         RegexOptions.Compiled);
 
-    private static readonly Regex MixinHeader = new(@"\bmixin\s+\w+\s*<(?<parameters>[^({]*)>", RegexOptions.Compiled);
+    private static readonly Regex MixinHeader = new(@"\bmixin\s+(?<name>\w+)\s*<(?<parameters>[^({]*)>",
+        RegexOptions.Compiled);
 
     public static bool IsAt(string text, int offset)
     {
@@ -32,12 +33,13 @@ internal static class MixinTypeReference
         string text, int offset, IReadOnlyList<string> assemblies)
     {
         var line = LineBefore(text, offset);
+        var recovered = units.Prepend(WithoutCaretLine(current, text, offset)).ToList();
 
         if (MemberName.Match(line) is { Success: true } named)
-            return Members(named.Groups["type"].Value, current, units, assemblies);
+            return PathMembers(named.Groups["type"].Value, current, recovered, text, offset, assemblies);
 
         if (PathMember.Match(line) is { Success: true } path
-            && Members(path.Groups["type"].Value, current, units, assemblies) is { Count: > 0 } members)
+            && PathMembers(path.Groups["type"].Value, current, recovered, text, offset, assemblies) is { Count: > 0 } members)
         {
             return members;
         }
@@ -52,6 +54,109 @@ internal static class MixinTypeReference
             }) ?? [];
 
         return typeParameters.Concat(GenericTypeCompletion.VisibleTypeItems(current, units, assemblies)).ToList();
+    }
+
+    // The half-typed line can hide the declarations after it from the parser, so the document is read without it too.
+    private static CompilationUnit WithoutCaretLine(CompilationUnit? current, string text, int offset)
+    {
+        var start = offset - LineBefore(text, offset).Length;
+        var end = text.IndexOf('\n', offset);
+
+        return CompilationUnit.FromText(current?.Document.Name ?? "caret.scs",
+            text[..start] + (end < 0 ? string.Empty : text[end..]));
+    }
+
+    // The members at the end of `path`: a type or type parameter, possibly followed by members of it.
+    private static List<CompletionItem> PathMembers(string path, CompilationUnit? current,
+        IReadOnlyList<CompilationUnit> units, string text, int offset, IReadOnlyList<string> assemblies)
+    {
+        var segments = path.Split('.');
+
+        // The type can be written with its full name, so the longest start that names one wins.
+        for (var start = segments.Length; start > 0; start--)
+        {
+            var name = string.Join('.', segments[..start]);
+            var types = BoundTypes(name, current, units, text, offset) ?? [name];
+
+            foreach (var segment in segments[start..])
+            {
+                types = types.SelectMany(type => Members(Bare(type), current, units, assemblies))
+                    .Where(member => member.Label == segment && member.Detail is not null)
+                    .Select(member => member.Detail!)
+                    .Distinct()
+                    .ToList();
+            }
+
+            var members = types.SelectMany(type => Members(Bare(type), current, units, assemblies))
+                .DistinctBy(member => member.Label)
+                .ToList();
+
+            if (members.Count > 0)
+                return members;
+        }
+
+        return [];
+
+        static string Bare(string type) => type.Split('<')[0].Trim();
+    }
+
+    // What a type parameter of the enclosing mixin can stand for: the argument of each include, its default and its
+    // constraints. Null when the name is no type parameter.
+    private static List<string>? BoundTypes(string name, CompilationUnit? current,
+        IReadOnlyList<CompilationUnit> units, string text, int offset)
+    {
+        var mixin = MixinHeader.Matches(text[..offset]).LastOrDefault();
+        if (mixin is null)
+            return null;
+
+        var parameters = SplitTypes(mixin.Groups["parameters"].Value)
+            .Select(parameter => parameter.Split('=', 2, StringSplitOptions.TrimEntries))
+            .ToList();
+        var index = parameters.FindIndex(parameter => parameter[0].TrimEnd('.') == name);
+        if (index < 0)
+            return null;
+
+        var include = new Regex(
+            $@"\bincludes\b[^{{}};]*?\b{mixin.Groups["name"].Value}\s*<(?<types>(?:[^<>{{}};]|<(?<depth>)|>(?<-depth>))+)>");
+        var types = units.Where(unit => unit != current && unit.Document.Name != current?.Document.Name)
+            .Select(unit => unit.Document.Text.ToString())
+            .Prepend(text)
+            .SelectMany(source => include.Matches(source))
+            .Select(match => SplitTypes(match.Groups["types"].Value))
+            .Where(arguments => index < arguments.Count)
+            .Select(arguments => arguments[index])
+            .ToList();
+
+        if (parameters[index].Length > 1)
+            types.Add(parameters[index][1]);
+
+        var constraint = Regex.Match(text[mixin.Index..], $@"^[^{{]*?\bwhere\s+{name}\s*:\s*(?<types>[^{{]*?)(?=\bwhere\b|\{{)");
+        if (constraint.Success)
+            types.AddRange(SplitTypes(constraint.Groups["types"].Value));
+
+        return types.Distinct().ToList();
+    }
+
+    private static List<string> SplitTypes(string list)
+    {
+        var result = new List<string>();
+        var depth = 0;
+        var start = 0;
+
+        for (var index = 0; index <= list.Length; index++)
+        {
+            if (index == list.Length || list[index] == ',' && depth == 0)
+            {
+                result.Add(list[start..index].Trim());
+                start = index + 1;
+            }
+            else
+            {
+                depth += list[index] switch { '<' => 1, '>' => -1, _ => 0 };
+            }
+        }
+
+        return result;
     }
 
     internal static List<CompletionItem> Members(string typeName, CompilationUnit? current,
