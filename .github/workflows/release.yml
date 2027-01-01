@@ -69,6 +69,12 @@ jobs:
         with:
           node-version: '20'
 
+      # The server and the compiler ship the base library, so it is built before them.
+      - name: Build the base library
+        run: |
+          dotnet build ../Socordia/src/Socordia.Base/Socordia.Base.scsproj --configuration Debug --nologo
+          dotnet build ../Socordia/src/Socordia.Base/Socordia.Base.scsproj --configuration Release --nologo
+
       - name: Build the compiler in Debug for the documentation tests
         run: dotnet build ../Socordia/src/SocordiaC/SocordiaC.csproj --configuration Debug --nologo
 
@@ -137,6 +143,9 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '20'
+
+      - name: Build the base library
+        run: dotnet build ../Socordia/src/Socordia.Base/Socordia.Base.scsproj --configuration Release --nologo
 
       - name: Publish self-contained language server for ${{ matrix.rid }}
         run: node scripts/publish-server.mjs ${{ matrix.rid }}
