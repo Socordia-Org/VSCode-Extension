@@ -282,4 +282,53 @@ public class MixinTemplateTests
 
         Assert.Equal(string.Empty, hover);
     }
+
+    private const string ScriptedMixin = """
+        mixin Paths for class
+        {
+            $let walk = $quote(type: type) {
+                BODY
+            };
+
+            implement SELF { $splice(walk, SELF) }
+            $fields { LOOP }
+        }
+        """;
+
+    [Theory]
+    [InlineData("$for m in ^")]
+    [InlineData("$if !isK^")]
+    [InlineData("$if true { } $else if ^")]
+    [InlineData("$let found = member(type, count(^")]
+    [InlineData("$(^)")]
+    [InlineData("$splice(walk, ^)")]
+    public async Task InScriptExpression_OffersScriptFunctions(string body)
+    {
+        var labels = await CompletionLabels(ScriptedMixin.Replace("BODY", body));
+
+        Assert.Contains("members", labels);
+        Assert.Contains("isKnownType", labels);
+    }
+
+    [Fact]
+    public async Task AfterDollarInScriptedMember_OffersScriptItemsOnly()
+    {
+        var labels = await CompletionLabels(ScriptedMixin.Replace("BODY", "$^"));
+
+        Assert.Contains("$members", labels);
+        Assert.Contains("$for", labels);
+        Assert.Contains("$splice", labels);
+        Assert.DoesNotContain("$fields", labels);
+    }
+
+    [Theory]
+    [InlineData("BODY", "let value: ^")]
+    [InlineData("BODY", "$let x = \"a\"; ^")]
+    [InlineData("LOOP", "$if ^")]
+    public async Task OutsideScriptExpression_OffersNoScriptFunctions(string slot, string code)
+    {
+        var labels = await CompletionLabels(ScriptedMixin.Replace(slot, code));
+
+        Assert.DoesNotContain("memberIgnoringCase", labels);
+    }
 }

@@ -136,6 +136,12 @@ public class CompletionHandler : ICompletionHandler
                 _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
         }
 
+        if (caret.Kind == CaretContextKind.MixinTypeReference)
+        {
+            return MixinTypeReference.GetItems(buffer, units, text, offset,
+                _workspace.AssembliesFor(uri.GetFileSystemPath()).ToList());
+        }
+
         if (caret.Kind == CaretContextKind.MixinTemplate)
             return MixinTemplateCompletion.GetItems(text, offset);
 

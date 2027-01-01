@@ -14,6 +14,10 @@ public static class CaretContextResolver
         var word = TypedWord(text, offset);
         var container = matchings.LastOrDefault();
 
+        // The member name of `$hasMemberOf` is written in a string, so this comes before the string check.
+        if (MixinTypeReference.IsAt(text, offset) && !KeywordCompletion.IsInsideComment(text, offset))
+            return new(CaretContextKind.MixinTypeReference, word, offset, container);
+
         // Inside a string or a comment nothing is being declared or named, so nothing is offered. An interpolation
         // hole is code inside the string, so completion works there like in any other expression.
         if ((KeywordCompletion.IsInsideString(text, offset) && !InterpolatedStringCompletion.IsInHole(text, offset))

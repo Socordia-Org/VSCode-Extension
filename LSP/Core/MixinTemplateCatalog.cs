@@ -87,7 +87,22 @@ internal static class MixinTemplateCatalog
             ```
 
             Generates a doc comment for the next member. Placeholders inside the text are expanded, and plain text without XML markup is wrapped in `<summary>`.
-            """, InsertText: "$doc(\"")
+            """, InsertText: "$doc(\""),
+        new("$quote", "quoted fragment", """
+            ```scs
+            $let body = $quote { ... };
+            $let walk = $quote(type: type, prefix: string) { ... };
+            ```
+
+            Keeps template code under a name. A quote with parameters makes the mixin scripted.
+            """, InsertText: "$quote"),
+        new("$splice", "write a quote", """
+            ```scs
+            $splice(name, argument, ...)
+            ```
+
+            Writes a quoted fragment here, with the arguments bound to its parameters.
+            """, InsertText: "$splice(")
     ];
 
     public static readonly IReadOnlyList<MixinTemplateEntry> Loops =
@@ -202,6 +217,34 @@ internal static class MixinTemplateCatalog
 
             True when the target type is static, or when the named member is static. In a member loop, bare `$isStatic` is the staticness of the current member, so a loop can be filtered with `where: $isStatic`.
             """, CompletionItemKind.Function, "$isStatic("),
+        new("$hasMemberOf", "predicate", """
+            ```scs
+            $hasMemberOf(Type, "name")
+            ```
+
+            True when another type has a field or property of that name, including inherited ones.
+            """, CompletionItemKind.Function, "$hasMemberOf("),
+        new("$typeof", "member type", """
+            ```scs
+            $typeof(Type.member)
+            ```
+
+            The declared type of the last member of the path. `Type` can be a type parameter of the mixin.
+            """, CompletionItemKind.Function, "$typeof("),
+        new("$error", "diagnostic", """
+            ```scs
+            $error(text, at: attribute);
+            ```
+
+            Reports a compile error at the attribute of the target, or at the `includes` clause without `at:`.
+            """, CompletionItemKind.Function, "$error("),
+        new("$warning", "diagnostic", """
+            ```scs
+            $warning(text, at: attribute);
+            ```
+
+            Reports a warning at the attribute of the target, or at the `includes` clause without `at:`.
+            """, CompletionItemKind.Function, "$warning("),
         new("$param", "predicate", """
             ```scs
             $param(Name)
@@ -331,6 +374,14 @@ internal static class MixinTemplateCatalog
 
             Reverses the order of an `order:` expression.
             """, CompletionItemKind.Property, "descending: "),
+        new("of:", "other type", """
+            ```scs
+            $fields(of: Type) { ... }
+            $parameters(of: Type) { ... }
+            ```
+
+            Repeats over the members of another type. Works with `$fields`, `$properties`, `$members` and `$parameters`.
+            """, CompletionItemKind.Property, "of: "),
         new("separator:", "loop separator", """
             ```scs
             $fields(separator: ", ") { $name }
@@ -385,6 +436,99 @@ internal static class MixinTemplateCatalog
             Requires a field with that name and type.
             """, CompletionItemKind.Keyword, "let ")
     ];
+
+    // The `$` constructs that only a scripted mixin runs, besides `$let`, `$if` and `$else`.
+    private static readonly IReadOnlyList<MixinTemplateEntry> ScriptOnlyDirectives =
+    [
+        new("$set", "assignment", """
+            ```scs
+            $set name = <expression>;
+            ```
+
+            Assigns a variable that an enclosing scope declared with `$let`.
+            """, InsertText: "$set "),
+        new("$for", "script loop", """
+            ```scs
+            $for item in <list> { ... }
+            ```
+
+            Repeats the block once per item of a list.
+            """, InsertText: "$for "),
+        new("$error", "diagnostic", """
+            ```scs
+            $error(text, at: attribute);
+            ```
+
+            Reports a compile error at the attribute, or at the `includes` clause without `at:`.
+            """, CompletionItemKind.Function, "$error("),
+        new("$warning", "diagnostic", """
+            ```scs
+            $warning(text, at: attribute);
+            ```
+
+            Reports a warning at the attribute, or at the `includes` clause without `at:`.
+            """, CompletionItemKind.Function, "$warning(")
+    ];
+
+    // The compile-time functions of a script, written without `$` inside an expression.
+    public static readonly IReadOnlyList<MixinTemplateEntry> ScriptFunctions =
+    [
+        Script("members", "members(T)", "The public fields and properties of a type, inherited ones first. Each has `name`, `type`, `canWrite` and `isStored`."),
+        Script("member", "member(T, name)", "One member of a type by name, or none."),
+        Script("memberIgnoringCase", "memberIgnoringCase(T, name)", "One member of a type by name, ignoring case, or none."),
+        Script("memberType", "memberType(T, path)", "The declared type at the end of a dotted path of a type, or none when the path does not exist."),
+        Script("constructors", "constructors(T)", "The public constructors of a type, written ones and those its mixins added. Each has `parameters`."),
+        Script("methods", "methods(T)", "The methods a type declared in this compilation declares. Each has `name`, `isStatic`, `returnType` and `parameters`."),
+        Script("mixinOf", "mixinOf(T, mixin)", "The `typeArguments` and `arguments` of a mixin the type includes, or none."),
+        Script("simpleName", "simpleName(T)", "The last segment of a type name without its type arguments."),
+        Script("isKnownType", "isKnownType(T)", "Whether the type is known."),
+        Script("isStruct", "isStruct(T)", "Whether the type is a struct."),
+        Script("canBeNone", "canBeNone(T)", "Whether a value of the type can be none."),
+        Script("isAssignable", "isAssignable(from, to)", "Whether `from` is `to` or derives from or implements it."),
+        Script("isSameType", "isSameType(a, b)", "Whether two written type names name the same type."),
+        Script("isArray", "isArray(T)", "Whether the type is an array."),
+        Script("isImmutableArray", "isImmutableArray(T)", "Whether the type is an immutable array."),
+        Script("elementOf", "elementOf(T)", "The element type of an array or a list."),
+        Script("wideningMethod", "wideningMethod(from, to)", "The `System.Convert` method of a lossless numeric conversion, or none."),
+        Script("literal", "literal(text, T)", "The text as a literal of the type, or none when it is no value of it."),
+        Script("attributes", "attributes(name)", "The attributes of the type the mixin is applied to, of that name, or all without an argument."),
+        Script("argument", "argument(attribute, index)", "The argument at that place of an attribute, empty past the end."),
+        Script("list", "list(...)", "A list of the arguments."),
+        Script("append", "append(list, item)", "The list with the item added."),
+        Script("item", "item(list, index)", "The item at that place of a list."),
+        Script("count", "count(list)", "The number of items of a list."),
+        Script("contains", "contains(list, item)", "Whether the list holds the item."),
+        Script("join", "join(list, separator)", "The items as text with the separator between them."),
+        Script("split", "split(text, separator)", "The parts of a text."),
+        Script("startsWith", "startsWith(text, prefix)", "Whether the text starts with the prefix."),
+        Script("local", "local()", "A new name for a local of the generated code."),
+        Script("error", "error(text, at: attribute)", "Reports a compile error and evaluates to none."),
+        Script("warning", "warning(text, at: attribute)", "Reports a warning and evaluates to none.")
+    ];
+
+    // What can follow `$` in a scripted member. Template loops and predicates are not run there.
+    public static readonly IReadOnlyList<MixinTemplateEntry> ScriptDollarItems =
+    [
+        .. Directives.Where(entry => entry.Label is "$let" or "$const" or "$if" or "$else" or "$quote" or "$splice"),
+        .. ScriptOnlyDirectives,
+        .. ScriptFunctions
+            .Where(entry => entry.Label is not ("error" or "warning"))
+            .Select(entry => entry with { Label = "$" + entry.Label, InsertText = "$" + entry.InsertText })
+    ];
+
+    public static MixinTemplateEntry? ScriptDollar(string label) =>
+        ScriptDollarItems.FirstOrDefault(entry => entry.Label == label);
+
+    private static MixinTemplateEntry Script(string name, string signature, string description) =>
+        new(name, "script · " + signature,
+            $"""
+            ```scs
+            {signature}
+            ```
+
+            {description}
+            """,
+            CompletionItemKind.Function, name + "(");
 
     public static readonly IReadOnlyList<MixinTemplateEntry> DollarItems = BuildDollarItems();
 

@@ -30,6 +30,7 @@ public enum CaretContextKind
     UnitTypePosition,
     MixinReference,
     MixinTemplate,
+    MixinTypeReference,
     NamespaceAccess,
     MemberAccess,
     StaticMemberAccess,

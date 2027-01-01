@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace Socordia.LSP.Core;
@@ -19,6 +20,11 @@ internal static class MixinTemplateCompletion
         public int HeaderStart = -1;
         public int BodyStart = -1;
     }
+
+    private static readonly Regex ParameterizedQuoteStart = new(@"\G\$quote\s*\(", RegexOptions.Compiled);
+
+    private static readonly Regex ExpressionHead = new(
+        @"\$(?:(?:else\s+)?if\s|for\s+\$?\w+\s+in\s|(?:let|const|set)\s+\$?\w+\s*=)", RegexOptions.Compiled);
 
     public static bool IsTemplateContext(string text, int offset) =>
         Resolve(text, Math.Clamp(offset, 0, text.Length)) is not null;
@@ -62,7 +68,9 @@ internal static class MixinTemplateCompletion
             return null;
 
         if (TryDollarTokenAt(text, offset, out var dollarLabel, out var dollarStart, out var dollarEnd)
-            && MixinTemplateCatalog.Dollar(dollarLabel) is { } dollar)
+            && (IsInScriptMember(text, scan, offset) && MixinTemplateCatalog.ScriptDollar(dollarLabel) is { } scripted
+                ? scripted
+                : MixinTemplateCatalog.Dollar(dollarLabel)) is { } dollar)
         {
             return new MixinTemplateHover(dollar.Documentation, dollarStart, dollarEnd);
         }
@@ -101,8 +109,11 @@ internal static class MixinTemplateCompletion
         if (!scan.InMixinBody)
             return null;
 
+        var isScript = IsInScriptMember(text, scan, offset);
+
         return ResolveTransform(text, offset)
-            ?? ResolveDollar(text, offset)
+            ?? ResolveDollar(text, offset, isScript)
+            ?? (isScript ? ResolveScriptExpression(text, scan.BodyStart, offset) : null)
             ?? ResolveRuleSelector(text, offset)
             ?? ResolveLoopOption(text, offset)
             ?? ResolveBodyRequires(text, scan, offset);
@@ -218,7 +229,7 @@ internal static class MixinTemplateCompletion
         return new TemplateContext(MixinTemplateCatalog.TargetKinds, start, end);
     }
 
-    private static TemplateContext? ResolveDollar(string text, int offset)
+    private static TemplateContext? ResolveDollar(string text, int offset, bool isScript)
     {
         var wordStart = offset;
         while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
@@ -232,7 +243,115 @@ internal static class MixinTemplateCompletion
             return null;
 
         var end = ScanForwardIdent(text, offset);
-        return new TemplateContext(MixinTemplateCatalog.DollarItems, start, end);
+        return new TemplateContext(
+            isScript ? MixinTemplateCatalog.ScriptDollarItems : MixinTemplateCatalog.DollarItems, start, end);
+    }
+
+    // The compiler runs a member as a script when the mixin declares a parameterized quote and the member is such a
+    // quote or splices one.
+    private static bool IsInScriptMember(string text, ScanResult scan, int offset)
+    {
+        if (scan.BodyStart < 0)
+            return false;
+
+        var depth = 0;
+        var memberStart = scan.BodyStart;
+        var hasQuote = false;
+        var splices = false;
+        bool? caretMember = null;
+        var i = scan.BodyStart;
+
+        while (i < text.Length && depth >= 0)
+        {
+            if (TrySkipLiteralOrComment(text, i, out var end, out _))
+            {
+                i = end;
+                continue;
+            }
+
+            var c = text[i];
+            if (c == '$' && ParameterizedQuoteStart.Match(text, i).Success)
+                hasQuote = splices = true;
+            else if (c == '$' && string.CompareOrdinal(text, i, "$splice(", 0, "$splice(".Length) == 0)
+                splices = true;
+            else if (c is '{' or '(' or '[')
+                depth++;
+            else if (c is '}' or ')' or ']')
+                depth--;
+
+            i++;
+
+            if (depth < 0 || depth == 0 && c is '}' or ';')
+            {
+                if (offset > memberStart && offset < i)
+                    caretMember = splices;
+                memberStart = i;
+                splices = false;
+            }
+        }
+
+        return hasQuote && (caretMember ?? (offset >= memberStart && splices));
+    }
+
+    // Function names fit in the condition of `$if`, the list of `$for`, the value of `$let` and `$set` and in the
+    // arguments of `$(…)`, `$splice(…)` and other `$` calls.
+    private static TemplateContext? ResolveScriptExpression(string text, int bodyStart, int offset)
+    {
+        var wordStart = offset;
+        while (wordStart > 0 && TextSearch.IsIdentifierPart(text[wordStart - 1]))
+            wordStart--;
+
+        if (wordStart > 0 && text[wordStart - 1] is '$' or '.' or '|')
+            return null;
+
+        var typed = text[wordStart..offset];
+        if (typed.Length > 0 && !MixinTemplateCatalog.ScriptFunctions.Any(entry =>
+                entry.Label.StartsWith(typed, StringComparison.OrdinalIgnoreCase)))
+            return null;
+
+        var open = new Stack<(char Bracket, int Position)>();
+        var statementStart = bodyStart;
+        var i = bodyStart;
+        while (i < offset)
+        {
+            if (TrySkipLiteralOrComment(text, i, out var end, out _))
+            {
+                i = end;
+                continue;
+            }
+
+            var c = text[i];
+            if (c is '(' or '[' or '{')
+                open.Push((c, i));
+            else if (c is ')' or ']' or '}' && open.Count > 0)
+                open.Pop();
+
+            if (c is '{' or '}' || c == ';' && (open.Count == 0 || open.Peek().Bracket == '{'))
+                statementStart = i + 1;
+
+            i++;
+        }
+
+        var inCall = false;
+        foreach (var (bracket, position) in open)
+        {
+            if (bracket == '{')
+                break;
+
+            if (bracket != '(')
+                continue;
+
+            var token = TokenBeforeParen(text, position);
+            if (token == "$quote")
+                return null;
+
+            inCall |= token?.StartsWith('$') == true || position > 0 && text[position - 1] == '$';
+        }
+
+        if (!inCall && !ExpressionHead.IsMatch(text[statementStart..wordStart]))
+            return null;
+
+        return new TemplateContext(MixinTemplateCatalog.ScriptFunctions, wordStart, ScanForwardIdent(text, offset));
     }
 
     private static TemplateContext? ResolveTransform(string text, int offset)
