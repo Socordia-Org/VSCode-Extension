@@ -3,7 +3,7 @@
   "displayName": "Socordia",
   "description": "Socordia is focused on language orientated programming",
   "icon": "media/logo.png",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "publisher": "furesoft",
   "engines": {
     "vscode": "^1.91.0"
@@ -380,7 +380,9 @@
     "taskDefinitions": [
       {
         "type": "socordia",
-        "required": ["file"],
+        "required": [
+          "file"
+        ],
         "properties": {
           "file": {
             "type": "string",
@@ -393,7 +395,9 @@
       {
         "name": "socordia",
         "owner": "socordia",
-        "fileLocation": ["absolute"],
+        "fileLocation": [
+          "absolute"
+        ],
         "severity": "error",
         "pattern": {
           "regexp": "^(Error|Warning): (.+?):(\\d+):(\\d+) (\\w+): (.+)$",

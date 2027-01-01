@@ -1,6 +1,6 @@
 name: Release
 
-# Runs when a change is merged into the release branch. It computes the version with GitVersion, tests the language
+# Runs when a change is merged into the release branch. It reads the version from Source/package.json, tests the language
 # server and extension, publishes self-contained servers for every platform, packages one platform-specific VSIX per
 # target and publishes them with Trusted Publishing.
 
@@ -15,28 +15,20 @@ permissions:
 jobs:
   version:
     runs-on: ubuntu-latest
-    # The bot's own version commit pushes to release too. Skipping it stops the workflow from starting itself again.
     if: github.actor != 'github-actions[bot]'
     outputs:
-      version: ${{ steps.gitversion.outputs.semVer }}
+      version: ${{ steps.extension.outputs.version }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@v5
-        with:
-          versionSpec: '7.x'
-
-      - name: Determine version with GitVersion
-        id: gitversion
-        uses: gittools/actions/gitversion/execute@v5
-        with:
-          useConfigFile: true
-          configFilePath: GitVersion.yml
-
+      # Source/package.json holds the released version and is raised together with the changelog.
+      - name: Read the extension version
+        id: extension
+        shell: bash
+        run: echo "version=$(node -p "require('./Source/package.json').version")" >> "$GITHUB_OUTPUT"
   test:
     needs: version
     runs-on: ubuntu-latest
@@ -162,10 +154,6 @@ jobs:
       - name: Install extension dependencies
         working-directory: VSCode-Extension/Source
         run: npm install
-
-      - name: Sync the extension version with GitVersion
-        working-directory: VSCode-Extension/Source
-        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version
 
       - name: Package ${{ matrix.vsce }} VSIX
         run: node scripts/package-extension.mjs ${{ matrix.vsce }}

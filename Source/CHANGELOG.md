@@ -4,6 +4,20 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.3.8 – 2027-01-01
+
+Language server built from the compiler at `afbc49d8`.
+
+### Added
+- A warning when a project uses a newer `Socordia.Sdk` than the language server was built for.
+- Completion, hover and highlighting for inline IL.
+- Completion for the members of a mixin type parameter, for `Mapper` attributes and their paths, for scripted mixin functions, mixin type references and `StagedBuilder` chains.
+- Hover for names bound by a parameter pattern, for the element type of an index and for the index and range operators.
+
+### Fixed
+- Broken or unknown syntax no longer hangs or crashes the language server. Each file has a time budget of 2 seconds, deeply nested code is reported as a diagnostic, the heap is limited to 2 GB, and a parse that still runs after 30 seconds restarts the server.
+- A library that is newer than the language server no longer breaks the analysis; its unreadable sources are skipped.
+
 ## 1.3.2 – 2026-12-29
 
 ### Fixed

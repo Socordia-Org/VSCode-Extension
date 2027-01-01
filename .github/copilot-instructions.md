@@ -51,8 +51,8 @@
      `node ../scripts/verify-vsix.mjs socordia-<version>-<target>.vsix --target <target>`.
 - **Release-Commit:** enthält `Source/package.json` und `Source/CHANGELOG.md`. Die früher mitgelieferten
   `Source/bin`-Dateien und die generierten VSIX-Dateien werden nicht mehr committet.
-- **CI:** `.github/workflows/release.yml` läuft bei einem Push auf den Branch `release`, berechnet die Version mit
-  GitVersion (`GitVersion.yml`), testet LSP und Extension, publiziert alle sechs RIDs auf den passenden
+- **CI:** `.github/workflows/release.yml` läuft bei einem Push auf den Branch `release`, liest die Version aus
+  `Source/package.json`, testet LSP und Extension, publiziert alle sechs RIDs auf den passenden
   Host-Betriebssystemen, packt und verifiziert eine VSIX pro Plattform, lädt die Artefakte hoch und veröffentlicht
   sie mit Trusted Publishing. `.github/workflows/ci.yml` führt Tests und Plattform-Builds/Paketierung bei Pushes
   und Pull Requests aus. Lokal ist GitVersion oft nicht installiert; dann die Version von Hand setzen.
