@@ -94,7 +94,9 @@ async function main() {
   const version = minimumVsCodeVersion();
   const cachePath = process.env.SOCORDIA_VSCODE_TEST_CACHE ?? path.join(extensionRoot, ".vscode-test");
   fs.mkdirSync(cachePath, { recursive: true });
-  const smokeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "socordia-extension-host-"));
+  // The temp directory of a Windows runner is an 8.3 path (`RUNNER~1`), while the server reports files by their long
+  // path. The workspace uses the long one, so the URIs the smoke test compares are spelled alike.
+  const smokeRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "socordia-extension-host-")));
   const extractDirectory = path.join(smokeRoot, "vsix");
   const workspaceDirectory = path.join(smokeRoot, "workspace");
   const userDataDirectory = path.join(smokeRoot, "user-data");
