@@ -138,6 +138,9 @@ public class HoverHandler(BufferManager bufferManager, Workspace workspace, Symb
             ? new ResolvedSymbol(unit, declaration, identifier)
             : null;
 
+        if (ParameterPatternHover.Of(buffer.Declarations, offset, identifier, symbol?.Node) is { } patternName)
+            return Task.FromResult<Hover?>(CreateHover(patternName, buffer, identifierSpan));
+
         // A mixin name shows the declaration it stands for, rendered as the code it is: what a type gains by including
         // the mixin. A mixin of a library has no declaration in the text, so its definition comes from the template of
         // the type the declaration compiles to.
