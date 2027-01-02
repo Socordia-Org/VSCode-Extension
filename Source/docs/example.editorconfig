@@ -51,8 +51,8 @@ socordia_diagnostic.SOC002.severity = warning
 # SOC003 - Unused import. Default: warning.
 socordia_diagnostic.SOC003.severity = warning
 
-# SOC004 - Missing return type. Default: warning.
-socordia_diagnostic.SOC004.severity = warning
+# SOC049 - Missing return type. Default: warning.
+socordia_diagnostic.SOC049.severity = warning
 
 # SOC005 - Unused local variable. Default: warning.
 socordia_diagnostic.SOC005.severity = warning
