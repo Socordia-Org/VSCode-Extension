@@ -4,6 +4,15 @@ Notable changes to the Socordia extension. Every release ships the language
 server that was current when it was packaged, so the entries also say what that
 build understands in the editor.
 
+## 1.3.9 – 2027-01-02
+
+Language server built from the latest compiler-compatible extension changes.
+
+### Added
+- Mixin expansion tracing and generated-source inspection support.
+- Expanded type rendering and richer member/static-member completion.
+- Additional diagnostics and completion coverage for modern Socordia syntax.
+
 ## 1.3.8 – 2027-01-01
 
 Language server built from the compiler at `afbc49d8`.
