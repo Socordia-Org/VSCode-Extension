@@ -308,6 +308,13 @@ public class MixinTemplateTests
 
         Assert.Contains("members", labels);
         Assert.Contains("isKnownType", labels);
+        Assert.Contains("isKind", labels);
+        Assert.Contains("baseTypes", labels);
+        Assert.Contains("hasMember", labels);
+        Assert.Contains("hasMethod", labels);
+        Assert.Contains("method", labels);
+        Assert.Contains("hasModifier", labels);
+        Assert.Contains("memberAccess", labels);
     }
 
     [Fact]
