@@ -79,4 +79,17 @@ public class YieldKeywordCompletionTests
         Assert.DoesNotContain("self", labels);
         Assert.DoesNotContain("super", labels);
     }
+
+    [Fact]
+    public void FunctionBody_OffersUsingDeclaration()
+    {
+        var labels = LabelsAt("""
+            func read() -> none {
+                ^
+            }
+            """);
+
+        Assert.Contains("using", labels);
+    }
+
 }
