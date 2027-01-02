@@ -562,7 +562,7 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.12",
     "@types/vscode": "1.91.0",
-    "@vscode/test-electron": "^2.5.2",
+    "@vscode/test-electron": "^4.0.0",
     "eslint": "^10.17.0",
     "ts-loader": "^10.0.0-rc.2",
     "typescript": "^7.1.1-rc",
