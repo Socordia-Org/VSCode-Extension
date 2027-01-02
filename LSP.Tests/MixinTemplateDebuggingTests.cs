@@ -27,7 +27,7 @@ public class MixinTemplateDebuggingTests
     public void RendersCompilerTraceWithoutReimplementingExpansion()
     {
         var buffers = new BufferManager();
-        var path = @"C:\project\main.scs";
+        var path = Path.Combine(Path.GetTempPath(), "socordia-mixin-trace-main.scs");
         buffers.SetText(OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.FromFileSystemPath(path), "mixin Tag for class { $fields { let $name; } } class Point { } implement Point includes Tag;");
         var workspace = new Workspace(buffers);
         var report = MixinExpansionTraceRenderer.Render(buffers, workspace, "Tag", path, "Point", false);

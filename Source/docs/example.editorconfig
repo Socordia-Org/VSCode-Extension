@@ -51,6 +51,9 @@ socordia_diagnostic.SOC002.severity = warning
 # SOC003 - Unused import. Default: warning.
 socordia_diagnostic.SOC003.severity = warning
 
+# SOC004 - Unknown namespace. Default: error.
+socordia_diagnostic.SOC004.severity = error
+
 # SOC049 - Missing return type. Default: warning.
 socordia_diagnostic.SOC049.severity = warning
 
