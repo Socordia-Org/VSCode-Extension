@@ -3,7 +3,7 @@
 import * as path from 'path';
 import { execFile } from 'child_process';
 import {
-  debug, ExtensionContext, ExtensionMode, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
+  debug, EventEmitter, ExtensionContext, ExtensionMode, Location, LogOutputChannel, Position, ProgressLocation, Range, StatusBarAlignment, StatusBarItem,
   TextDocumentContentProvider, Uri, ViewColumn, window, workspace, commands, languages, env
 } from 'vscode';
 import { SocordiaDebugConfigurationProvider } from './debugConfigurationProvider';
@@ -75,12 +75,22 @@ export function activate(context: ExtensionContext) {
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IR_SCHEME, new IrSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, new GeneratedSourceProvider()));
+    const expandedProvider = new GeneratedSourceProvider();
+    context.subscriptions.push(expandedProvider, workspace.registerTextDocumentContentProvider(EXPANDED_SCHEME, expandedProvider));
+    context.subscriptions.push(workspace.onDidChangeTextDocument(event => {
+        if (event.document.uri.scheme === "file" && event.document.languageId === "scs") {
+            expandedProvider.refresh();
+        }
+    }));
+    context.subscriptions.push(workspace.onDidCloseTextDocument(document => expandedProvider.forget(document.uri)));
     context.subscriptions.push(commands.registerCommand("socordia.decompileCurrentFile", () => decompileCurrentFile()));
     context.subscriptions.push(commands.registerCommand("socordia.showIr", () => showIr()));
     context.subscriptions.push(commands.registerCommand("socordia.decompileMember",
         (uri: string, typeName: string, methodName: string | null) => decompileMember(uri, typeName, methodName)));
     context.subscriptions.push(commands.registerCommand("socordia.showGeneratedCode",
         (uri: string, targetName: string) => showGeneratedCode(uri, targetName)));
+    context.subscriptions.push(commands.registerCommand("socordia.showExpandedType",
+        (uri: string, targetName: string, offset: number) => showExpandedType(uri, targetName, offset)));
 
     // netcoredbg is installed before a Socordia debug session starts, so the adapter finds it.
     context.subscriptions.push(debug.registerDebugConfigurationProvider("socordia",
@@ -247,6 +257,7 @@ export function deactivate(): Thenable<void> | undefined {
 const METADATA_SCHEME = "socordia-metadata";
 const MIXIN_SCHEME = "socordia-mixin";
 const GENERATED_SCHEME = "socordia-generated";
+const EXPANDED_SCHEME = "socordia-expanded";
 const IL_SCHEME = "socordia-il";
 const IL_LANGUAGE = "socordia-il";
 const IR_SCHEME = "socordia-ir";
@@ -472,6 +483,13 @@ async function showGeneratedCode(uri: string, targetName: string): Promise<void>
     await window.showTextDocument(opened, { viewColumn: ViewColumn.Beside, preview: true, preserveFocus: true });
 }
 
+async function showExpandedType(uri: string, targetName: string, offset: number): Promise<void> {
+    const document = Uri.parse(uri).fsPath;
+    const expandedUri = Uri.parse(`${EXPANDED_SCHEME}:/${offset}/${encodeURIComponent(targetName)}.scs?doc=${encodeURIComponent(document)}`);
+    const opened = await workspace.openTextDocument(expandedUri);
+    await window.showTextDocument(opened, { viewColumn: ViewColumn.Beside, preview: true, preserveFocus: true });
+}
+
 // Provides the declarations of a referenced type. The document is read-only: the editor only shows its text.
 class MetadataSourceProvider implements TextDocumentContentProvider {
     async provideTextDocumentContent(uri: Uri): Promise<string> {
@@ -486,13 +504,43 @@ class MetadataSourceProvider implements TextDocumentContentProvider {
 
 // Provides the generated mixin code of a type. The preview is read-only: the editor only shows its text.
 class GeneratedSourceProvider implements TextDocumentContentProvider {
+    private readonly changes = new EventEmitter<Uri>();
+    private readonly opened = new Map<string, Uri>();
+    private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    readonly onDidChange = this.changes.event;
+
     async provideTextDocumentContent(uri: Uri): Promise<string> {
+        this.opened.set(uri.toString(), uri);
         if (!client) {
             return "";
         }
 
         const result = await client.sendRequest<{ text: string | null }>("socordia/generatedSource", { uri: uri.toString() });
         return result.text ?? "";
+    }
+
+    refresh(): void {
+        if (this.refreshTimer) {
+            clearTimeout(this.refreshTimer);
+        }
+        this.refreshTimer = setTimeout(() => {
+            this.refreshTimer = undefined;
+            for (const uri of this.opened.values()) {
+                this.changes.fire(uri);
+            }
+        }, 250);
+    }
+
+    forget(uri: Uri): void {
+        this.opened.delete(uri.toString());
+    }
+
+    dispose(): void {
+        if (this.refreshTimer) {
+            clearTimeout(this.refreshTimer);
+        }
+        this.changes.dispose();
+        this.opened.clear();
     }
 }
 

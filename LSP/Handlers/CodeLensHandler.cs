@@ -106,6 +106,24 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
                 }));
         }
 
+        // A type can also receive mixins through an implementation in another file.
+        if (settings.GeneratedCodeLens)
+        {
+            lenses.AddRange(Declarations(buffer)
+                .Where(declaration => declaration.Span is not null && !InMixin(declaration)
+                    && declaration is ClassDeclaration and not InterfaceDeclaration or EnumDeclaration or UnionDeclaration)
+                .Select(declaration => new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, declaration.Span!.Value),
+                    Command = new Command
+                    {
+                        Title = "Show expanded type",
+                        Name = "socordia.showExpandedType",
+                        Arguments = new JArray { uri.ToString(), MixinTargetOf(declaration)!, declaration.Span!.Value.Start }
+                    }
+                }));
+        }
+
         // The play button sits above the entry point, `main`, and starts the program of the project.
         lenses.AddRange(Declarations(buffer)
             .OfType<FunctionDefinition>()

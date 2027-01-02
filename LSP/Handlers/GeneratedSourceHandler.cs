@@ -19,6 +19,10 @@ public class GeneratedSourceHandler(BufferManager bufferManager, Workspace works
 {
     public Task<GeneratedSourceResult> Handle(GeneratedSourceParams request, CancellationToken cancellationToken)
     {
+        if (ExpandedTypeRenderer.TryParse(request.Uri, out var expandedTarget, out var expandedDocument, out var offset))
+            return Task.FromResult(new GeneratedSourceResult(
+                ExpandedTypeRenderer.Render(bufferManager, workspace, expandedTarget, expandedDocument, offset, cancellationToken)));
+
         if (!GeneratedSourceRenderer.TryParse(request.Uri, out var target, out var document))
             return Task.FromResult(new GeneratedSourceResult(null));
 

@@ -106,6 +106,122 @@ public class GeneratedSourceTests
     }
 
     [Fact]
+    public void ExpandedTypeUri_PreservesEscapedPaths()
+    {
+        var path = @"C:\project\100%20done.scs";
+        var uri = $"socordia-expanded:/4/Point.scs?doc={Uri.EscapeDataString(path)}";
+        Assert.True(ExpandedTypeRenderer.TryParse(uri, out var target, out var document, out var offset));
+        Assert.Equal("Point", target);
+        Assert.Equal(path, document);
+        Assert.Equal(4, offset);
+    }
+
+    [Fact]
+    public async Task ExpandedType_IncludesOwnMembersAndMixinFromAnotherFile()
+    {
+        const string source = "module Shop;\nclass Point { let X: i32; }";
+        const string other = """
+            module Shop;
+            mixin Shout { implement SELF { func Shout() -> string { return "hi"; } } }
+            implement Shop.Point includes Shout;
+            """;
+        var (buffers, workspace) = Document(source);
+        var path = @"C:\project\other.scs";
+        var otherUri = DocumentUri.FromFileSystemPath(path);
+        buffers.SetText(otherUri, other);
+        buffers.AddOrUpdateBuffer(otherUri, new DocumentParser(buffers, _ => []).Parse(path, other));
+        var offset = source.IndexOf("class Point", StringComparison.Ordinal);
+        var uri = $"socordia-expanded:/{offset}/Point.scs?doc={Uri.EscapeDataString(@"C:\project\use.scs")}";
+
+        var result = await new GeneratedSourceHandler(buffers, workspace)
+            .Handle(new GeneratedSourceParams(uri), CancellationToken.None);
+
+        Assert.NotNull(result.Text);
+        Assert.Contains("class Point", result.Text);
+        Assert.Contains("let X: i32", result.Text);
+        Assert.Contains("func Shout() -> string", result.Text);
+        Assert.DoesNotContain("Generated member could not be rendered", result.Text);
+    }
+
+    [Fact]
+    public void ExpandedType_CombinesDirectAndUnsavedExternalMixins()
+    {
+        const string source = """
+            mixin First { let Added: i32; }
+            class Point includes First { let X: i32; }
+            """;
+        const string originalOther = "mixin Second { implement SELF { func Old() { } } } implement Point includes Second;";
+        const string updatedOther = "mixin Second { implement SELF { func Updated() { } } } implement Point includes Second;";
+        var (buffers, workspace) = Document(source);
+        var uri = DocumentUri.FromFileSystemPath(@"C:\project\other.scs");
+        buffers.AddOrUpdateBuffer(uri, new DocumentParser(buffers, _ => []).Parse(@"C:\project\other.scs", originalOther));
+        buffers.SetText(uri, updatedOther);
+
+        var result = ExpandedTypeRenderer.Render(buffers, workspace, "Point", @"C:\project\use.scs",
+            source.IndexOf("class Point", StringComparison.Ordinal), CancellationToken.None);
+
+        Assert.Contains("let Added: i32", result);
+        Assert.Contains("func Updated()", result);
+        Assert.DoesNotContain("func Old()", result);
+        Assert.DoesNotContain("Generated member could not be rendered", result);
+    }
+
+    [Fact]
+    public void ExpandedType_DoesNotIncludeAnotherModulesImplementation()
+    {
+        const string source = "module Shop; class Point { }";
+        const string other = """
+            module Other;
+            mixin Wrong { let WrongField: i32; }
+            class Point { }
+            implement Other.Point includes Wrong;
+            """;
+        var (buffers, workspace) = Document(source);
+        var uri = DocumentUri.FromFileSystemPath(@"C:\project\other.scs");
+        buffers.SetText(uri, other);
+        buffers.AddOrUpdateBuffer(uri, new DocumentParser(buffers, _ => []).Parse(@"C:\project\other.scs", other));
+
+        var result = ExpandedTypeRenderer.Render(buffers, workspace, "Point", @"C:\project\use.scs",
+            source.IndexOf("class Point", StringComparison.Ordinal), CancellationToken.None);
+
+        Assert.DoesNotContain("WrongField", result);
+    }
+
+    [Fact]
+    public void ExpandedType_InlinesFieldsAndInterfacesAndRemovesIncludes()
+    {
+        const string source = """
+            mixin Marked { implements IMarked; let Extra: i32; }
+            class Point includes Marked { let X: i32; }
+            """;
+        var (buffers, workspace) = Document(source);
+        var result = ExpandedTypeRenderer.Render(buffers, workspace, "Point", @"C:\project\use.scs",
+            source.IndexOf("class Point", StringComparison.Ordinal), CancellationToken.None);
+
+        Assert.Contains("class Point  : IMarked", result);
+        Assert.Contains("let Extra: i32", result);
+        Assert.Contains("let X: i32", result);
+        Assert.DoesNotContain("includes Marked", result);
+        Assert.DoesNotContain("Generated member could not be rendered", result);
+    }
+
+    [Fact]
+    public void ExpandedType_UsesUnsavedTextAndOmitsOverriddenGeneratedMembers()
+    {
+        const string source = """
+            mixin Shout { implement SELF { func Shout() -> string { return "generated"; } } }
+            class Point includes Shout { func Shout() -> string { return "own"; } }
+            """;
+        var (buffers, workspace) = Document(Source);
+        buffers.SetText(DocumentUri.FromFileSystemPath(@"C:\project\use.scs"), source);
+        var result = ExpandedTypeRenderer.Render(buffers, workspace, "Point", @"C:\project\use.scs",
+            source.IndexOf("class Point", StringComparison.Ordinal), CancellationToken.None);
+
+        Assert.Contains("return \"own\"", result);
+        Assert.DoesNotContain("return \"generated\"", result);
+    }
+
+    [Fact]
     public async Task Handler_RejectsAnotherScheme()
     {
         var (buffers, workspace) = Document(Source);

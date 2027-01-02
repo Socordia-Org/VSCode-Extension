@@ -238,6 +238,10 @@
         "title": "Socordia: Show Generated Code"
       },
       {
+        "command": "socordia.showExpandedType",
+        "title": "Socordia: Show Expanded Type"
+      },
+      {
         "command": "socordia.runLooseFile",
         "title": "Socordia: Run File Without Project",
         "category": "Socordia",
@@ -493,7 +497,7 @@
         "socordia.generatedCodeLens.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show a 'Show generated code' lens above types that include mixins"
+          "description": "Show generated-code and expanded-type lenses for mixins"
         },
         "socordia.inlayHints.variableTypes": {
           "type": "boolean",

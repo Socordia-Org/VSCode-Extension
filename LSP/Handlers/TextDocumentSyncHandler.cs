@@ -73,6 +73,13 @@ public class TextDocumentSyncHandler(
             return Unit.Task;
         }
 
+        if (ExpandedTypeRenderer.TryParse(request.TextDocument.Uri.ToString(), out _, out _, out _))
+        {
+            bufferManager.MarkVirtual(request.TextDocument.Uri);
+            bufferManager.SetText(request.TextDocument.Uri, request.TextDocument.Text);
+            return Unit.Task;
+        }
+
         if (GeneratedSourceRenderer.TryParse(request.TextDocument.Uri.ToString(), out var target, out var generatedDocument))
         {
             OpenGeneratedVirtual(request.TextDocument.Uri, target, generatedDocument);

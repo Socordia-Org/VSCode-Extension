@@ -469,6 +469,15 @@ public class CodeLensTests
     }
 
     [Fact]
+    public void ExpandedTypeLens_IsAvailableWithoutAnIncludesClause()
+    {
+        const string source = "class Point { let X: i32; }";
+        var (lenses, _) = Lenses(source);
+        var lens = Assert.Single(lenses, lens => lens.Command?.Name == "socordia.showExpandedType");
+        Assert.Equal("Point", ((JArray)lens.Command!.Arguments!)[1].Value<string>());
+    }
+
+    [Fact]
     public void GeneratedCodeLens_IsOffWhenTheSettingIsOff()
     {
         const string source = """
@@ -499,6 +508,6 @@ public class CodeLensTests
             new CodeLensParams { TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.FromFileSystemPath(Document) } },
             CancellationToken.None).Result;
 
-        Assert.DoesNotContain(container!, lens => lens.Command?.Name == "socordia.showGeneratedCode");
+        Assert.DoesNotContain(container!, lens => lens.Command?.Name is "socordia.showGeneratedCode" or "socordia.showExpandedType");
     }
 }

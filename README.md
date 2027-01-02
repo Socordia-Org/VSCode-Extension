@@ -96,7 +96,8 @@ The server answers the following LSP requests. Features marked with a switch can
 
 - Code lenses (`textDocument/codeLens`) above declarations: the reference count (`socordia.referencesCodeLens.enabled`),
   **Run test** and **Run tests** above MSTest classes and methods (`socordia.testsCodeLens.enabled`), **Show generated
-  code** above types that include mixins (`socordia.generatedCodeLens.enabled`), **Decompile type** and **Decompile
+  code** above types that include mixins, **Show expanded type** above types (including mixins applied in other project
+  files; both controlled by `socordia.generatedCodeLens.enabled`), **Decompile type** and **Decompile
     function**, the implementation count of mixins and types, and **▶ Run** and **Debug** above `main`.
 - Inlay hints (`textDocument/inlayHint`) for the type of a variable written without one (`socordia.inlayHints.variableTypes`).
 - Inline values (`textDocument/inlineValue`) for the variables of the visible range while the debugger runs.
@@ -184,7 +185,7 @@ The client uses these custom requests to fill the views and the virtual document
 | --- | --- | --- |
 | `socordia.referencesCodeLens.enabled` | `true` | Reference count above every declaration |
 | `socordia.testsCodeLens.enabled` | `true` | Run lens above MSTest classes and methods |
-| `socordia.generatedCodeLens.enabled` | `true` | Show generated code lens above types that include mixins |
+| `socordia.generatedCodeLens.enabled` | `true` | Show generated code and expanded type lenses |
 | `socordia.inlayHints.variableTypes` | `true` | Type hints of variables written without a type |
 | `socordia.features.documentHighlight` | `true` | Highlight of the symbol under the cursor |
 | `socordia.features.selectionRange` | `true` | Expand selection to enclosing blocks |
