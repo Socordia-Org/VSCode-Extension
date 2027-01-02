@@ -47,6 +47,7 @@ public class BaseLibraryTests
 
         Assert.Contains("Equality", labels);
         Assert.Contains("Copy", labels);
+        Assert.Contains("TryIndex", labels);
     }
 
     [Fact]
