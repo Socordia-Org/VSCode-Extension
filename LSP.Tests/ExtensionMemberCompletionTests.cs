@@ -12,6 +12,63 @@ namespace Socordia.LSP.Tests;
 public class ExtensionMemberCompletionTests
 {
     [Fact]
+    public void MemberCompletion_OffersMemberGeneratedByLibraryMixinTemplate()
+    {
+        const string text = """
+            class Pipe includes Print
+            {
+            }
+
+            func use(pipe: Pipe)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"library_mixin_member_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single(candidate =>
+            candidate.Signature.Name.Name == "use");
+        var assembly = typeof(Library.Print).Assembly.Location;
+        var items = MemberCompletion.GetItems("pipe", [function], [unit], unit, text.Length, [assembly])
+            .ToList();
+
+        Assert.Contains(items, item => item.Label == "Print" && item.Kind == CompletionItemKind.Method);
+    }
+
+    [Fact]
+    public void MemberCompletion_OffersGeneratedMixinMember()
+    {
+        const string text = """
+            public mixin Shout {
+                implement SELF {
+                    func Shout() -> string { return "hi"; }
+                }
+            }
+
+            public struct Point includes Shout {
+                let X: i32;
+            }
+
+            func use(point: Point)
+            {
+            }
+            """;
+
+        var buffers = new BufferManager();
+        var document = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"mixin_member_{Guid.NewGuid():N}.scs");
+        var unit = new DocumentParser(buffers, _ => []).Parse(document, text);
+        buffers.AddOrUpdateBuffer(DocumentUri.FromFileSystemPath(document), unit);
+
+        var function = unit.Declarations.Children.OfType<FunctionDefinition>().Single(candidate =>
+            candidate.Signature.Name.Name == "use");
+        var items = MemberCompletion.GetItems("point", [function], [unit], unit, text.Length).ToList();
+
+        Assert.Contains(items, item => item.Label == "Shout" && item.Kind == CompletionItemKind.Method);
+    }
+    [Fact]
     public void MemberCompletion_OffersAnExtensionMethodOfAForeignType()
     {
         const string text = """

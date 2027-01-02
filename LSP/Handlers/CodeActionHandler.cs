@@ -148,7 +148,8 @@ public class CodeActionHandler(BufferManager bufferManager, Workspace workspace,
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         return runner.Run(buffer, filePath, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies), projectAnalyzers,
                 module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
-                workspace.Semantics.ForDocument(buffer.Document.Name), workspace.LanguageVersionFor(buffer.Document.Name), cancellationToken)
+                workspace.Semantics.ForDocument(buffer.Document.Name), workspace.LanguageVersionFor(buffer.Document.Name),
+                () => Utils.KnownNamespaces(projectAssemblies), cancellationToken)
             .Where(resolved => resolved.Severity != ConfiguredSeverity.None)
             .Where(resolved => Overlaps(workspace.RangeOf(buffer, resolved.Finding.Span), requested));
     }

@@ -17,6 +17,7 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
         ITypeContractProvider? types = null,
         ISemanticModel? semantic = null,
         string? languageVersion = null,
+        Func<IEnumerable<string>>? knownNamespaces = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -30,7 +31,7 @@ public sealed class AnalysisRunner(AnalyzerRegistry registry, DiagnosticSeverity
             };
         }
 
-        var context = new AnalysisContext(unit, namespacesOf, namesInModule, options, units, types)
+        var context = new AnalysisContext(unit, namespacesOf, namesInModule, options, units, types, knownNamespaces)
         {
             Semantic = semantic
         };

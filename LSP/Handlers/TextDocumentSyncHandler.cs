@@ -233,7 +233,8 @@ public class TextDocumentSyncHandler(
         var contracts = new WorkspaceTypeContracts(units, projectAssemblies);
         foreach (var resolved in analysis.Run(cu, path, typeName => Utils.NamespacesDeclaring(typeName, projectAssemblies),
                      projectAnalyzers, module => FunctionCatalog.NamesInModule(units, projectAssemblies, module), units, contracts,
-                     workspace.Semantics.ForDocument(cu.Document.Name), workspace.LanguageVersionFor(cu.Document.Name), cancellationToken))
+                     workspace.Semantics.ForDocument(cu.Document.Name), workspace.LanguageVersionFor(cu.Document.Name),
+                     () => Utils.KnownNamespaces(projectAssemblies), cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (SeverityMap.Of(resolved.Severity) is not { } severity)

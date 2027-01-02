@@ -51,4 +51,46 @@ public class StaticMemberCompletionTests
     {
         Assert.Empty(LabelsOf("System.NoSuchType"));
     }
+
+    [Fact]
+    public void LibraryType_OffersConstructorOverloads()
+    {
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", "func f() -> none { }\n");
+        var items = StaticMemberCompletion.GetItems([unit], unit, "System.Text.StringBuilder", [typeof(System.Text.StringBuilder).Assembly.Location])
+            .ToList();
+
+        Assert.Contains(items, item => item.Kind == CompletionItemKind.Constructor);
+    }
+
+    [Fact]
+    public void SourceType_OffersWrittenConstructor()
+    {
+        var text = "class Point { constructor(x: i32, y: i32) { } }\n";
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", text);
+
+        var items = StaticMemberCompletion.GetItems([unit], unit, "Point", [], offset: text.Length)
+            .ToList();
+
+        var constructor = Assert.Single(items, item => item.Kind == CompletionItemKind.Constructor);
+        Assert.Contains("x: i32", constructor.Detail, StringComparison.Ordinal);
+        Assert.Contains("y: i32", constructor.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SourceStruct_OffersPrimaryConstructor()
+    {
+        var text = "public struct Point(x: i32, y: i32);\n";
+        var buffers = new BufferManager();
+        var unit = new DocumentParser(buffers, _ => []).Parse(@"C:\project\main.scs", text);
+
+        var items = StaticMemberCompletion.GetItems([unit], unit, "Point", [], offset: text.Length)
+            .ToList();
+
+        Assert.Contains(items, item =>
+            item.Kind == CompletionItemKind.Constructor
+            && item.Detail.Contains("x: i32", StringComparison.Ordinal)
+            && item.Detail.Contains("y: i32", StringComparison.Ordinal));
+    }
 }

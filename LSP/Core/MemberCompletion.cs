@@ -9,6 +9,8 @@ using Socordia.CodeAnalysis.Operators;
 using Socordia.Semantics;
 using Socordia.Semantics.Library;
 using Socordia.Semantics.Symbols;
+using Socordia.Core.CompilerService.Templates;
+using System.Text.RegularExpressions;
 
 namespace Socordia.LSP.Core;
 
@@ -298,6 +300,9 @@ public static class MemberCompletion
             }
         }
 
+        foreach (var mixinItem in LibraryMixinTemplateItems(unitList, current, receiverType, model))
+            items.Add(mixinItem);
+
         // A source type lists its fields, properties, events and methods in that order. A foreign or library type
         // keeps the order of the model: extension members first, then the reflected members.
         if (sourceType)
@@ -322,6 +327,62 @@ public static class MemberCompletion
 
     private static string? SymbolOfOperator(FunctionDefinition function) =>
         OperatorNames.SymbolOf(function.Signature.Name.Name);
+
+    private static IEnumerable<CompletionItem> LibraryMixinTemplateItems(
+        IReadOnlyList<CompilationUnit> units, CompilationUnit current, TypeSymbol receiverType,
+        SemanticModel model)
+    {
+        var typeName = receiverType.Display.Split('.').Last().Split('<')[0];
+        var declaration = units.Prepend(current)
+            .SelectMany(unit => unit.Declarations.Children)
+            .OfType<ClassDeclaration>()
+            .FirstOrDefault(candidate => candidate.Name == typeName);
+        if (declaration is null)
+            return [];
+
+        var templates = model.GetMixins()
+            .Where(mixin => mixin.IsLibrary && mixin.Template is not null)
+            .ToDictionary(mixin => mixin.Name, mixin => mixin.Template!);
+
+        var items = new List<CompletionItem>();
+        foreach (var reference in declaration.Includes)
+        {
+            if (!templates.TryGetValue(reference.Name, out var template))
+                continue;
+
+            foreach (var member in template.Members)
+            {
+                var literals = member.Body.OfType<Literal>().Select(literal => literal.Text);
+                foreach (var text in literals)
+                {
+                    foreach (Match match in Regex.Matches(text,
+                                 @"\b(func|prop|let)\s+([A-Za-z_][A-Za-z0-9_]*)"))
+                    {
+                        var kind = match.Groups[1].Value switch
+                        {
+                            "func" => CompletionItemKind.Method,
+                            "prop" => CompletionItemKind.Property,
+                            _ => CompletionItemKind.Field
+                        };
+                        var name = match.Groups[2].Value;
+                        items.Add(new CompletionItem
+                        {
+                            Label = name,
+                            Kind = kind,
+                            Detail = "(mixin) " + match.Groups[1].Value,
+                            LabelDetails = new CompletionItemLabelDetails
+                            {
+                                Detail = "(mixin)",
+                                Description = receiverType.Display
+                            }
+                        });
+                    }
+                }
+            }
+        }
+
+        return items.DistinctBy(item => (item.Label, item.Kind));
+    }
 
     private static SemanticModel ModelFor(IReadOnlyList<CompilationUnit> units, CompilationUnit? current,
         IReadOnlyList<AstNode> matchings, int offset, IEnumerable<string>? assemblies,

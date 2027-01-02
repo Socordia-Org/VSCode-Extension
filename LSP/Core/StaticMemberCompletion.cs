@@ -56,14 +56,58 @@ public static partial class StaticMemberCompletion
             .Select(item => item!)
             .ToList();
 
-        // `Type::new(...)` is how the samples construct an instance, and every source class has a constructor.
-        if (symbol.Declaration is ClassDeclaration)
+        // `Type::new(...)` offers every constructor overload, including constructors supplied by a primary constructor
+        // or mixin expansion. Library constructors are reflected by the same semantic overload path.
+        var constructors = model is null
+            ? []
+            : model.GetConstructorOverloads(typeName)
+                .Select(symbol => FunctionCatalog.FromSymbols([symbol]).FirstOrDefault())
+                .OfType<FunctionSignature>()
+                .DistinctBy(signature => signature.Detail)
+                .Select(signature => new CompletionItem
+                {
+                    Label = "new",
+                    Kind = CompletionItemKind.Constructor,
+                    Detail = signature.Detail,
+                    LabelDetails = new CompletionItemLabelDetails
+                    {
+                        Detail = signature.Detail,
+                        Description = typeName
+                    },
+                    Documentation = signature.Documentation
+                })
+                .ToList();
+
+        if (constructors.Count > 0)
+            members.AddRange(constructors);
+        else if (symbol.Declaration is ClassDeclaration declaration && declaration.PrimaryParameters.Count > 0)
+        {
+            var detail = "(" + string.Join(", ", declaration.PrimaryParameters
+                .Select(parameter => $"{parameter.Name}: {SymbolFormat.TypeName(parameter.Type)}")) + ")";
+            members.Add(new CompletionItem
+            {
+                Label = "new",
+                Kind = CompletionItemKind.Constructor,
+                Detail = detail,
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = detail,
+                    Description = typeName
+                }
+            });
+        }
+        else if (symbol.Declaration is ClassDeclaration or StructDeclaration)
         {
             members.Add(new CompletionItem
             {
                 Label = "new",
                 Kind = CompletionItemKind.Constructor,
-                Detail = "constructor"
+                Detail = "()",
+                LabelDetails = new CompletionItemLabelDetails
+                {
+                    Detail = "()",
+                    Description = typeName
+                }
             });
         }
 
