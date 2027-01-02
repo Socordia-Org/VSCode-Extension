@@ -67,6 +67,7 @@ public static class Program
                 .WithHandler<EditorConfigChangeHandler>()
                 .WithHandler<MetadataSourceHandler>()
                 .WithHandler<GeneratedSourceHandler>()
+                .WithHandler<MixinExpansionTraceHandler>()
                 .WithHandler<IlSourceHandler>()
                 .WithHandler<SolutionTreeHandler>()
                 .WithHandler<ListTemplatesHandler>()

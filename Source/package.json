@@ -238,6 +238,11 @@
         "title": "Socordia: Show Generated Code"
       },
       {
+        "command": "socordia.debugMixinTemplate",
+        "title": "Socordia: Debug Mixin Template",
+        "category": "Socordia"
+      },
+      {
         "command": "socordia.showExpandedType",
         "title": "Socordia: Show Expanded Type"
       },

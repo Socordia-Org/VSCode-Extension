@@ -35,6 +35,9 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
     // The extension opens the generated mixin code of a type in a read-only preview beside the editor.
     private const string ShowGeneratedCode = "socordia.showGeneratedCode";
 
+    // The extension asks the server for the compiler's expansion trace and opens it as a read-only report.
+    private const string DebugMixinExpansion = "socordia.debugMixinTemplate";
+
     public override Task<CodeLensContainer?> Handle(CodeLensParams request, CancellationToken cancellationToken)
     {
         var uri = request.TextDocument.Uri;
@@ -87,6 +90,25 @@ public class CodeLensHandler(BufferManager bufferManager, Workspace workspace, U
         lenses.AddRange(Declarations(buffer)
             .Where(declaration => declaration.Span is not null && !members.Contains(declaration) && !InMixin(declaration))
             .SelectMany(declaration => DecompileLensesOf(buffer, uri, declaration)));
+
+        // A mixin declaration gets a trace lens. The compiler's trace model is reused; the editor only chooses the
+        // declaration and renders the returned report in a virtual document.
+        if (settings.GeneratedCodeLens)
+        {
+            lenses.AddRange(Declarations(buffer)
+                .OfType<MixinDeclaration>()
+                .Where(mixin => mixin.Span is not null)
+                .Select(mixin => new CodeLens
+                {
+                    Range = workspace.RangeOf(buffer, mixin.Span!.Value),
+                    Command = new Command
+                    {
+                        Title = "Debug mixin template",
+                        Name = DebugMixinExpansion,
+                        Arguments = new JArray { uri.ToString(), mixin.Name }
+                    }
+                }));
+        }
 
         // A type that includes mixins gets a lens that opens the code those mixins generated for it.
         if (settings.GeneratedCodeLens)

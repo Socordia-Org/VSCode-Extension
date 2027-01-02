@@ -75,6 +75,7 @@ export function activate(context: ExtensionContext) {
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IL_SCHEME, new IlSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(IR_SCHEME, new IrSourceProvider()));
     context.subscriptions.push(workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, new GeneratedSourceProvider()));
+    context.subscriptions.push(workspace.registerTextDocumentContentProvider(MIXIN_TRACE_SCHEME, new MixinExpansionTraceProvider()));
     const expandedProvider = new GeneratedSourceProvider();
     context.subscriptions.push(expandedProvider, workspace.registerTextDocumentContentProvider(EXPANDED_SCHEME, expandedProvider));
     context.subscriptions.push(workspace.onDidChangeTextDocument(event => {
@@ -89,6 +90,8 @@ export function activate(context: ExtensionContext) {
         (uri: string, typeName: string, methodName: string | null) => decompileMember(uri, typeName, methodName)));
     context.subscriptions.push(commands.registerCommand("socordia.showGeneratedCode",
         (uri: string, targetName: string) => showGeneratedCode(uri, targetName)));
+    context.subscriptions.push(commands.registerCommand("socordia.debugMixinTemplate",
+        (uri: string, mixinName: string, targetName?: string) => debugMixinTemplate(uri, mixinName, targetName)));
     context.subscriptions.push(commands.registerCommand("socordia.showExpandedType",
         (uri: string, targetName: string, offset: number) => showExpandedType(uri, targetName, offset)));
 
@@ -257,6 +260,7 @@ export function deactivate(): Thenable<void> | undefined {
 const METADATA_SCHEME = "socordia-metadata";
 const MIXIN_SCHEME = "socordia-mixin";
 const GENERATED_SCHEME = "socordia-generated";
+const MIXIN_TRACE_SCHEME = "socordia-mixin-trace";
 const EXPANDED_SCHEME = "socordia-expanded";
 const IL_SCHEME = "socordia-il";
 const IL_LANGUAGE = "socordia-il";
@@ -503,6 +507,21 @@ class MetadataSourceProvider implements TextDocumentContentProvider {
 }
 
 // Provides the generated mixin code of a type. The preview is read-only: the editor only shows its text.
+class MixinExpansionTraceProvider implements TextDocumentContentProvider {
+    async provideTextDocumentContent(uri: Uri): Promise<string> {
+        if (!client) return "";
+        const result = await client.sendRequest<{ text: string | null }>("socordia/mixinExpansionTrace", { uri: uri.toString() });
+        return result.text ?? "No mixin expansion trace was produced.";
+    }
+}
+
+async function debugMixinTemplate(uri: string, mixinName: string, targetName?: string): Promise<void> {
+    if (!client) return;
+    const reportUri = Uri.parse(`${MIXIN_TRACE_SCHEME}:/${encodeURIComponent(mixinName)}.trace?doc=${encodeURIComponent(Uri.parse(uri).fsPath)}&target=${encodeURIComponent(targetName ?? "")}&format=text`);
+    const report = await workspace.openTextDocument(reportUri);
+    await window.showTextDocument(report, { viewColumn: ViewColumn.Beside, preview: false, preserveFocus: true });
+}
+
 class GeneratedSourceProvider implements TextDocumentContentProvider {
     private readonly changes = new EventEmitter<Uri>();
     private readonly opened = new Map<string, Uri>();

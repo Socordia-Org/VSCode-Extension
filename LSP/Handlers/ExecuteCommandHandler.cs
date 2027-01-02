@@ -26,7 +26,6 @@ public class ExecuteCommandHandler(BufferManager bufferManager, IWorkspaceLangua
     public const string RunProgram = "socordia.lsp.runProgram";
     public const string SetSeverity = "socordia.lsp.setSeverity";
     public const string SetLanguageVersion = "socordia.lsp.setLanguageVersion";
-
     public static readonly string[] Commands = [SortImports, RunTest, RunAllTests, RunProgram, SetSeverity, SetLanguageVersion];
 
     public override Task<Unit> Handle(ExecuteCommandParams request, CancellationToken cancellationToken)
